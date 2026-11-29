@@ -321,7 +321,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.95',   // v5.95: HR Global ← EUA (importHrGlobalUsMaster) + geocode das casas
+        version: 'v5.96',   // v5.96: formulário global acha a pessoa por nome+nascimento quando o e-mail muda (planilha dos EUA → form)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
                     'getCheckinsByPeriod', 'getRampData', 'getDriversList', 'getDriverProfile',
@@ -12351,6 +12351,37 @@ function hrgIndexAdd_(byEmail, byName, r, i, iCorp, iPers, iName, iCountry) {
 }
 
 /**
+ * v5.96: acha a MESMA pessoa em Todos quando o e-mail não bate (ex.: motorista importado da planilha
+ * da equipe dos EUA que responde o formulário com outro e-mail pessoal). Regra:
+ *   mesmo país + 1º e último nome iguais (aceita nome do meio a mais/a menos: "David Quinn" = "David Yorkett Quinn")
+ *   + data de nascimento IGUAL nos dois lados  → casa (se houver mais de uma, a 1ª: é a mesma pessoa repetida);
+ *   sem nascimento de um dos lados → só casa com nome COMPLETO igual, UMA linha só e que ainda não veio do formulário.
+ * Nascimento diferente nunca casa. Devolve o índice em rows ou null.
+ */
+function hrgFindPerson_(rows, col, p, tz) {
+  const toks = function (s) {
+    return normCountry_(String(s == null ? '' : s).replace(/^'/, '')).replace(/[^a-z0-9\- ]+/g, ' ').split(/\s+/).filter(String);
+  };
+  const want = toks(p.name);
+  if (want.length < 2) return null;
+  const kN = col[hrgKey_('Driver Full Name')], kC = col['country'], kD = col[hrgKey_('Date of Birth')], kS = col['source'];
+  if (kN == null || kC == null) return null;
+  const cc = normCountry_(p.country), dob = String(p.dob || '').trim(), full = want.join(' ');
+  const byDob = [], byFull = [];
+  rows.forEach(function (r, i) {
+    if (normCountry_(r[kC]) !== cc) return;
+    const t = toks(r[kN]);
+    if (t.length < 2 || t[0] !== want[0] || t[t.length - 1] !== want[want.length - 1]) return;
+    const raw = kD == null ? '' : r[kD];
+    const d = raw instanceof Date ? hrgDate_(raw, tz) : String(raw == null ? '' : raw).replace(/^'/, '').trim();
+    if (dob && d) { if (d === dob) byDob.push(i); return; }
+    if (t.join(' ') === full && !/form/i.test(String(kS == null ? '' : r[kS] || ''))) byFull.push(i);
+  });
+  if (byDob.length) return byDob[0];
+  return byFull.length === 1 ? byFull[0] : null;
+}
+
+/**
  * Copia a aba HR da Mastersheet pra Todos. Linha nova → acrescenta; linha que já existe
  * (mesmo e-mail, ou mesmo nome+país) → só preenche as células VAZIAS (nunca sobrescreve
  * o que o motorista atualizou pelo formulário nem o que alguém editou na HR Global).
@@ -12728,13 +12759,17 @@ function saveGlobalDriver_(data) {
     const idx = hrgIndex_(rows, col);
     let hit = null;
     [cEmail, pEmail].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
+    // v5.96: e-mail diferente do que já está na planilha (ex.: veio da planilha dos EUA) → nome + país + nascimento
+    let byPerson = false;
+    if (hit == null) { hit = hrgFindPerson_(rows, col, { name: first + ' ' + sur, country: country, dob: dob }, tz); byPerson = hit != null; }
 
     vals['Form Submitted At'] = nowTxt;
     vals['Last Updated'] = nowTxt;
     const isMeta = {};
     HRG_META_HEADERS_.forEach(function (h) { isMeta[hrgKey_(h)] = true; });
     const changes = [];
-    let mode;
+    const ADDR = { 'City': 1, 'State / Province': 1, 'Zip Code': 1 };
+    let mode, addrChanged = false;
     if (hit == null) {
       mode = 'created';
       vals['Type'] = 'Driver';
@@ -12753,18 +12788,22 @@ function saveGlobalDriver_(data) {
       const src = String(cur[col['source']] || '');
       if (!/form/i.test(src)) vals['Source'] = src ? src + ' + Form' : 'Form';
       vals['Form Status'] = 'Updated by driver';
-      // só as células que mudaram (não regrava a linha: preserva links/fórmulas que alguém pôs)
+      if (byPerson) changes.push('(mesma pessoa por nome + país + nascimento — e-mail diferente do que estava na planilha)');
+      // Resposta do motorista vale por cima do que veio da planilha da equipe/Mastersheet; campo que ele
+      // deixou vazio NÃO apaga o que já tinha. Só as células que mudaram (preserva links/fórmulas).
       Object.keys(vals).forEach(function (h) {
         const k = col[hrgKey_(h)], v = vals[h];
         if (k == null || v === '' || v == null) return;
-        const old = cur[k] instanceof Date ? hrgDate_(cur[k], tz) : String(cur[k] == null ? '' : cur[k]).trim();
+        const old = String(cur[k] instanceof Date ? hrgDate_(cur[k], tz) : (cur[k] == null ? '' : cur[k])).replace(/^'/, '').trim();
         if (old === String(v)) return;
+        if (ADDR[h]) addrChanged = true;
         if (!isMeta[hrgKey_(h)]) changes.push(h + ': ' + (old || '∅') + ' → ' + v);
         sheet.getRange(rowNum, k + 1).setValue(hrgCell_(v));
       });
     }
-    // v5.95: coordenada da casa (cidade/ZIP) pro mapa do Plano 2027 — não-fatal
-    try { hrgGeocodeRowIfMissing_(sheet, col, mode === 'created' ? last + 1 : hit + 2); } catch (eGeo) { Logger.log('[HR Global] geocode do envio falhou: ' + eGeo); }
+    // v5.95: coordenada da casa (cidade/ZIP) pro mapa do Plano 2027 — não-fatal.
+    // v5.96: endereço mudou pelo formulário → recalcula (se o Maps não achar, fica a coordenada anterior).
+    try { hrgGeocodeRowIfMissing_(sheet, col, mode === 'created' ? last + 1 : hit + 2, addrChanged); } catch (eGeo) { Logger.log('[HR Global] geocode do envio falhou: ' + eGeo); }
     hrgEnsureCountryTab_(ss, country, H, all.added > 0);
     if (all.added) hrgRebuildViews_(ss);
     const payload = {};
@@ -13544,12 +13583,12 @@ function hrgGeocode_(q, cc) {
   const l = res.results[0].geometry.location;
   return { lat: Math.round(l.lat * 1e5) / 1e5, lng: Math.round(l.lng * 1e5) / 1e5 };
 }
-/** Geocodifica UMA linha de Todos se Home Lat/Lng estiverem vazios. true = gravou. */
-function hrgGeocodeRowIfMissing_(sheet, col, rowNum) {
+/** Geocodifica UMA linha de Todos se Home Lat/Lng estiverem vazios (force = recalcula mesmo com coordenada). true = gravou. */
+function hrgGeocodeRowIfMissing_(sheet, col, rowNum, force) {
   const kLat = col[hrgKey_('Home Lat')], kLng = col[hrgKey_('Home Lng')];
   if (kLat == null || kLng == null) return false;
   const r = sheet.getRange(rowNum, 1, 1, sheet.getLastColumn()).getValues()[0];
-  if (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '') return false;
+  if (!force && (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '')) return false;
   const q = hrgHomeQuery_(r, col);
   if (!q) return false;
   const p = hrgGeocode_(q.q, q.cc);
@@ -13670,6 +13709,8 @@ function hrgImportUsMaster_(ss) {
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
     if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(us.name); if (idx.byName[key] != null) hit = idx.byName[key]; }
+    // v5.96: quem já respondeu o formulário com outro e-mail/nome do meio → nome + nascimento (não duplica ao rodar de novo)
+    if (hit == null && name) hit = hrgFindPerson_(data, col, { name: name, country: us.name, dob: v['Date of Birth'] }, tz);
 
     if (hit == null) {
       out[kSrc] = HRG_US_MASTER_.source;
