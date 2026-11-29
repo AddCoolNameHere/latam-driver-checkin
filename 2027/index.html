@@ -18,6 +18,9 @@
   "[LATAM] GSV New Hires 2027" — o Lucas baixa .xlsx e sobe na aba Importar (lido aqui no
   navegador com SheetJS e gravado na planilha "Plano 2027 — Street View" pelo backend v5.95).
   NUNCA guarda dado do cliente no repo (é público): tudo vem do backend.
+  Aba Financeiro: projeção 2027 a partir da MBR (Financial Reports/*.json, os mesmos snapshots do
+  financial-report*.html) — receita = km do escopo × receita/km 2026, custo = motoristas-mês × custo
+  por motorista-mês 2026 + estrutura. Só leitura; premissas ficam nas preferências do navegador.
   Por enquanto só o login "fuss" (superAdminGate) — pageId '/2027/' deixa liberar pela página
   de usuários (cargo restrito a páginas) sem colidir com o index.html da raiz.
 -->
@@ -202,8 +205,41 @@
   .toast.on { opacity: 1; transform: translateX(-50%); }
   .toast.err { background: var(--c-danger); color: #fff; }
 
-  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: 1fr; } }
+  /* ---------- estados de carga ---------- */
+  .state { padding: 34px 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .state .card-t { display: flex; align-items: center; gap: 10px; }
+  .state p { max-width: 640px; }
+
+  /* ---------- financeiro ---------- */
+  .fin-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; }
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; margin-bottom: 14px; font-size: 13px; }
+  .slider label { font-weight: 500; }
+  .slider output { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .slider input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--c-primary); margin: 4px 0 0; }
+  .slider .hint { grid-column: 1 / -1; font-size: 12px; color: var(--c-text-muted); }
+  .how { font-size: 12.5px; color: var(--c-text-muted); line-height: 1.55; border-top: 1px solid var(--c-border); padding-top: 10px; margin-top: 4px; }
+  .how b { color: var(--c-text); font-weight: 600; }
+  .ins { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+  .ins li { border-left: 3px solid var(--c-border-strong); padding: 1px 0 1px 11px; font-size: 13px; line-height: 1.5; }
+  .ins li.bad { border-left-color: var(--c-danger); }
+  .ins li.warn { border-left-color: var(--c-warn); }
+  .ins li.good { border-left-color: var(--c-success); }
+  .ins li b { display: block; font-weight: 600; }
+  .ins li span { color: var(--c-text-muted); }
+  .chart .bar.neg { fill: var(--c-danger); }
+  .chart .bar.neg.hover { fill: color-mix(in srgb, var(--c-danger) 78%, #000); }
+  .chart .zero { stroke: var(--c-text-muted); stroke-width: 1; }
+  input.base-in { width: 74px; border: 1px solid var(--c-border); border-radius: 6px; padding: 3px 6px; text-align: right; background: var(--c-surface); font-variant-numeric: tabular-nums; }
+  input.base-in::placeholder { color: var(--c-text); opacity: .75; }
+  input.base-in.est { border-color: color-mix(in srgb, var(--c-warn) 65%, var(--c-border)); }
+  .tbl .sub.est { color: var(--c-warn); }
+  .kpi-v.ok { color: var(--c-success); }
+  .foot { font-size: 12px; color: var(--c-text-dim); margin-top: 10px; line-height: 1.55; }
+  .tbl tr.missing td { color: var(--c-text-dim); }
+
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2, .fin-grid { grid-template-columns: 1fr; } }
   @media (max-width: 760px) {
+    .top { position: static; }   /* no celular o cabeçalho (2–3 linhas) roubaria 1/3 da tela */
     .top-in, .tabs, .countries { padding-left: 16px; padding-right: 16px; }
     main { padding: 14px 16px 40px; }
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -249,6 +285,7 @@
     <section class="view" id="v-drivers"></section>
     <section class="view" id="v-locations"></section>
     <section class="view" id="v-cars"></section>
+    <section class="view" id="v-finance"></section>
     <section class="view" id="v-import"></section>
   </main>
 </div>
@@ -264,7 +301,14 @@ const CONFIG = {
   backendVersion: 'v5.95',
   cacheStore: 'p27.cache.v1',
   prefsStore: 'p27.prefs.v1',
-  timeoutMs: 60000,
+  timeoutMs: 90000,   // 1ª chamada do dia acorda o Apps Script (cold start ~40 s)
+  // snapshots da MBR (mesmos JSONs do financial-report*.html) + km da CTS por país
+  fin: {
+    latam: '/Financial%20Reports/financial-data.json?v=20261129',
+    na: '/Financial%20Reports/financial-na-data.json?v=20261129',
+    idle: '/Financial%20Reports/financial-idle-data.json?v=20261129',
+    tkm: '/Financial%20Reports/financial-latam-tkm.json?v=20261129',
+  },
   libs: {
     xlsx: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
     jszip: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js',
@@ -272,7 +316,7 @@ const CONFIG = {
   },
 };
 const REGIONS = ['NA', 'LATAM', 'APAC', 'EMEA'];
-const TABS = ['overview', 'map', 'drivers', 'locations', 'cars', 'import'];
+const TABS = ['overview', 'map', 'drivers', 'locations', 'cars', 'finance', 'import'];
 const DECISIONS = ['keep', 'relocate', 'release', 'undecided'];
 const DEC_COLOR = { keep: '#2563EB', relocate: '#7C3AED', release: '#64748B' };
 const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B' };
@@ -340,6 +384,38 @@ const I18N = {
     mapLabel: 'Nome do mapa', mapFile: 'Arquivo', mapUpload: 'Subir mapa', mapUploading: 'Subindo…', noMaps: 'Nenhum mapa ainda.',
     del: 'Remover', delQ: 'Remover mesmo?', features: '{n} formas', mapTooBig: 'Mapa grande demais ({mb} MB) — simplifique ou divida.',
     recentImports: 'Importações recentes', noImports: 'Nenhuma ainda.', by: 'por {u}',
+    tFinance: 'Financeiro', firstLoad: 'Carregando o plano… a primeira abertura do dia pode levar até 1 minuto (o servidor está acordando).', retry: 'Tentar de novo', noCountry: 'Sem país',
+    finLoading: 'Carregando os números da MBR…', finErr: 'Não deu pra carregar a MBR: {e}', finEmpty: 'Importe o escopo 2027 pra ver a projeção.',
+    fkRev: 'Receita 2027', fkRevSub: '{km} km × {r}/km',
+    fkCost: 'Custo 2027', fkCostSub: 'motoristas e campo {v} · estrutura {f}',
+    fkRes: 'Resultado 2027', fkResSub: 'margem {m}',
+    fkVs: 'vs 2026', fkVsSub: '2026 anualizado: {v} (margem {m})',
+    fkProd: 'Km por motorista-mês', fkProdSub: 'no plano · em 2026: {v}',
+    asmTitle: 'Premissas', asmSub: 'Mexa pra simular. O zero é a média real de jan–set 2026 (MBR).',
+    asmRev: 'Receita por km', asmRevHint: 'preço da Google por km entregue',
+    asmVar: 'Custo por motorista-mês', asmVarHint: 'folha + cartão + compras + caixa',
+    asmFix: 'Estrutura', asmFixHint: 'PM, assentos e rateio indireto',
+    asmReset: 'Zerar premissas',
+    howText: '<b>Receita</b> = km do escopo 2027 × receita por km de 2026. <b>Custo</b> = motoristas-mês do plano × custo por motorista-mês de 2026 + estrutura média de 2026 × 12. Os motoristas de 2026 de cada país dá pra ajustar na tabela.',
+    openMbr: 'Abrir MBR {r}',
+    insTitle: 'O que dá pra melhorar', insNone: 'Nada gritante com essas premissas.',
+    insNegT: '{c}: cada motorista custa mais do que traz',
+    insNegB: 'Receita de {r} por motorista-mês contra custo de {k}. Pra empatar antes da estrutura: +{p} na receita por km ou −{q} no custo por motorista.',
+    insFixT: '{c}: a margem não paga a estrutura',
+    insFixB: 'Sobram {r} por motorista-mês, mas a estrutura custa {f} no ano. Empata com receita de {m} por km.',
+    insProdT: '{c}: o plano usa mais motoristas por km',
+    insProdB: 'Em 2026 foram {a} km por motorista-mês; o plano dá {b}. Com a produtividade de 2026 o escopo sai com ~{n} motoristas-mês em vez de {d} — {s} a menos de custo.',
+    insIdleT: 'Meses sem escopo', insIdleB: '{m}: sem demanda, mas a estrutura continua ({f}).',
+    insCostT: 'Maior custo: {k}', insCostB: '{p} do custo de jan–set 2026 nesta seleção ({v}).',
+    insGoodT: '{c} segura o resultado', insGoodB: 'Resultado 2027 de {r} (margem {m}).',
+    chResTitle: 'Resultado projetado por mês', chResSub: 'Receita − custo de motoristas e campo − estrutura',
+    lgProfit: 'Lucro', lgLoss: 'Prejuízo', tipRev: 'Receita', tipCost: 'Custo', tipRes: 'Resultado', tipDm: 'Motoristas',
+    finByCountry: 'Por país',
+    fcBase: 'Motoristas 2026', fcBaseSub: 'média/mês · editável', fcRpk: 'Receita/km', fcCpd: 'Custo/motorista-mês',
+    fcProd: 'Km/motorista-mês', fcProdSub: '2026 → 2027', fcDm: 'Motor.-mês 2027', fcRev: 'Receita 2027', fcCost: 'Custo 2027', fcRes: 'Resultado 2027', fcMargin: 'Margem', fcBreak: 'Empata com', fcBreakSub: 'receita/km',
+    srcCts: 'Média de motoristas com status na CTS (dias úteis, jan–set 2026)', srcPay: 'Estimativa: folha ÷ (US$ {r}/h × 174 h)', srcUser: 'Valor ajustado por você — apague pra voltar ao padrão ({d})',
+    noFinData: 'sem MBR desse país', estPay: 'estimado pela folha',
+    finNotes: 'Base: MBR jan–set 2026 em US$. NA = Estados Unidos + Canadá consolidados. Km de 2026: NA da própria MBR; LATAM = TKM da CTS (sem dado em mar/26 no México e set/26 na Colômbia — esses meses ficam fora da receita por km). A NA não tem CTS: os motoristas de 2026 são estimados pela folha (US$/h × 174 h) e o resultado da NA é bem sensível a esse número — ajuste se souber o real. A projeção não inclui reajuste, câmbio nem custo de contratação.',
   },
   es: {
     brandSub: 'Planificación', loginSub: 'Planificación de Street View 2027',
@@ -400,6 +476,38 @@ const I18N = {
     mapLabel: 'Nombre del mapa', mapFile: 'Archivo', mapUpload: 'Subir mapa', mapUploading: 'Subiendo…', noMaps: 'Ningún mapa todavía.',
     del: 'Quitar', delQ: '¿Quitar?', features: '{n} formas', mapTooBig: 'Mapa demasiado grande ({mb} MB) — simplifícalo o divídelo.',
     recentImports: 'Importaciones recientes', noImports: 'Ninguna todavía.', by: 'por {u}',
+    tFinance: 'Finanzas', firstLoad: 'Cargando el plan… la primera apertura del día puede tardar hasta 1 minuto (el servidor está despertando).', retry: 'Reintentar', noCountry: 'Sin país',
+    finLoading: 'Cargando los números del MBR…', finErr: 'No se pudo cargar el MBR: {e}', finEmpty: 'Importa el alcance 2027 para ver la proyección.',
+    fkRev: 'Ingresos 2027', fkRevSub: '{km} km × {r}/km',
+    fkCost: 'Costo 2027', fkCostSub: 'conductores y campo {v} · estructura {f}',
+    fkRes: 'Resultado 2027', fkResSub: 'margen {m}',
+    fkVs: 'vs 2026', fkVsSub: '2026 anualizado: {v} (margen {m})',
+    fkProd: 'Km por conductor-mes', fkProdSub: 'en el plan · en 2026: {v}',
+    asmTitle: 'Supuestos', asmSub: 'Muévelos para simular. El cero es el promedio real de ene–sep 2026 (MBR).',
+    asmRev: 'Ingreso por km', asmRevHint: 'precio de Google por km entregado',
+    asmVar: 'Costo por conductor-mes', asmVarHint: 'nómina + tarjeta + compras + caja',
+    asmFix: 'Estructura', asmFixHint: 'PM, asientos y prorrateo indirecto',
+    asmReset: 'Reiniciar supuestos',
+    howText: '<b>Ingresos</b> = km del alcance 2027 × ingreso por km de 2026. <b>Costo</b> = conductores-mes del plan × costo por conductor-mes de 2026 + estructura promedio de 2026 × 12. Los conductores de 2026 de cada país se ajustan en la tabla.',
+    openMbr: 'Abrir MBR {r}',
+    insTitle: 'Qué se puede mejorar', insNone: 'Nada llamativo con estos supuestos.',
+    insNegT: '{c}: cada conductor cuesta más de lo que trae',
+    insNegB: 'Ingreso de {r} por conductor-mes contra costo de {k}. Para empatar antes de la estructura: +{p} en el ingreso por km o −{q} en el costo por conductor.',
+    insFixT: '{c}: el margen no paga la estructura',
+    insFixB: 'Quedan {r} por conductor-mes, pero la estructura cuesta {f} al año. Empata con ingreso de {m} por km.',
+    insProdT: '{c}: el plan usa más conductores por km',
+    insProdB: 'En 2026 fueron {a} km por conductor-mes; el plan da {b}. Con la productividad de 2026 el alcance sale con ~{n} conductores-mes en vez de {d} — {s} menos de costo.',
+    insIdleT: 'Meses sin alcance', insIdleB: '{m}: sin demanda, pero la estructura sigue ({f}).',
+    insCostT: 'Mayor costo: {k}', insCostB: '{p} del costo de ene–sep 2026 en esta selección ({v}).',
+    insGoodT: '{c} sostiene el resultado', insGoodB: 'Resultado 2027 de {r} (margen {m}).',
+    chResTitle: 'Resultado proyectado por mes', chResSub: 'Ingresos − costo de conductores y campo − estructura',
+    lgProfit: 'Ganancia', lgLoss: 'Pérdida', tipRev: 'Ingresos', tipCost: 'Costo', tipRes: 'Resultado', tipDm: 'Conductores',
+    finByCountry: 'Por país',
+    fcBase: 'Conductores 2026', fcBaseSub: 'promedio/mes · editable', fcRpk: 'Ingreso/km', fcCpd: 'Costo/conductor-mes',
+    fcProd: 'Km/conductor-mes', fcProdSub: '2026 → 2027', fcDm: 'Cond.-mes 2027', fcRev: 'Ingresos 2027', fcCost: 'Costo 2027', fcRes: 'Resultado 2027', fcMargin: 'Margen', fcBreak: 'Empata con', fcBreakSub: 'ingreso/km',
+    srcCts: 'Promedio de conductores con estado en la CTS (días hábiles, ene–sep 2026)', srcPay: 'Estimación: nómina ÷ (US$ {r}/h × 174 h)', srcUser: 'Valor ajustado por ti — bórralo para volver al estándar ({d})',
+    noFinData: 'sin MBR de este país', estPay: 'estimado por nómina',
+    finNotes: 'Base: MBR ene–sep 2026 en US$. NA = Estados Unidos + Canadá consolidados. Km de 2026: NA del propio MBR; LATAM = TKM de la CTS (sin datos en mar/26 en México y sep/26 en Colombia — esos meses quedan fuera del ingreso por km). NA no tiene CTS: los conductores de 2026 se estiman por la nómina (US$/h × 174 h) y el resultado de NA es muy sensible a ese número — ajústalo si sabes el real. La proyección no incluye reajustes, tipo de cambio ni costo de contratación.',
   },
   en: {
     brandSub: 'Planning', loginSub: 'Street View 2027 planning',
@@ -460,14 +568,52 @@ const I18N = {
     mapLabel: 'Map name', mapFile: 'File', mapUpload: 'Upload map', mapUploading: 'Uploading…', noMaps: 'No maps yet.',
     del: 'Remove', delQ: 'Remove it?', features: '{n} shapes', mapTooBig: 'Map too big ({mb} MB) — simplify or split it.',
     recentImports: 'Recent imports', noImports: 'None yet.', by: 'by {u}',
+    tFinance: 'Finance', firstLoad: 'Loading the plan… the first open of the day can take up to a minute (the server is waking up).', retry: 'Try again', noCountry: 'No country',
+    finLoading: 'Loading the MBR numbers…', finErr: 'Could not load the MBR: {e}', finEmpty: 'Import the 2027 scope to see the projection.',
+    fkRev: '2027 revenue', fkRevSub: '{km} km × {r}/km',
+    fkCost: '2027 cost', fkCostSub: 'drivers & field {v} · overhead {f}',
+    fkRes: '2027 result', fkResSub: '{m} margin',
+    fkVs: 'vs 2026', fkVsSub: '2026 annualized: {v} ({m} margin)',
+    fkProd: 'Km per driver-month', fkProdSub: 'in the plan · 2026: {v}',
+    asmTitle: 'Assumptions', asmSub: 'Move them to simulate. Zero is the actual Jan–Sep 2026 average (MBR).',
+    asmRev: 'Revenue per km', asmRevHint: 'Google price per delivered km',
+    asmVar: 'Cost per driver-month', asmVarHint: 'payroll + card + procurement + cash',
+    asmFix: 'Overhead', asmFixHint: 'PM, seats and indirect allocation',
+    asmReset: 'Reset assumptions',
+    howText: '<b>Revenue</b> = 2027 scope km × 2026 revenue per km. <b>Cost</b> = plan driver-months × 2026 cost per driver-month + 2026 average overhead × 12. The 2026 driver count per country can be adjusted in the table.',
+    openMbr: 'Open {r} MBR',
+    insTitle: 'What can improve', insNone: 'Nothing stands out with these assumptions.',
+    insNegT: '{c}: each driver costs more than they bring in',
+    insNegB: '{r} revenue per driver-month against {k} cost. To break even before overhead: +{p} revenue per km or −{q} cost per driver.',
+    insFixT: '{c}: the margin does not cover overhead',
+    insFixB: '{r} left per driver-month, but overhead costs {f} a year. Breaks even at {m} revenue per km.',
+    insProdT: '{c}: the plan uses more drivers per km',
+    insProdB: '2026 did {a} km per driver-month; the plan implies {b}. At 2026 productivity the scope needs ~{n} driver-months instead of {d} — {s} less cost.',
+    insIdleT: 'Months without scope', insIdleB: '{m}: no demand, but overhead keeps running ({f}).',
+    insCostT: 'Biggest cost: {k}', insCostB: '{p} of Jan–Sep 2026 cost in this selection ({v}).',
+    insGoodT: '{c} carries the result', insGoodB: '2027 result of {r} ({m} margin).',
+    chResTitle: 'Projected result per month', chResSub: 'Revenue − driver & field cost − overhead',
+    lgProfit: 'Profit', lgLoss: 'Loss', tipRev: 'Revenue', tipCost: 'Cost', tipRes: 'Result', tipDm: 'Drivers',
+    finByCountry: 'By country',
+    fcBase: '2026 drivers', fcBaseSub: 'monthly avg · editable', fcRpk: 'Revenue/km', fcCpd: 'Cost/driver-month',
+    fcProd: 'Km/driver-month', fcProdSub: '2026 → 2027', fcDm: '2027 driver-mo.', fcRev: '2027 revenue', fcCost: '2027 cost', fcRes: '2027 result', fcMargin: 'Margin', fcBreak: 'Breaks even at', fcBreakSub: 'revenue/km',
+    srcCts: 'Average drivers with a CTS status (weekdays, Jan–Sep 2026)', srcPay: 'Estimate: payroll ÷ (US$ {r}/h × 174 h)', srcUser: 'Your value — clear it to go back to the default ({d})',
+    noFinData: 'no MBR for this country', estPay: 'payroll estimate',
+    finNotes: 'Base: Jan–Sep 2026 MBR in USD. NA = United States + Canada consolidated. 2026 km: NA from the MBR itself; LATAM = CTS TKM (missing Mar/26 in Mexico and Sep/26 in Colombia — those months are left out of revenue per km). NA has no CTS: 2026 drivers are estimated from payroll (US$/h × 174 h) and the NA result is very sensitive to that number — adjust it if you know the real one. The projection has no price increases, FX or hiring cost.',
   },
 };
 
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
   const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, month: -1, showDrivers: true, showRings: false, layers: {},
-                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '' };
-  try { return Object.assign(def, JSON.parse(localStorage.getItem(CONFIG.prefsStore) || '{}')); } catch (e) { return def; }
+                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '',
+                fin: { rev: 0, var: 0, fix: 0, base: {} } };
+  let p = def;
+  try { p = Object.assign(def, JSON.parse(localStorage.getItem(CONFIG.prefsStore) || '{}')); } catch (e) {}
+  if (!p.fin || typeof p.fin !== 'object') p.fin = { rev: 0, var: 0, fix: 0, base: {} };
+  if (!p.fin.base || typeof p.fin.base !== 'object') p.fin.base = {};
+  if (TABS.indexOf(p.tab) < 0) p.tab = 'overview';
+  return p;
 }
 const P = loadPrefs();
 function savePrefs() { try { localStorage.setItem(CONFIG.prefsStore, JSON.stringify(P)); } catch (e) {} }
@@ -535,7 +681,7 @@ async function post(payload) {
 /** POST que entende backend velho (sem v5.95) e erro de rede. */
 async function call(payload) {
   let res;
-  try { res = await post(payload); } catch (e) { throw new Error(t('network')); }
+  try { res = await post(payload); } catch (e) { throw Object.assign(new Error(t('network')), { network: true }); }
   if (!res || (!res.success && !res.version)) throw Object.assign(new Error(t('needDeploy')), { needDeploy: true });
   if (!res.success) throw new Error(res.error || t('error'));
   return res;
@@ -652,19 +798,25 @@ function monthlyNeed(locs) { const n = new Array(12).fill(0); locs.forEach(l => 
 
 // ---------- carga ----------
 async function load() {
+  if (STATE.loading) return;
   STATE.loading = true; STATE.error = ''; renderStatus();
-  try {
-    const res = await call({ type: 'getPlan2027' });
-    if (!Array.isArray(res.scope)) throw Object.assign(new Error(t('needDeploy')), { needDeploy: true });
-    DATA = res; STATE.at = res.at || new Date().toISOString(); STATE.stale = false; STATE.needDeploy = false;
-    saveCache();
-  } catch (e) {
-    console.warn('[Plano 2027] load', e);
-    STATE.error = e.message; STATE.needDeploy = !!e.needDeploy; STATE.stale = !!DATA;
-  } finally {
-    STATE.loading = false;
-    renderAll();
+  if (!DATA) renderView();   // 1ª carga sem cópia: mostra o "carregando" em vez de tela branca
+  // 2 tentativas: a 1ª do dia pode estourar o tempo enquanto o Apps Script acorda
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await call({ type: 'getPlan2027' });
+      if (!Array.isArray(res.scope)) throw Object.assign(new Error(t('needDeploy')), { needDeploy: true });
+      DATA = res; STATE.at = res.at || new Date().toISOString(); STATE.stale = false; STATE.needDeploy = false; STATE.error = '';
+      saveCache();
+      break;
+    } catch (e) {
+      console.warn('[Plano 2027] load (tentativa ' + attempt + ')', e);
+      if (attempt < 2 && e.network) continue;
+      STATE.error = e.message; STATE.needDeploy = !!e.needDeploy; STATE.stale = !!DATA;
+    }
   }
+  STATE.loading = false;
+  renderAll();
 }
 
 // ---------- render: casca ----------
@@ -715,7 +867,8 @@ function renderShell() {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + P.tab));
   // avisos
   const b = [];
-  if (STATE.error) b.push(`<div class="banner ${STATE.needDeploy ? 'warn' : 'err'}"><div><b>${esc(STATE.needDeploy ? 'Apps Script v5.95' : t('error'))}</b>${esc(STATE.error)}</div></div>`);
+  // sem cópia nenhuma o erro aparece no lugar da aba (renderView); com cópia vira aviso em cima
+  if (STATE.error && DATA) b.push(`<div class="banner ${STATE.needDeploy ? 'warn' : 'err'}"><div><b>${esc(STATE.needDeploy ? 'Apps Script ' + CONFIG.backendVersion : t('error'))}</b>${esc(STATE.error)}</div></div>`);
   if (DATA && DATA.warnings && DATA.warnings.length) b.push(`<div class="banner warn"><div><b>${esc(t('warnings'))}</b>${DATA.warnings.map(esc).join('<br>')}</div></div>`);
   document.getElementById('banners').innerHTML = b.join('');
 }
@@ -726,18 +879,27 @@ function renderAll() {
   renderView();
 }
 function renderView() {
-  const fn = { overview: renderOverview, map: renderMap, drivers: renderDrivers, locations: renderLocations, cars: renderCars, import: renderImport }[P.tab];
+  const fn = { overview: renderOverview, map: renderMap, drivers: renderDrivers, locations: renderLocations, cars: renderCars, finance: renderFinance, import: renderImport }[P.tab];
   if (!M && P.tab !== 'import') {
-    if (P.tab !== 'map') document.getElementById('v-' + P.tab).innerHTML = STATE.loading ? `<div class="card"><div class="card-b" style="padding:24px"><span class="spin"></span> ${esc(t('loading'))}</div></div>` : '';
+    // sem dado ainda: o mapa fica vazio e as outras abas mostram carregando / erro com "tentar de novo"
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + (P.tab === 'map' ? 'overview' : P.tab)));
+    const host = document.getElementById('v-' + (P.tab === 'map' ? 'overview' : P.tab));
+    host.innerHTML = STATE.loading
+      ? `<div class="card"><div class="state"><div class="card-t"><span class="spin"></span>${esc(t('loading'))}</div><p class="muted">${esc(t('firstLoad'))}</p></div></div>`
+      : STATE.error ? `<div class="card"><div class="state"><div class="card-t">${esc(STATE.needDeploy ? 'Apps Script ' + CONFIG.backendVersion : t('error'))}</div>
+          <p class="muted">${esc(STATE.error)}</p><button class="btn primary" type="button" data-act="reload">${esc(t('retry'))}</button></div></div>` : '';
     return;
   }
   fn();
 }
 
 // ---------- gráfico de barras (1 eixo: motoristas/carros) ----------
-/** bars: 12 valores; ref: número constante (linha tracejada) ou null. */
-function barChart(id, bars, ref, labels) {
-  const W = 640, H = 220, L = 34, R = 10, T = 14, B = 26;
+/** bars: 12 valores; ref: número constante (linha tracejada) ou null. opts.w: largura do viewBox
+ *  (card de largura cheia usa ~1000 pra não esticar fonte e altura). */
+// no celular o viewBox acompanha a tela, senão o SVG encolhe e a fonte do eixo some
+const mobileW = () => (innerWidth < 760 ? Math.max(340, innerWidth - 40) : 0);
+function barChart(id, bars, ref, labels, opts) {
+  const W = mobileW() || (opts && opts.w) || 640, H = (opts && opts.h) || 220, L = 34, R = 10, T = 14, B = 26;
   const max = Math.max(1, ...bars, ref || 0);
   const step = max <= 5 ? 1 : max <= 12 ? 2 : max <= 30 ? 5 : max <= 60 ? 10 : max <= 150 ? 25 : max <= 300 ? 50 : 100;
   const top = Math.ceil(max / step) * step;
@@ -855,7 +1017,13 @@ function countryTable(locs, drs, slots) {
       <td class="r">${fmt(r.locs)}</td><td class="r">${fmt(r.km)}</td><td class="r">${fmt(r.peak)}</td><td class="r">${fmt(r.dm)}</td>
       <td class="r">${r.h} · ${r.o} · ${r.oh}</td><td class="r">${fmt(r.ours)}</td><td class="r">${fmt(r.near)}</td>
       <td class="r ${r.gap ? 'bad-c' : ''}">${fmt(r.gap)}</td><td class="r">${r.fleet == null ? '<span class="dim">—</span>' : fmt(r.fleet)}</td></tr>`;
-  }).join('');
+  }).join('') + (() => {
+    // motorista sem país na HR Global: entra no KPI "Nossos motoristas", então aparece aqui também pro total bater
+    const n = drs.filter(d => !d.cc).length;
+    if (!n) return '';
+    tot.ours += n;
+    return `<tr><td class="muted">${esc(t('noCountry'))}</td><td colspan="5"></td><td class="r">${fmt(n)}</td><td colspan="3"></td></tr>`;
+  })();
   return `<table class="tbl"><thead><tr><th>${esc(t('cCountry'))}</th><th class="r">${esc(t('cLocs'))}</th><th class="r">${esc(t('cKm'))}</th><th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cDm'))}</th>
     <th class="r">${esc(t('cSlots'))}<span class="sub">${esc(t('cSlotsSub'))}</span></th><th class="r">${esc(t('cOurs'))}</th><th class="r">${esc(t('cNear'))}</th><th class="r">${esc(t('cGap'))}</th><th class="r">${esc(t('cFleet'))}</th></tr></thead>
     <tbody>${rows}</tbody>${ccs.length > 1 ? `<tfoot><tr><td>Total</td><td class="r">${fmt(tot.locs)}</td><td class="r">${fmt(tot.km)}</td><td class="r">${fmt(Math.max(0, ...monthlyNeed(locs)))}</td><td class="r">${fmt(tot.dm)}</td>
@@ -1055,11 +1223,298 @@ function renderCars() {
   el.innerHTML = `
     <div class="card"><div class="card-h"><div><div class="card-t">${esc(t('carsTitle'))}</div><div class="card-s">${esc(t('carsSub'))}</div></div>
       <div class="muted">${esc(t('carsPeak', { n: fmt(peak), m: peak ? monthLabel(need.indexOf(peak)) : '—' }))}</div></div>
-      <div class="card-b">${barChart('ch-cars', need, allFleet ? fleetTot : null, { bars: t('sNeed'), ref: t('sFleet') })}
+      <div class="card-b">${barChart('ch-cars', need, allFleet ? fleetTot : null, { bars: t('sNeed'), ref: t('sFleet') }, { w: 1100, h: 240 })}
         ${!ccs.every(cc => fleet[cc]) ? `<p class="dim" style="font-size:12px;margin-top:6px">${esc(t('fleetNote'))}</p>` : ''}</div></div>
     <div class="card"><div class="card-b tbl-wrap" style="padding-top:12px"><table class="tbl"><thead><tr><th>${esc(t('cCountry'))}</th><th></th>${[...Array(12)].map((_, i) => `<th class="r">${esc(monthLabel(i))}</th>`).join('')}</tr></thead>
       <tbody>${blocks || `<tr><td colspan="14" class="muted">${esc(t('emptyText'))}</td></tr>`}</tbody></table></div></div>`;
   wireChart('ch-cars');
+}
+
+// ---------- financeiro (MBR 2026 → projeção 2027) ----------
+// Reaproveita os snapshots da MBR (financial-report*.html): receita e custos de jan–set 2026 por país
+// (LATAM) e consolidado (NA = EUA + Canadá). A Google paga por km entregue (receita/km da NA fica entre
+// US$ 4,5 e 5,3 todo mês), então receita 2027 = km do escopo × receita/km de 2026. Custo variável
+// (folha, cartão, compras, caixa) escala com motoristas-mês do plano; o resto da MBR é estrutura fixa.
+// Só leitura: as premissas ficam nas preferências deste navegador e nada daqui grava no backend.
+const FIN = { status: '', error: '', d: null };
+const FIN_VAR = { card: 1, payroll: 1, procurement: 1, cashTransfers: 1 };
+const FIN_ENT = [{ id: 'NA', region: 'NA', ccs: ['US', 'CA'], src: 'na' }]
+  .concat(['AR', 'BR', 'CL', 'CO', 'MX', 'PE'].map(c => ({ id: c, region: 'LATAM', ccs: [c], src: 'latam' })));
+const NA_RATE = 17.5, NA_HOURS = 174;   // NA não tem CTS: motoristas de 2026 estimados pela folha
+const NA_NAME = { pt: 'América do Norte', es: 'Norteamérica', en: 'North America' };
+const finName = e => (e.id === 'NA' ? NA_NAME[currentLang] : ccName(e.id));
+const labelOf = l => (l && typeof l === 'object' ? (l[currentLang] || l.en || l.pt || '') : (l || ''));
+const median = a => { const s = a.filter(isNum).sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+const sumOf = (a, f) => a.reduce((s, x) => { const v = f ? f(x) : x; return s + (isNum(v) ? v : 0); }, 0);
+const fmtN = (v, d) => new Intl.NumberFormat(LOCALE(), { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(Math.abs(v));
+const fmtD = (v, d) => (isNum(v) ? new Intl.NumberFormat(LOCALE(), { maximumFractionDigits: d == null ? 1 : d }).format(v) : '—');
+const money = (v, d) => (isNum(v) ? (v < 0 ? '−' : '') + 'US$ ' + fmtN(v, d) : '—');
+function moneyC(v) {
+  if (!isNum(v)) return '—';
+  const a = Math.abs(v);
+  const s = a < 1e4 ? fmtN(a) : new Intl.NumberFormat(LOCALE(), { notation: 'compact', maximumFractionDigits: a >= 1e6 ? 2 : 1 }).format(a);
+  return (v < 0 ? '−' : '') + 'US$ ' + s;
+}
+const pct = (v, d) => (isNum(v) ? (v < 0 ? '−' : '') + new Intl.NumberFormat(LOCALE(), { style: 'percent', maximumFractionDigits: d == null ? 0 : d }).format(Math.abs(v)) : '—');
+const signedPct = v => (v > 0 ? '+' : '') + pct(v);
+function workdays2026(m) {
+  let n = 0; const d = new Date(Date.UTC(2026, m - 1, 1));
+  while (d.getUTCMonth() === m - 1) { const w = d.getUTCDay(); if (w && w < 6) n++; d.setUTCDate(d.getUTCDate() + 1); }
+  return n;
+}
+
+async function loadFin() {
+  if (FIN.status === 'loading' || FIN.status === 'ok') return;
+  FIN.status = 'loading'; FIN.error = '';
+  try {
+    const get = async k => { const r = await fetch(CONFIG.fin[k]); if (!r.ok) throw new Error(k + ': HTTP ' + r.status); return r.json(); };
+    const [latam, na, idle, tkm] = await Promise.all(['latam', 'na', 'idle', 'tkm'].map(get));
+    FIN.d = { base: finBase(latam, na, idle, tkm) };
+    FIN.status = 'ok';
+    console.log('[Plano 2027 Financeiro] MBR carregada:', Object.keys(FIN.d.base).join(', '));
+  } catch (e) {
+    console.warn('[Plano 2027 Financeiro] MBR', e);
+    FIN.status = 'err'; FIN.error = e.message;
+  }
+  if (P.tab === 'finance' && M) renderFinance();
+}
+/** Base 2026 por entidade (NA consolidada + 6 países LATAM): receita, custo variável e estrutura da MBR,
+ *  km do mês (NA: MBR; LATAM: TKM da CTS) e média de motoristas (LATAM: status na CTS em dia útil). */
+function finBase(latam, na, idle, tkm) {
+  const out = {};
+  FIN_ENT.forEach(e => {
+    const src = e.src === 'na' ? na : latam;
+    const recs = (src.records || []).filter(r => e.src === 'na' || r.countryCode === e.id);
+    if (!recs.length) return;
+    const kmOf = r => {
+      if (e.src === 'na') return r.kms > 0 ? r.kms : null;
+      const x = (tkm.records || []).find(k => k.countryCode === e.id && k.month === r.month);
+      return x && x.tkm > 0 ? x.tkm : null;
+    };
+    const costOf = (r, wantVar) => Object.keys(r.costs || {}).reduce((a, k) => a + (!!FIN_VAR[k] === wantVar && isNum(r.costs[k]) ? r.costs[k] : 0), 0);
+    const withKm = recs.filter(kmOf);   // mês sem km na CTS fica fora da receita/km e do custo/motorista
+    const b = {
+      id: e.id, months: recs.length, kmMonths: withKm.length,
+      rev: sumOf(recs, r => r.revenue), exp: sumOf(recs, r => r.expenses), fix: sumOf(recs, r => costOf(r, false)),
+      revKm: sumOf(withKm, r => r.revenue), varKm: sumOf(withKm, r => costOf(r, true)), km: sumOf(withKm, kmOf),
+      payroll: sumOf(recs, r => r.costs && r.costs.payroll), costs: {}, labels: {},
+    };
+    recs.forEach(r => Object.keys(r.costs || {}).forEach(k => { b.costs[k] = (b.costs[k] || 0) + (isNum(r.costs[k]) ? r.costs[k] : 0); }));
+    (src.costCategories || []).forEach(c => { b.labels[c.id] = c.label; });
+    if (e.src === 'latam') {
+      const per = [];
+      (idle.months || []).forEach(mo => (mo.countries || []).forEach(c => {
+        if (c.countryCode === e.id && c.coverage === 'recorded' && c.eligibleRecords > 0) per.push(c.eligibleRecords / workdays2026(mo.month));
+      }));
+      b.defDrivers = median(per); b.defSrc = 'cts';
+    } else b.defSrc = 'pay';
+    out[e.id] = b;
+  });
+  return out;
+}
+/** Projeção 2027 do filtro atual (região/país do topo) com as premissas do P.fin. */
+function finModel() {
+  const B = FIN.d.base, A = P.fin;
+  const kRev = 1 + (A.rev || 0) / 100, kVar = 1 + (A.var || 0) / 100, kFix = 1 + (A.fix || 0) / 100;
+  const naRates = M.drivers.filter(d => d.region === 'NA' && !d.inactive && d.rate > 0).map(d => d.rate);
+  const naRate = naRates.length >= 5 ? median(naRates) : NA_RATE;
+  const rows = [];
+  FIN_ENT.forEach(e => {
+    if (P.region !== 'ALL' && P.region !== e.region) return;
+    if (P.country && e.ccs.indexOf(P.country) < 0) return;
+    const locs = M.scope.filter(l => e.ccs.indexOf(l.cc) >= 0 && inFilter(l.region, l.cc));
+    if (!locs.length) return;
+    const need = monthlyNeed(locs), dm = sumOf(need), km = sumOf(locs, l => l.km);
+    const b = B[e.id];
+    const def = !b ? null : b.defSrc === 'pay' ? b.payroll / b.months / (naRate * NA_HOURS) : b.defDrivers;
+    const user = isNum(A.base[e.id]) && A.base[e.id] > 0 ? A.base[e.id] : null;
+    const drivers = user || def;
+    if (!b || !b.km || !b.kmMonths || !(drivers > 0)) { rows.push({ e, missing: true, dm, km, need }); return; }
+    const dm26 = drivers * b.kmMonths;
+    const rpk = b.revKm / b.km * kRev, cpd = b.varKm / dm26 * kVar, fixPm = b.fix / b.months * kFix;
+    const rev = km * rpk, vc = dm * cpd, fc = fixPm * 12, res = rev - vc - fc;
+    rows.push({
+      e, b, need, dm, km, def, user, drivers, src: user ? 'user' : b.defSrc, naRate,
+      rpk, cpd, fixPm, rev, vc, fc, res, margin: rev ? res / rev : null,
+      km26: b.km, dm26, prod26: b.km / dm26, prod27: dm ? km / dm : null,
+      res26y: (b.rev - b.exp) * 12 / b.months, rev26y: b.rev * 12 / b.months,
+      breakRpk: km ? (vc + fc) / km : null,
+      monthly: need.map(n => { const r = dm ? rev * n / dm : 0; return { n, rev: r, cost: n * cpd + fixPm, res: r - n * cpd - fixPm }; }),
+    });
+  });
+  const ok = rows.filter(r => !r.missing);
+  const T = {
+    rows, ok, rev: sumOf(ok, r => r.rev), vc: sumOf(ok, r => r.vc), fc: sumOf(ok, r => r.fc), res: sumOf(ok, r => r.res),
+    km: sumOf(ok, r => r.km), dm: sumOf(ok, r => r.dm), km26: sumOf(ok, r => r.km26), dm26: sumOf(ok, r => r.dm26),
+    res26y: sumOf(ok, r => r.res26y), rev26y: sumOf(ok, r => r.rev26y),
+    need: [...Array(12)].map((_, i) => sumOf(ok, r => r.need[i])),
+    monthly: [...Array(12)].map((_, i) => ({ n: sumOf(ok, r => r.monthly[i].n), rev: sumOf(ok, r => r.monthly[i].rev), cost: sumOf(ok, r => r.monthly[i].cost), res: sumOf(ok, r => r.monthly[i].res) })),
+  };
+  T.margin = T.rev ? T.res / T.rev : null;
+  T.margin26 = T.rev26y ? T.res26y / T.rev26y : null;
+  T.prod26 = T.dm26 ? T.km26 / T.dm26 : null;
+  T.prod27 = T.dm ? T.km / T.dm : null;
+  return T;
+}
+/** "O que dá pra melhorar": até 4 pontos ordenados pelo tamanho em US$ + maior custo + quem segura o resultado. */
+function finInsights(T) {
+  const out = [];
+  T.ok.forEach(r => {
+    const name = finName(r.e), rpd = r.dm ? r.rev / r.dm : 0;
+    if (r.dm && rpd < r.cpd) {
+      out.push({ sev: 'bad', w: Math.abs(r.res), title: t('insNegT', { c: name }),
+        body: t('insNegB', { r: money(rpd), k: money(r.cpd), p: pct(r.cpd / rpd - 1), q: pct(1 - rpd / r.cpd) }) });
+    } else if (r.res < 0) {
+      out.push({ sev: 'warn', w: Math.abs(r.res), title: t('insFixT', { c: name }),
+        body: t('insFixB', { r: money(rpd - r.cpd), f: moneyC(r.fc), m: money(r.breakRpk, 2) }) });
+    }
+    if (r.prod26 && r.prod27 && r.prod27 < r.prod26 * 0.9) {
+      const dmAt = r.km / r.prod26, save = (r.dm - dmAt) * r.cpd;
+      out.push({ sev: 'warn', w: save, title: t('insProdT', { c: name }),
+        body: t('insProdB', { a: fmt(r.prod26), b: fmt(r.prod27), n: fmt(dmAt), d: fmt(r.dm), s: moneyC(save) }) });
+    }
+  });
+  const idle = T.need.map((n, i) => (n ? -1 : i)).filter(i => i >= 0);
+  if (idle.length && idle.length < 12 && T.fc > 0) {
+    const f = T.fc / 12 * idle.length;
+    out.push({ sev: 'warn', w: f, title: t('insIdleT'), body: t('insIdleB', { m: idle.map(monthLabel).join(', '), f: moneyC(f) }) });
+  }
+  out.sort((a, b) => b.w - a.w);
+  const list = out.slice(0, 4);
+  // maior linha de custo de 2026 na seleção (rótulo da própria MBR)
+  const tot = {}, lab = {};
+  T.ok.forEach(r => Object.keys(r.b.costs).forEach(k => { tot[k] = (tot[k] || 0) + r.b.costs[k]; if (r.b.labels[k]) lab[k] = r.b.labels[k]; }));
+  const all = sumOf(Object.values(tot)), top = Object.keys(tot).sort((a, b) => tot[b] - tot[a])[0];
+  if (top && all > 0) list.push({ sev: '', title: t('insCostT', { k: labelOf(lab[top]) || top }), body: t('insCostB', { p: pct(tot[top] / all), v: moneyC(tot[top]) }) });
+  const best = T.ok.filter(r => r.res > 0).sort((a, b) => b.res - a.res)[0];
+  if (best && T.ok.length > 1) list.push({ sev: 'good', title: t('insGoodT', { c: finName(best.e) }), body: t('insGoodB', { r: moneyC(best.res), m: pct(best.margin) }) });
+  return list;
+}
+function renderFinance() {
+  const el = document.getElementById('v-finance');
+  if (!M.scope.length) {
+    el.innerHTML = `<div class="card"><div class="state"><div class="card-t">${esc(t('emptyTitle'))}</div><p class="muted">${esc(t('finEmpty'))}</p>
+      <button class="btn primary" type="button" data-act="tab" data-v="import">${esc(t('goImport'))}</button></div></div>`;
+    return;
+  }
+  if (FIN.status !== 'ok') {
+    if (!FIN.status) loadFin();
+    el.innerHTML = FIN.status === 'err'
+      ? `<div class="card"><div class="state"><div class="card-t">${esc(t('error'))}</div><p class="muted">${esc(t('finErr', { e: FIN.error }))}</p>
+          <button class="btn primary" type="button" data-act="finRetry">${esc(t('retry'))}</button></div></div>`
+      : `<div class="card"><div class="state"><div class="card-t"><span class="spin"></span>${esc(t('finLoading'))}</div></div></div>`;
+    return;
+  }
+  const A = P.fin;
+  const slider = (k, label, hint) => `<div class="slider"><label for="sl-${k}">${esc(t(label))}</label><output id="out-${k}" for="sl-${k}">${esc(signedPct((A[k] || 0) / 100))}</output>
+    <input type="range" id="sl-${k}" min="-50" max="50" step="5" value="${A[k] || 0}" data-act="finSlider" data-k="${k}"><span class="hint">${esc(t(hint))}</span></div>`;
+  const regs = new Set(FIN_ENT.filter(e => (P.region === 'ALL' || P.region === e.region) && (!P.country || e.ccs.indexOf(P.country) >= 0)).map(e => e.region));
+  const mbr = [['LATAM', '/financial-report.html'], ['NA', '/financial-report-na.html']].filter(x => regs.has(x[0]))
+    .map(x => `<a class="btn sm" href="${x[1]}" target="_blank" rel="noopener">${esc(t('openMbr', { r: x[0] }))}</a>`).join('');
+  el.innerHTML = `<div class="kpis" id="fin-kpis"></div>
+    <div class="fin-grid">
+      <div class="card"><div class="card-h"><div><div class="card-t">${esc(t('asmTitle'))}</div><div class="card-s">${esc(t('asmSub'))}</div></div>
+          <button class="btn sm" type="button" data-act="finReset">${esc(t('asmReset'))}</button></div>
+        <div class="card-b">${slider('rev', 'asmRev', 'asmRevHint')}${slider('var', 'asmVar', 'asmVarHint')}${slider('fix', 'asmFix', 'asmFixHint')}
+          <p class="how">${t('howText')}</p>${mbr ? `<div class="row" style="margin-top:12px">${mbr}</div>` : ''}</div></div>
+      <div class="card"><div class="card-h"><div class="card-t">${esc(t('insTitle'))}</div></div><div class="card-b" id="fin-ins"></div></div>
+    </div>
+    <div class="card"><div class="card-h"><div><div class="card-t">${esc(t('chResTitle'))}</div><div class="card-s">${esc(t('chResSub'))}</div></div></div><div class="card-b" id="fin-chart"></div></div>
+    <div class="card"><div class="card-h"><div class="card-t">${esc(t('finByCountry'))}</div></div><div class="card-b" id="fin-table"></div></div>`;
+  renderFinOut();
+}
+/** Redesenha só os resultados (KPIs, pontos, gráfico, tabela) — os sliders ficam intactos durante o arraste. */
+function renderFinOut() {
+  if (P.tab !== 'finance' || FIN.status !== 'ok' || !M) return;
+  const host = document.getElementById('fin-kpis');
+  if (!host) return;
+  const T = finModel();
+  const dVs = T.res - T.res26y;
+  host.innerHTML = `
+    <div class="kpi"><div class="kpi-l">${esc(t('fkRev'))}</div><div class="kpi-v">${esc(moneyC(T.rev))}</div><div class="kpi-s">${esc(t('fkRevSub', { km: fmt(T.km), r: money(T.km ? T.rev / T.km : null, 2) }))}</div></div>
+    <div class="kpi"><div class="kpi-l">${esc(t('fkCost'))}</div><div class="kpi-v">${esc(moneyC(T.vc + T.fc))}</div><div class="kpi-s">${esc(t('fkCostSub', { v: moneyC(T.vc), f: moneyC(T.fc) }))}</div></div>
+    <div class="kpi"><div class="kpi-l">${esc(t('fkRes'))}</div><div class="kpi-v ${T.res < 0 ? 'bad' : 'ok'}">${esc(moneyC(T.res))}</div><div class="kpi-s">${esc(t('fkResSub', { m: pct(T.margin, 1) }))}</div></div>
+    <div class="kpi"><div class="kpi-l">${esc(t('fkVs'))}</div><div class="kpi-v ${dVs < 0 ? 'bad' : ''}">${esc((dVs > 0 ? '+' : '') + moneyC(dVs))}</div><div class="kpi-s">${esc(t('fkVsSub', { v: moneyC(T.res26y), m: pct(T.margin26, 1) }))}</div></div>
+    <div class="kpi"><div class="kpi-l">${esc(t('fkProd'))}</div><div class="kpi-v ${T.prod27 && T.prod26 && T.prod27 < T.prod26 * 0.9 ? 'warn' : ''}">${esc(T.prod27 ? fmt(T.prod27) : '—')}</div><div class="kpi-s">${esc(t('fkProdSub', { v: T.prod26 ? fmt(T.prod26) : '—' }))}</div></div>`;
+  const ins = finInsights(T);
+  document.getElementById('fin-ins').innerHTML = ins.length
+    ? `<ul class="ins">${ins.map(i => `<li class="${i.sev}"><b>${esc(i.title)}</b><span>${esc(i.body)}</span></li>`).join('')}</ul>`
+    : `<p class="muted">${esc(t('insNone'))}</p>`;
+  document.getElementById('fin-chart').innerHTML = signedChart('ch-fin', T.monthly);
+  wireSigned('ch-fin', T.monthly);
+  document.getElementById('fin-table').innerHTML = finTable(T);
+}
+function finTable(T) {
+  const rows = T.rows.map(r => {
+    const name = finName(r.e);
+    if (r.missing) return `<tr class="missing"><td><b>${esc(name)}</b></td><td colspan="10">${esc(t('noFinData'))} · ${fmt(r.dm)} ${esc(t('cDm').toLowerCase())} · ${fmt(r.km)} km</td></tr>`;
+    const tip = r.src === 'user' ? t('srcUser', { d: fmtD(r.def) }) : r.src === 'pay' ? t('srcPay', { r: fmtD(r.naRate, 2) }) : t('srcCts');
+    return `<tr><td><b>${esc(name)}</b>${r.e.id === 'NA' ? '<span class="sub">US + CA</span>' : ''}</td>
+      <td class="r"><input class="base-in ${r.src === 'pay' ? 'est' : ''}" type="number" min="0" step="0.5" inputmode="decimal" data-act="finBase" data-id="${r.e.id}" value="${r.user ? r.user : ''}"
+        placeholder="${esc(fmtD(r.def))}" title="${esc(tip)}" aria-label="${esc(t('fcBase') + ' · ' + name)}">${r.src === 'pay' ? `<span class="sub est">${esc(t('estPay'))}</span>` : ''}</td>
+      <td class="r">${esc(money(r.rpk, 2))}</td><td class="r">${esc(money(r.cpd))}</td>
+      <td class="r">${esc(fmt(r.prod26))} → <b class="${r.prod27 < r.prod26 * 0.9 ? 'bad-c' : ''}">${esc(fmt(r.prod27))}</b></td>
+      <td class="r">${fmt(r.dm)}</td><td class="r">${esc(moneyC(r.rev))}</td><td class="r">${esc(moneyC(r.vc + r.fc))}</td>
+      <td class="r ${r.res < 0 ? 'bad-c' : 'ok-c'}">${esc(moneyC(r.res))}</td><td class="r">${esc(pct(r.margin, 1))}</td>
+      <td class="r">${esc(money(r.breakRpk, 2))}</td></tr>`;
+  }).join('');
+  const foot = T.ok.length > 1 ? `<tfoot><tr><td>Total</td><td></td><td class="r">${esc(money(T.km ? T.rev / T.km : null, 2))}</td><td class="r">${esc(money(T.dm ? T.vc / T.dm : null))}</td>
+      <td class="r">${esc(fmt(T.prod26))} → ${esc(fmt(T.prod27))}</td><td class="r">${fmt(T.dm)}</td><td class="r">${esc(moneyC(T.rev))}</td><td class="r">${esc(moneyC(T.vc + T.fc))}</td>
+      <td class="r ${T.res < 0 ? 'bad-c' : 'ok-c'}">${esc(moneyC(T.res))}</td><td class="r">${esc(pct(T.margin, 1))}</td><td class="r">${esc(money(T.km ? (T.vc + T.fc) / T.km : null, 2))}</td></tr></tfoot>` : '';
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${esc(t('cCountry'))}</th>
+      <th class="r">${esc(t('fcBase'))}<span class="sub">${esc(t('fcBaseSub'))}</span></th><th class="r">${esc(t('fcRpk'))}</th><th class="r">${esc(t('fcCpd'))}</th>
+      <th class="r">${esc(t('fcProd'))}<span class="sub">${esc(t('fcProdSub'))}</span></th><th class="r">${esc(t('fcDm'))}</th><th class="r">${esc(t('fcRev'))}</th><th class="r">${esc(t('fcCost'))}</th>
+      <th class="r">${esc(t('fcRes'))}</th><th class="r">${esc(t('fcMargin'))}</th><th class="r">${esc(t('fcBreak'))}<span class="sub">${esc(t('fcBreakSub'))}</span></th></tr></thead>
+    <tbody>${rows}</tbody>${foot}</table></div><p class="foot">${esc(t('finNotes'))}</p>`;
+}
+// gráfico com sinal (lucro em cima, prejuízo embaixo) — 1 eixo em US$, ponta arredondada do lado do dado
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw || 1))), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+function signedChart(id, months) {
+  const vals = months.map(m => m.res);
+  const W = mobileW() || 1100, H = 250, L = 74, R = 10, T = 14, B = 26;
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
+  const step = niceStep(((hi - lo) || 1) / 4);
+  const top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step, span = (top - bot) || step;
+  const y = v => T + (H - T - B) * (top - v) / span;
+  const bw = (W - L - R) / 12;
+  let g = '<g class="grid">';
+  for (let v = bot; v <= top + step / 1e6; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+  g += '</g><g class="axis">';
+  for (let v = bot; v <= top + step / 1e6; v += step) g += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${esc(moneyC(Math.abs(v) < step / 1e6 ? 0 : v))}</text>`;
+  for (let i = 0; i < 12; i++) g += `<text x="${L + bw * i + bw / 2}" y="${H - 8}" text-anchor="middle">${esc(monthLabel(i))}</text>`;
+  g += '</g>';
+  let bs = '';
+  vals.forEach((v, i) => {
+    const x = L + bw * i + bw * 0.22, w = bw * 0.56, y0 = y(0), y1 = y(v), h = Math.abs(y1 - y0);
+    bs += `<rect class="hit" data-i="${i}" x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}"/>`;
+    if (h < 0.5) return;
+    const r = Math.min(4, w / 2, h);
+    const d = v >= 0
+      ? `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 + r} V${y0} Z`
+      : `M${x},${y0} V${y1 - r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 - r} V${y0} Z`;
+    bs += `<path class="bar ${v < 0 ? 'neg' : ''}" data-bar="${i}" d="${d}"/>`;
+  });
+  return `<div class="legend"><span><i style="background:var(--c-primary)"></i>${esc(t('lgProfit'))}</span><span><i style="background:var(--c-danger)"></i>${esc(t('lgLoss'))}</span></div>
+    <div class="chart" id="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('chResTitle'))}">${g}${bs}<line class="zero" x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}"/></svg><div class="tip" hidden></div></div>`;
+}
+function wireSigned(id, months) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const tip = el.querySelector('.tip'), svg = el.querySelector('svg');
+  const clear = () => el.querySelectorAll('.bar.hover').forEach(b => b.classList.remove('hover'));
+  svg.addEventListener('mousemove', e => {
+    const hit = e.target.closest('.hit');
+    clear();
+    if (!hit) { tip.hidden = true; return; }
+    const i = Number(hit.dataset.i), m = months[i];
+    const bar = el.querySelector(`[data-bar="${i}"]`); if (bar) bar.classList.add('hover');
+    tip.innerHTML = `<b>${esc(monthLabel(i))} 2027</b>${esc(t('tipDm'))}: ${fmt(m.n)}<br>${esc(t('tipRev'))}: ${esc(money(m.rev))}<br>${esc(t('tipCost'))}: ${esc(money(m.cost))}<br>${esc(t('tipRes'))}: <span class="${m.res < 0 ? 'bad-c' : 'ok-c'}">${esc(money(m.res))}</span>`;
+    const box = el.getBoundingClientRect(), hb = hit.getBoundingClientRect();
+    tip.style.left = (hb.left - box.left + hb.width / 2) + 'px';
+    tip.style.top = (hb.top - box.top + 20) + 'px';
+    tip.hidden = false;
+  });
+  svg.addEventListener('mouseleave', () => { tip.hidden = true; clear(); });
 }
 
 // ---------- gaveta ----------
@@ -1269,7 +1724,13 @@ function parseWorkbook(wb) {
 }
 function parseScopeSheet(A, hi, name, out) {
   const H = A[hi].map(hkey);
-  const iC = H.findIndex(h => h === 'country'), iL = H.indexOf('hiringlocation'), iK = H.findIndex(h => h.indexOf('scopekm') >= 0 || h.indexOf('km') >= 0 && h !== 'hiringlocation');
+  const iC = H.findIndex(h => h === 'country' || h === 'countrycode' || h === 'cc'), iL = H.indexOf('hiringlocation');
+  let iK = H.findIndex(h => h.indexOf('scopekm') >= 0 || h.indexOf('km') >= 0 && h !== 'hiringlocation');
+  // km sem título (export CSV perde o texto de coluna numérica): a coluna logo depois do local, se for número
+  if (iK < 0 && !H[iL + 1]) {
+    const vals = A.slice(hi + 1, hi + 40).map(r => String(r[iL + 1] == null ? '' : r[iL + 1]).trim()).filter(Boolean);
+    if (vals.length && vals.filter(v => /^[\d.,\s]+$/.test(v)).length >= vals.length * 0.8) iK = iL + 1;
+  }
   const mcol = new Array(12).fill(-1);
   H.forEach((h, j) => { if (j <= iL) return; MONTH_RX.forEach((rx, m) => { if (mcol[m] < 0 && h.length <= 9 && rx.test(h)) mcol[m] = j; }); });
   // cabeçalho de mês sumido (texto girado/formatado): deduz a partir do que achou (dez ou nov)
@@ -1300,7 +1761,7 @@ function parseSlotSheet(A, hi, name, out) {
   const H = A[hi].map(hkey);
   const find = (...names) => H.findIndex(h => names.some(n => h === n));
   const iS = find('hiringstatus'), iM = H.findIndex(h => h.indexOf('order') === 0), iN = find('name', 'drivername', 'fullname'), iCo = find('country'),
-        iCi = find('city'), iSt = find('state', 'stateprovince', 'province'), iT = find('training'), iTD = find('trainingdate'), iTr = find('trainer'),
+        iCi = find('city'), iSt = find('state', 'stateprovince', 'province'), iT = find('training'), iTD = find('trainingdate') >= 0 ? find('trainingdate') : (H[iT + 1] === 'date' ? iT + 1 : find('date')), iTr = find('trainer'),
         iE = H.findIndex(h => h.indexOf('email') >= 0);
   // duração: coluna sem título com "x mos" (ou título com duration/months)
   let iD = H.findIndex(h => h.indexOf('duration') >= 0 || h === 'months' || h === 'mos');
@@ -1429,6 +1890,9 @@ document.addEventListener('click', async e => {
   else if (act === 'openDriver') { e.stopPropagation(); openDriver(a.dataset.key); }
   else if (act === 'openLoc') { e.stopPropagation(); openLoc(a.dataset.key); }
   else if (act === 'close') closeDrawer();
+  else if (act === 'reload') load();
+  else if (act === 'finRetry') { FIN.status = ''; renderFinance(); }
+  else if (act === 'finReset') { P.fin.rev = 0; P.fin.var = 0; P.fin.fix = 0; savePrefs(); renderFinance(); }
   else if (act === 'dec') { e.stopPropagation(); setDecision([a.dataset.key], v); }
   else if (act === 'bulk') {
     const n = a.dataset.n;
@@ -1481,6 +1945,11 @@ document.addEventListener('change', e => {
   else if (act === 'showRings') { P.showRings = a.checked; savePrefs(); renderMap(); }
   else if (act === 'layer') { P.layers[a.dataset.v] = a.checked; savePrefs(); renderMap(); }
   else if (act === 'radius') { P.radius = Number(a.value); savePrefs(); renderAll(); }
+  else if (act === 'finBase') {
+    const v = Number(String(a.value).replace(',', '.'));
+    if (a.value === '' || !(v > 0)) delete P.fin.base[a.dataset.id]; else P.fin.base[a.dataset.id] = Math.min(v, 5000);
+    savePrefs(); renderFinOut();
+  }
   else if (act === 'target') {
     const d = M.byDriver[a.dataset.key]; if (!d) return;
     setDecision([d.key], a.value ? 'relocate' : decOf(d) === 'relocate' ? 'undecided' : decOf(d), { target: a.value });
@@ -1489,6 +1958,12 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'radius') { const o = document.getElementById('radius-v'); if (o) o.textContent = fmt(a.value) + ' km'; }
+  if (a.dataset.act === 'finSlider') {
+    // só redesenha os resultados — o slider continua o mesmo elemento (não perde o arraste)
+    P.fin[a.dataset.k] = Number(a.value); savePrefs();
+    const o = document.getElementById('out-' + a.dataset.k); if (o) o.textContent = signedPct(Number(a.value) / 100);
+    renderFinOut();
+  }
   if (a.dataset.act === 'dq' || a.dataset.act === 'lq') {
     P[a.dataset.act] = a.value; savePrefs();
     clearTimeout(a._t);
