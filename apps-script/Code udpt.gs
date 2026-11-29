@@ -321,7 +321,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.94',
+        version: 'v5.95',   // v5.95: HR Global ← EUA (importHrGlobalUsMaster) + geocode das casas
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
                     'getCheckinsByPeriod', 'getRampData', 'getDriversList', 'getDriverProfile',
@@ -12763,6 +12763,8 @@ function saveGlobalDriver_(data) {
         sheet.getRange(rowNum, k + 1).setValue(hrgCell_(v));
       });
     }
+    // v5.95: coordenada da casa (cidade/ZIP) pro mapa do Plano 2027 — não-fatal
+    try { hrgGeocodeRowIfMissing_(sheet, col, mode === 'created' ? last + 1 : hit + 2); } catch (eGeo) { Logger.log('[HR Global] geocode do envio falhou: ' + eGeo); }
     hrgEnsureCountryTab_(ss, country, H, all.added > 0);
     if (all.added) hrgRebuildViews_(ss);
     const payload = {};
@@ -13486,4 +13488,262 @@ function setupPlan2027() {
   Logger.log('[Plano 2027] planilha: ' + ss.getUrl());
   Logger.log('[Plano 2027] pasta dos mapas: ' + f.getUrl());
   return ss.getUrl();
+}
+
+// ================================================================
+// v5.95: HR Global ← motoristas dos EUA ("Drivers Master Sheet") + coordenada de casa.
+// ----------------------------------------------------------------
+// ▶ importHrGlobalUsMaster() no editor (rodar de novo é seguro). Mesma regra da cópia da
+//   HR da Mastersheet: quem já está em Todos (mesmo e-mail, ou nome+país) só ganha célula
+//   VAZIA preenchida — nunca sobrescreve o que o motorista mandou pelo formulário; quem
+//   não está entra com Source "NA Master Sheet".
+//   A planilha-fonte é uma cópia (Drive da conta dona do script) do arquivo que a equipe
+//   dos EUA mantém. Ela também tem SSN e dados bancários em OUTRAS abas: aqui só se lê a
+//   aba Drivers Master Sheet e só as colunas listadas em hrgImportUsMaster_ (lista
+//   fechada de propósito). SSN/conta/routing NUNCA entram na HR Global (decisão do
+//   Lucas, 2026-11-29); CNH e nascimento entram.
+// ▶ geocodeHrGlobalHomes() preenche Home Lat/Lng (precisão de cidade/ZIP, via Maps) de
+//   quem não tem — é o que põe o motorista no mapa do Plano 2027. O formulário também
+//   já geocodifica cada envio novo (saveGlobalDriver_, não-fatal).
+// ================================================================
+const HRG_US_MASTER_ = {
+  id: '1pw61uRpMYnqfyKRHa20u_XMnNVOBH4oh74unWJbuSP4',   // "Cópia de o bank info" (privada)
+  tab: 'Drivers Master Sheet',
+  source: 'NA Master Sheet',
+};
+
+/** Data dos EUA: Date | serial | 'MM/DD/YYYY' | 'MM-DD-YYYY' | 'yyyy-mm-dd' → 'yyyy-MM-dd'. */
+function hrgUsDate_(v, tz) {
+  if (v instanceof Date) return hrgDate_(v, tz);
+  if (typeof v === 'number' && v > 20000 && v < 80000) {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return d.getUTCFullYear() + '-' + hrgPad2_(d.getUTCMonth() + 1) + '-' + hrgPad2_(d.getUTCDate());
+  }
+  const s = String(v == null ? '' : v).trim();
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (m) return m[3] + '-' + hrgPad2_(m[1]) + '-' + hrgPad2_(m[2]);
+  return hrgDate_(s, tz);
+}
+
+/** "Cidade, UF Zip, País" de uma linha de Todos (sem rua: precisão de cidade basta pro mapa). */
+function hrgHomeQuery_(r, col) {
+  const g = function (h) { const k = col[hrgKey_(h)]; return k == null ? '' : String(r[k] == null ? '' : r[k]).replace(/^'/, '').trim(); };
+  const c = hrgCountry_(g('Country Code')) || hrgCountry_(g('Country'));
+  let zip = g('Zip Code').replace(/\.0$/, '');
+  if (c && c.code === 'US' && /^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+  const city = g('City'), state = g('State / Province');
+  if (!city && !zip) return null;
+  const q = [city, [state, zip].filter(String).join(' '), c ? c.name : g('Country')].filter(String).join(', ');
+  return { q: q, cc: c ? c.code : '' };
+}
+function hrgGeocode_(q, cc) {
+  const geo = Maps.newGeocoder();
+  if (cc) geo.setRegion(cc.toLowerCase());
+  const res = geo.geocode(q);
+  if (!res || res.status !== 'OK' || !res.results || !res.results.length) return null;
+  const l = res.results[0].geometry.location;
+  return { lat: Math.round(l.lat * 1e5) / 1e5, lng: Math.round(l.lng * 1e5) / 1e5 };
+}
+/** Geocodifica UMA linha de Todos se Home Lat/Lng estiverem vazios. true = gravou. */
+function hrgGeocodeRowIfMissing_(sheet, col, rowNum) {
+  const kLat = col[hrgKey_('Home Lat')], kLng = col[hrgKey_('Home Lng')];
+  if (kLat == null || kLng == null) return false;
+  const r = sheet.getRange(rowNum, 1, 1, sheet.getLastColumn()).getValues()[0];
+  if (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '') return false;
+  const q = hrgHomeQuery_(r, col);
+  if (!q) return false;
+  const p = hrgGeocode_(q.q, q.cc);
+  if (!p) return false;
+  sheet.getRange(rowNum, kLat + 1).setValue(p.lat);
+  sheet.getRange(rowNum, kLng + 1).setValue(p.lng);
+  return true;
+}
+
+/**
+ * Preenche Home Lat/Lng de quem não tem (pula Inactive). opts: { regions:['NA'], max, budgetMs }.
+ * Retorna { done, notFound, remaining, errors }. Não loga endereço (só nº da linha).
+ */
+function hrgGeocodeHomes_(ss, opts) {
+  opts = opts || {};
+  const t0 = Date.now(), budget = opts.budgetMs || 240000, max = opts.max || 500;
+  const all = hrgEnsureAll_(ss);
+  const sheet = all.sheet, col = hrgColMap_(all.headers);
+  const kLat = col[hrgKey_('Home Lat')], kLng = col[hrgKey_('Home Lng')], kSit = col['situation'], kReg = col['region'];
+  const res = { done: 0, notFound: 0, remaining: 0, errors: 0 };
+  const last = sheet.getLastRow();
+  if (last < 2 || kLat == null || kLng == null) return res;
+  const rows = sheet.getRange(2, 1, last - 1, all.headers.length).getValues();
+  const nf = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '') continue;
+    if (kSit != null && /inactiv|inativ/i.test(String(r[kSit] || ''))) continue;
+    if (opts.regions && opts.regions.indexOf(String(r[kReg] || '').trim()) < 0) continue;
+    const q = hrgHomeQuery_(r, col);
+    if (!q) continue;
+    if (res.done + res.notFound >= max || Date.now() - t0 > budget) { res.remaining++; continue; }
+    let p = null;
+    try { p = hrgGeocode_(q.q, q.cc); } catch (e) { res.errors++; res.remaining++; Logger.log('[HR Global] geocode linha ' + (i + 2) + ' falhou: ' + e); continue; }
+    if (!p) { res.notFound++; nf.push(i + 2); continue; }
+    sheet.getRange(i + 2, kLat + 1).setValue(p.lat);
+    sheet.getRange(i + 2, kLng + 1).setValue(p.lng);
+    res.done++;
+  }
+  if (nf.length) Logger.log('[HR Global] casa não encontrada nas linhas: ' + nf.join(', '));
+  Logger.log('[HR Global] geocode casas: ' + JSON.stringify(res));
+  return res;
+}
+
+/** Lê a Drivers Master Sheet (EUA) e mescla em Todos. Retorna { added, filled, same, skipped, inactive }. */
+function hrgImportUsMaster_(ss) {
+  const srcSs = SpreadsheetApp.openById(HRG_US_MASTER_.id);
+  const src = srcSs.getSheetByName(HRG_US_MASTER_.tab);
+  if (!src || src.getLastRow() < 2) throw new Error('aba "' + HRG_US_MASTER_.tab + '" não encontrada ou vazia na planilha dos EUA');
+  const srcTz = srcSs.getSpreadsheetTimeZone();
+  const nRows = src.getLastRow(), nCols = src.getLastColumn();
+  const vals = src.getRange(1, 1, nRows, nCols).getValues();
+  const sh = vals[0].map(function (h) { return String(h == null ? '' : h).replace(/\s+/g, ' ').trim().toLowerCase(); });
+  const fr = function () { for (let a = 0; a < arguments.length; a++) { for (let j = 0; j < sh.length; j++) if (arguments[a].test(sh[j])) return j; } return -1; };
+  // Lista FECHADA de colunas (SSN / banco / routing ficam de fora sempre)
+  const S = {
+    name: fr(/^driver full name$/, /^dl full legal name$/), corp: fr(/^official email/), pers: fr(/^personal email/),
+    phone: fr(/^phone number$/), home: fr(/^home location$/), addr: fr(/^home address$/), zip: fr(/^license zip/),
+    dob: fr(/^date of birth$/), dl: fr(/^license number$/), dlExp: fr(/^dl expiration/), dlState: fr(/^license state$/),
+    emerg: fr(/^emergency contact/), pay: fr(/^pay$/), join: fr(/^joining date$/), off: fr(/^offboarded\s*\/\s*resigned$/),
+    offDate: fr(/^date offboarded$/), link: fr(/^file link$/), project: fr(/^project$/), role: fr(/^primary \/ secondary/),
+    vid: fr(/^vid\s*-\s*\d+$/, /^vid$/), mapping: fr(/^mapping location$/),
+  };
+  if (S.name < 0) throw new Error('coluna "Driver full name" não encontrada na planilha dos EUA');
+  let links = null;
+  if (S.link >= 0) {
+    links = src.getRange(1, S.link + 1, nRows, 1).getRichTextValues().map(function (r) { return hrgRichUrl_(r[0]) || ''; });
+  }
+  const us = hrgCountry_('US');
+
+  const all = hrgEnsureAll_(ss);
+  const sheet = all.sheet, H = all.headers, nC = H.length, col = hrgColMap_(H);
+  const tz = ss.getSpreadsheetTimeZone();
+  const nowTxt = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
+  const last = sheet.getLastRow();
+  const data = last > 1 ? sheet.getRange(2, 1, last - 1, nC).getValues() : [];
+  const idx = hrgIndex_(data, col);
+  const kLink = col[hrgKey_('FILE LINK')], kSrc = col['source'], kUpd = col[hrgKey_('Last Updated')];
+
+  const newRows = [], newLinks = [], fills = [], linkFills = [];
+  let skipped = 0, same = 0, inactive = 0;
+  for (let r = 1; r < vals.length; r++) {
+    const row = vals[r];
+    const s = function (j) { return j < 0 ? '' : String(row[j] == null ? '' : row[j]).replace(/\r\n?/g, '\n').trim(); };
+    const name = s(S.name).replace(/\s+/g, ' ');
+    const corp = s(S.corp).toLowerCase(), pers = s(S.pers).toLowerCase();
+    if (!name && !corp && !pers) { skipped++; continue; }
+    let city = s(S.home), state = '';
+    const m = city.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*)$/);
+    if (m) { city = m[1].trim(); state = m[2].trim(); }
+    let zip = s(S.zip).replace(/\.0$/, '');
+    if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+    const pm = s(S.pay).match(/\$?\s*(\d+(?:\.\d+)?)\s*(?:\/\s*h|per\s*h|$)/i);
+    const isOff = s(S.off) !== '';
+    if (isOff) inactive++;
+    const notes = [HRG_US_MASTER_.source, s(S.project), s(S.role).replace(/\s+/g, ' '),
+                   s(S.vid) ? 'VID ' + s(S.vid) : '', s(S.mapping) ? 'mapping ' + s(S.mapping) : '',
+                   s(S.dlState) ? 'DL ' + s(S.dlState) : ''].filter(String).join(' · ');
+    const joined = S.join >= 0 ? hrgUsDate_(row[S.join], srcTz) : '';
+    const v = {
+      'Driver Full Name': name, 'Region': us.region, 'Country': us.name, 'Country Code': us.code,
+      'Situation': isOff ? 'Inactive' : 'Active', 'Type': 'Driver', 'Program': HR_GLOBAL.program,
+      'Corporate E-mail': corp, 'Personal E-mail': pers, 'Phone Number': s(S.phone),
+      'State / Province': state, 'City': city, 'Zip Code': zip, 'Full Adress': s(S.addr),
+      'Date of Birth': S.dob >= 0 ? hrgUsDate_(row[S.dob], srcTz) : '',
+      'Driver License Number': s(S.dl).replace(/\s*\n\s*/g, ' '),
+      'Driver License Expiry': S.dlExp >= 0 ? hrgUsDate_(row[S.dlExp], srcTz) : '',
+      'Emergency Contact': s(S.emerg), 'Preferred Language': 'en', 'Driver Notes': notes,
+      'Per Hour Salary (USD)': pm ? Number(pm[1]) : '',
+      'First Joining Date': joined, 'Joining Date/Renovation Date': joined,
+      'End Date': S.offDate >= 0 ? hrgUsDate_(row[S.offDate], srcTz) : '',
+      'FILE LINK': s(S.link),
+    };
+    const out = new Array(nC).fill('');
+    Object.keys(v).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null && v[h] !== '' && v[h] != null) out[k] = hrgCell_(v[h]); });
+    const url = links ? links[r] : '';
+
+    let hit = null;
+    [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
+    if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(us.name); if (idx.byName[key] != null) hit = idx.byName[key]; }
+
+    if (hit == null) {
+      out[kSrc] = HRG_US_MASTER_.source;
+      out[kUpd] = hrgCell_(nowTxt);
+      newRows.push(out);
+      newLinks.push(url);
+      hrgIndexAdd_(idx.byEmail, idx.byName, out, -newRows.length, idx.iCorp, idx.iPers, idx.iName, idx.iCountry);
+    } else if (hit < 0) {
+      const tgt = newRows[-hit - 1];
+      for (let k = 0; k < nC; k++) if (tgt[k] === '' && out[k] !== '') tgt[k] = out[k];
+      if (!newLinks[-hit - 1] && url) newLinks[-hit - 1] = url;
+    } else {
+      const cur = data[hit];
+      let changed = false;
+      for (let k = 0; k < nC; k++) {
+        if (k === kUpd || k === kSrc || k === kLink) continue;
+        if ((cur[k] === '' || cur[k] == null) && out[k] !== '') { fills.push([hit + 2, k + 1, out[k]]); cur[k] = out[k]; changed = true; }
+      }
+      if (kLink != null && (cur[kLink] === '' || cur[kLink] == null) && out[kLink] !== '') {
+        linkFills.push([hit + 2, String(out[kLink]).replace(/^'/, ''), url]); cur[kLink] = out[kLink]; changed = true;
+      }
+      if (changed) {
+        const src0 = String(cur[kSrc] || '');
+        if (src0.indexOf(HRG_US_MASTER_.source) < 0) fills.push([hit + 2, kSrc + 1, src0 ? src0 + ' + ' + HRG_US_MASTER_.source : HRG_US_MASTER_.source]);
+        fills.push([hit + 2, kUpd + 1, hrgCell_(nowTxt)]);
+      } else same++;
+    }
+  }
+
+  const iN = col[hrgKey_('Driver Full Name')];
+  const order = newRows.map(function (r, i) { return i; }).sort(function (a, b) { return String(newRows[a][iN]).localeCompare(String(newRows[b][iN])); });
+  if (newRows.length) {
+    const start = sheet.getLastRow() + 1;
+    hrgEnsureRows_(sheet, start + newRows.length);
+    sheet.getRange(start, 1, newRows.length, nC).setValues(order.map(function (i) { return newRows[i]; }));
+    if (kLink != null && order.some(function (i) { return !!newLinks[i]; })) {
+      sheet.getRange(start, kLink + 1, newRows.length, 1).setRichTextValues(order.map(function (i) {
+        const text = String(newRows[i][kLink] || '').replace(/^'/, '');
+        const b = SpreadsheetApp.newRichTextValue().setText(text || (newLinks[i] ? 'link' : ''));
+        return [newLinks[i] ? b.setLinkUrl(newLinks[i]).build() : b.build()];
+      }));
+    }
+  }
+  fills.forEach(function (f) { sheet.getRange(f[0], f[1]).setValue(f[2]); });
+  linkFills.forEach(function (f) {
+    const b = SpreadsheetApp.newRichTextValue().setText(f[1] || 'link');
+    sheet.getRange(f[0], kLink + 1, 1, 1).setRichTextValues([[f[2] ? b.setLinkUrl(f[2]).build() : b.build()]]);
+  });
+  const filledRows = {};
+  fills.forEach(function (f) { filledRows[f[0]] = true; });
+  linkFills.forEach(function (f) { filledRows[f[0]] = true; });
+  const res = { added: newRows.length, filled: Object.keys(filledRows).length, same: same, skipped: skipped, inactive: inactive };
+  Logger.log('[HR Global] EUA (' + HRG_US_MASTER_.tab + '): ' + JSON.stringify(res));
+  return res;
+}
+
+/** ▶ Rodar no editor: traz os motoristas dos EUA e geocodifica as casas sem coordenada. */
+function importHrGlobalUsMaster() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = hrGlobalSs_(false);
+    const r = hrgImportUsMaster_(ss);
+    if (r.added) hrgRebuildViews_(ss);
+    const g = hrgGeocodeHomes_(ss, {});
+    const msg = '[HR Global] EUA: ' + r.added + ' novo(s), ' + r.filled + ' completado(s), ' + r.same + ' já iguais · casas geocodificadas: ' +
+                g.done + (g.notFound ? ', ' + g.notFound + ' não achada(s)' : '') + (g.remaining ? ', faltam ' + g.remaining + ' (rode geocodeHrGlobalHomes())' : '');
+    Logger.log(msg);
+    return msg;
+  } finally { lock.releaseLock(); }
+}
+/** ▶ Rodar no editor quando quiser: Home Lat/Lng de quem ainda não tem (todas as regiões, sem os Inactive). */
+function geocodeHrGlobalHomes() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try { return hrgGeocodeHomes_(hrGlobalSs_(false), {}); } finally { lock.releaseLock(); }
 }

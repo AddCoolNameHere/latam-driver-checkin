@@ -16,7 +16,7 @@
   Separado do portal LATAM, mas lê a HR Global (motoristas atuais) e a frota (VID Status).
   Fonte do escopo: planilhas da Google "[ACE 2027] Scope & Recruiting" (NA) e
   "[LATAM] GSV New Hires 2027" — o Lucas baixa .xlsx e sobe na aba Importar (lido aqui no
-  navegador com SheetJS e gravado na planilha "Plano 2027 — Street View" pelo backend v5.94).
+  navegador com SheetJS e gravado na planilha "Plano 2027 — Street View" pelo backend v5.95).
   NUNCA guarda dado do cliente no repo (é público): tudo vem do backend.
   Por enquanto só o login "fuss" (superAdminGate) — pageId '/2027/' deixa liberar pela página
   de usuários (cargo restrito a páginas) sem colidir com o index.html da raiz.
@@ -261,7 +261,7 @@
 <script>
 const CONFIG = {
   scriptUrl: 'https://script.google.com/macros/s/AKfycbzNgMr7RXi4d1rhF3xBJVUk0EvAgYgRXGNgW_QBEAp-eI2jqahRynmQPwd6Q4m5EsSv/exec',
-  backendVersion: 'v5.94',
+  backendVersion: 'v5.95',
   cacheStore: 'p27.cache.v1',
   prefsStore: 'p27.prefs.v1',
   timeoutMs: 60000,
@@ -287,7 +287,7 @@ const I18N = {
     all: 'Todas', allCountries: 'Todos os países',
     refresh: 'Atualizar', sheet: 'Planilha', portal: 'Portal LATAM', logout: 'Sair', theme: 'Trocar tema',
     loading: 'Carregando…', refreshing: 'Atualizando…', updated: 'Atualizado {t}', stale: 'Cópia de {t} — não deu pra atualizar',
-    needDeploy: 'O backend ainda não tem o Plano 2027 — falta implantar a v5.94 do Apps Script (Implantar → Gerenciar implantações → Editar → Nova versão).',
+    needDeploy: 'O backend ainda não tem o Plano 2027 — falta implantar a v5.95 do Apps Script (Implantar → Gerenciar implantações → Editar → Nova versão).',
     network: 'Sem resposta do servidor. Tente de novo.', error: 'Erro',
     emptyTitle: 'Nenhum escopo importado ainda',
     emptyText: 'Baixe a planilha de escopo da Google como .xlsx (Arquivo → Fazer download → Microsoft Excel) e suba na aba Importar. Os motoristas atuais já vêm da HR Global.',
@@ -347,7 +347,7 @@ const I18N = {
     all: 'Todas', allCountries: 'Todos los países',
     refresh: 'Actualizar', sheet: 'Planilla', portal: 'Portal LATAM', logout: 'Salir', theme: 'Cambiar tema',
     loading: 'Cargando…', refreshing: 'Actualizando…', updated: 'Actualizado {t}', stale: 'Copia de {t} — no se pudo actualizar',
-    needDeploy: 'El backend todavía no tiene el Plan 2027 — falta implementar la v5.94 del Apps Script (Implementar → Gestionar implementaciones → Editar → Nueva versión).',
+    needDeploy: 'El backend todavía no tiene el Plan 2027 — falta implementar la v5.95 del Apps Script (Implementar → Gestionar implementaciones → Editar → Nueva versión).',
     network: 'Sin respuesta del servidor. Intenta de nuevo.', error: 'Error',
     emptyTitle: 'Todavía no hay alcance importado',
     emptyText: 'Descarga la planilla de alcance de Google como .xlsx (Archivo → Descargar → Microsoft Excel) y súbela en la pestaña Importar. Los conductores actuales ya vienen de HR Global.',
@@ -407,7 +407,7 @@ const I18N = {
     all: 'All', allCountries: 'All countries',
     refresh: 'Refresh', sheet: 'Sheet', portal: 'LATAM portal', logout: 'Sign out', theme: 'Toggle theme',
     loading: 'Loading…', refreshing: 'Refreshing…', updated: 'Updated {t}', stale: 'Copy from {t} — could not refresh',
-    needDeploy: 'The backend does not have the 2027 Plan yet — deploy v5.94 of the Apps Script (Deploy → Manage deployments → Edit → New version).',
+    needDeploy: 'The backend does not have the 2027 Plan yet — deploy v5.95 of the Apps Script (Deploy → Manage deployments → Edit → New version).',
     network: 'No response from the server. Try again.', error: 'Error',
     emptyTitle: 'No scope imported yet',
     emptyText: 'Download the Google scope sheet as .xlsx (File → Download → Microsoft Excel) and upload it in the Import tab. Current drivers already come from HR Global.',
@@ -532,7 +532,7 @@ async function post(payload) {
     return await r.json();
   } finally { clearTimeout(timer); }
 }
-/** POST que entende backend velho (sem v5.94) e erro de rede. */
+/** POST que entende backend velho (sem v5.95) e erro de rede. */
 async function call(payload) {
   let res;
   try { res = await post(payload); } catch (e) { throw new Error(t('network')); }
@@ -715,7 +715,7 @@ function renderShell() {
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + P.tab));
   // avisos
   const b = [];
-  if (STATE.error) b.push(`<div class="banner ${STATE.needDeploy ? 'warn' : 'err'}"><div><b>${esc(STATE.needDeploy ? 'Apps Script v5.94' : t('error'))}</b>${esc(STATE.error)}</div></div>`);
+  if (STATE.error) b.push(`<div class="banner ${STATE.needDeploy ? 'warn' : 'err'}"><div><b>${esc(STATE.needDeploy ? 'Apps Script v5.95' : t('error'))}</b>${esc(STATE.error)}</div></div>`);
   if (DATA && DATA.warnings && DATA.warnings.length) b.push(`<div class="banner warn"><div><b>${esc(t('warnings'))}</b>${DATA.warnings.map(esc).join('<br>')}</div></div>`);
   document.getElementById('banners').innerHTML = b.join('');
 }
