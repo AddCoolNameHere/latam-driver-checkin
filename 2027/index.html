@@ -140,6 +140,14 @@
   .badge.excess { color: #B45309; background: color-mix(in srgb, #D97706 13%, transparent); }
   .badge.far, .badge.noscope { color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 9%, transparent); }
   .badge.recall, .badge.rehire { color: color-mix(in srgb, #0D9488 72%, var(--c-text)); background: color-mix(in srgb, #0D9488 12%, transparent); }
+  /* motivo da saída (peneira dos inativos): pode chamar / com ressalva / não recontratar */
+  .badge.ex-ok { color: var(--c-success); background: color-mix(in srgb, var(--c-success) 10%, transparent); }
+  .badge.ex-caution { color: #B45309; background: color-mix(in srgb, #D97706 12%, transparent); }
+  .badge.ex-no, .badge.norehire { color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 9%, transparent); }
+  .tbl td .badge.ex { margin-top: 3px; }
+  details.raw { margin-top: 4px; font-size: 12px; color: var(--c-text-muted); }
+  details.raw summary { cursor: pointer; color: var(--c-text-dim); }
+  details.raw p { margin: 4px 0 0; white-space: pre-wrap; }
 
   .decs { display: inline-flex; border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; }
   .decs button { border: 0; border-right: 1px solid var(--c-border); background: var(--c-surface); padding: 4px 8px; font-size: 12px; cursor: pointer; color: var(--c-text-muted); white-space: nowrap; }
@@ -199,7 +207,24 @@
   .map-legend { position: absolute; bottom: 22px; left: 10px; z-index: 500; }
   .map-legend .mbox { flex-direction: column; align-items: flex-start; gap: 4px; }
   .lg { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .lg i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 2px solid transparent; }
+  .lg i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 2px solid transparent; flex: none; }
+  .map-legend .mbox { max-height: min(52vh, 420px); overflow: auto; }
+  .lg-h { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--c-text-dim); margin-top: 4px; }
+  .lg-h:first-child { margin-top: 0; }
+  .lg-t { border: 0; background: none; padding: 0; cursor: pointer; font-weight: 600; font-size: 12.5px; color: var(--c-text); display: inline-flex; gap: 6px; align-items: center; }
+  .lg .dim, .lg-note { color: var(--c-text-dim); font-size: 11.5px; }
+  .lg-note { max-width: 240px; white-space: normal; line-height: 1.35; }
+  .lg i.ring { background: #fff; border: 3px solid #0D9488; }
+  .lg i.mini { width: 7px; height: 7px; margin: 0 2px; border: 0; }
+  .lg i.dia { width: 9px; height: 9px; border-radius: 1px; transform: rotate(45deg); margin: 0 1px; border: 0; }
+  .lg .nb { min-width: 20px; height: 18px; font-size: 10.5px; }
+  /* marcadores do mapa: vagas da planilha (número = motoristas no mês) e pontos do My Maps (losango) */
+  .lb-wrap, .kpt-wrap { background: none; border: 0; }
+  .nb { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 5px; border-radius: 10px; font: 700 11px/1 var(--font-sans, system-ui), sans-serif;
+        color: #fff; border: 1.5px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); font-variant-numeric: tabular-nums; box-sizing: border-box; }
+  .nb.s-ok { background: #15803D; } .nb.s-partial { background: #B45309; } .nb.s-empty { background: #B91C1C; }
+  .lb-wrap .nb { transform: translate(-50%, -50%); position: absolute; left: 0; top: 0; cursor: pointer; }
+  .kpt { display: block; width: 9px; height: 9px; transform: rotate(45deg); border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); border-radius: 1px; }
   .map-side { position: absolute; top: 56px; right: 10px; z-index: 500; width: 260px; max-height: calc(100% - 80px); overflow: auto; }
   .map-side .mbox { flex-direction: column; align-items: stretch; }
   .place-row { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; padding: 3px 0; border-top: 1px solid var(--c-border); }
@@ -208,6 +233,8 @@
   /* mês no mapa (ano todo / jan…dez) + período de cada mapa do My Maps */
   .mm-bar { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 0 16px 12px; font-size: 13px; }
   .mm-bar .seg button { padding: 4px 9px; }
+  .seg.sm button { padding: 3px 8px; font-size: 12.5px; }
+  .seg.sm button .n { font-size: 11px; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
   .lchip .per { border: 0; background: var(--c-bg-tint); color: var(--c-text-muted); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
   .lchip .per:hover { color: var(--c-primary); }
   .lchip.out { opacity: .55; border-style: dashed; }
@@ -384,7 +411,7 @@ const DECISIONS = ['keep', 'relocate', 'release', 'undecided'];
 const REHIRE_DECISIONS = ['rehire', 'undecided'];   // inativo: só "chamar de volta" ou nada
 const RECALL_COLOR = '#0D9488';
 const DEC_COLOR = { keep: '#2563EB', relocate: '#7C3AED', release: '#64748B' };
-const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B', recall: '#0D9488' };
+const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B', recall: '#0D9488', norehire: '#DC2626' };
 // Leaflet não lê var(): cores resolvidas na hora de desenhar
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#888';
 
@@ -425,8 +452,17 @@ const I18N = {
     upGuess: 'Período deduzido {s}: {p} — confira.', upNoGuess: 'Não achei o período no nome nem nas pastas — escolha (ou deixe o ano todo).',
     srcLabel: 'do nome do mapa', srcFile: 'do nome do arquivo', srcDoc: 'do nome do documento', srcFolders: 'das pastas (camadas)',
     mmMonthSum: '{m}: {n} motoristas em {k} locais', mmMonthHint: 'Clique pra ver só esse mês no mapa (de novo = ano todo)', focusShape: 'No My Maps: {n}',
-    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em', whyLeft: 'Motivo da saída', hrNotes: 'Notas (HR Global)',
-    recallN: '{n} inativo(s) perto de vaga aberta', mInactiveHint: 'Ex-motoristas: verde-água = perto de um local 2027 que ainda tem vaga', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
+    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo bom pra chamar, perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em', whyLeft: 'Motivo da saída', hrNotes: 'Notas (HR Global)',
+    exGood: 'Bom histórico', exRegular: 'Histórico regular', exProject: 'Fim de projeto / descope', exVoluntary: 'Saiu por conta própria', exBackup: 'Backup (não chegou a rodar)',
+    exEmpty: 'Sem motivo registrado', exOther: 'Outro motivo', exNostart: 'Não começou / desistiu no treino', exPerf: 'Desempenho / sem resposta', exBgv: 'Não passou na checagem',
+    exConduct: 'Conduta / incidente', exNorehire: 'Não recontratar', exGok: 'Dá pra chamar', exGcaution: 'Com ressalva', exGno: 'Não chamar',
+    allExit: 'Todos os motivos de saída', exRaw: 'Anotação original (interna)', sgNorehire: 'Não recontratar',
+    inaOff: 'Não', inaRecall: 'Perto de vaga', inaAll: 'Todos que dá pra chamar',
+    lgPeople: 'Pessoas', lgOtherIna: 'Inativo bom pra chamar (longe ou sem vaga)', lgHiddenIna: '{n} inativos com ressalva ou "não recontratar" ficam fora do mapa (estão na aba Motoristas).',
+    lgDemand: 'Vagas da planilha', lgDemandHint: 'número = motoristas no mês (ou no pico)', lgCovOk: 'coberto', lgCovPartial: 'parcial', lgCovEmpty: 'descoberto',
+    lgMyMaps: 'My Maps', lgTitle: 'Legenda', lgMore: '+{n} camadas',
+    dRecallNear: 'Inativos bons pra chamar (até {r} km)', noRecallNear: 'Nenhum inativo bom pra chamar dentro do raio.', locCovTip: '{c} de {n} cobertos',
+    recallN: '{n} inativo(s) bom(ns) pra chamar perto de vaga aberta', mInactiveHint: 'Ex-motoristas. No mapa só entra quem dá pra chamar pelo motivo da saída; "Perto de vaga" = mora perto de um local 2027 que ainda tem vaga.', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
     upStep1: 'No <b>My Maps</b>, abra o mapa de 2027 → menu <b>⋮</b> → <b>Fazer o download do KML</b> (KML ou KMZ, tanto faz).',
     upStep2: 'Escolha o arquivo aqui, confira o <b>período</b> (meses de 2027 em que o mapa vale) e clique em <b>Subir</b>. Fica salvo pra todo mundo que abre o plano.',
     upFile: 'Arquivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Escolha o arquivo primeiro.', upReading: 'Lendo o arquivo…', upSaving: 'Salvando…',
@@ -536,8 +572,17 @@ const I18N = {
     upGuess: 'Período deducido {s}: {p} — revísalo.', upNoGuess: 'No encontré el período en el nombre ni en las carpetas — elígelo (o deja todo el año).',
     srcLabel: 'del nombre del mapa', srcFile: 'del nombre del archivo', srcDoc: 'del nombre del documento', srcFolders: 'de las carpetas (capas)',
     mmMonthSum: '{m}: {n} conductores en {k} lugares', mmMonthHint: 'Haz clic para ver solo este mes en el mapa (otra vez = todo el año)', focusShape: 'En My Maps: {n}',
-    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el', whyLeft: 'Motivo de salida', hrNotes: 'Notas (HR Global)',
-    recallN: '{n} inactivo(s) cerca de vacante abierta', mInactiveHint: 'Ex conductores: verde agua = cerca de un lugar 2027 que todavía tiene vacante', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
+    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo bueno para llamar, cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el', whyLeft: 'Motivo de salida', hrNotes: 'Notas (HR Global)',
+    exGood: 'Buen historial', exRegular: 'Historial regular', exProject: 'Fin de proyecto / descope', exVoluntary: 'Se fue por decisión propia', exBackup: 'Backup (no llegó a operar)',
+    exEmpty: 'Sin motivo registrado', exOther: 'Otro motivo', exNostart: 'No empezó / desistió en el entrenamiento', exPerf: 'Desempeño / sin respuesta', exBgv: 'No pasó la verificación',
+    exConduct: 'Conducta / incidente', exNorehire: 'No recontratar', exGok: 'Se puede llamar', exGcaution: 'Con reservas', exGno: 'No llamar',
+    allExit: 'Todos los motivos de salida', exRaw: 'Nota original (interna)', sgNorehire: 'No recontratar',
+    inaOff: 'No', inaRecall: 'Cerca de vacante', inaAll: 'Todos los que se puede llamar',
+    lgPeople: 'Personas', lgOtherIna: 'Inactivo bueno para llamar (lejos o sin vacante)', lgHiddenIna: '{n} inactivos con reservas o "no recontratar" quedan fuera del mapa (están en la pestaña Conductores).',
+    lgDemand: 'Vacantes de la planilla', lgDemandHint: 'número = conductores en el mes (o en el pico)', lgCovOk: 'cubierto', lgCovPartial: 'parcial', lgCovEmpty: 'sin cubrir',
+    lgMyMaps: 'My Maps', lgTitle: 'Leyenda', lgMore: '+{n} capas',
+    dRecallNear: 'Inactivos buenos para llamar (hasta {r} km)', noRecallNear: 'Ningún inactivo bueno para llamar dentro del radio.', locCovTip: '{c} de {n} cubiertos',
+    recallN: '{n} inactivo(s) bueno(s) para llamar cerca de vacante abierta', mInactiveHint: 'Ex conductores. En el mapa solo entran los que se puede llamar según el motivo de salida; "Cerca de vacante" = vive cerca de un lugar 2027 que todavía tiene vacante.', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
     upStep1: 'En <b>My Maps</b>, abre el mapa de 2027 → menú <b>⋮</b> → <b>Descargar KML</b> (KML o KMZ, da igual).',
     upStep2: 'Elige el archivo aquí, revisa el <b>período</b> (meses de 2027 en que vale el mapa) y haz clic en <b>Subir</b>. Queda guardado para todos los que abren el plan.',
     upFile: 'Archivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Elige el archivo primero.', upReading: 'Leyendo el archivo…', upSaving: 'Guardando…',
@@ -647,8 +692,17 @@ const I18N = {
     upGuess: 'Period deduced {s}: {p} — please check.', upNoGuess: 'No period found in the name or folders — pick one (or keep the whole year).',
     srcLabel: 'from the map name', srcFile: 'from the file name', srcDoc: 'from the document name', srcFolders: 'from the folders (layers)',
     mmMonthSum: '{m}: {n} drivers at {k} locations', mmMonthHint: 'Click to show only this month on the map (again = whole year)', focusShape: 'In My Maps: {n}',
-    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Inactive near open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on', whyLeft: 'Exit reason', hrNotes: 'Notes (HR Global)',
-    recallN: '{n} inactive near an open seat', mInactiveHint: 'Former drivers: teal = near a 2027 location that still has an open seat', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
+    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Worth calling back, near an open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on', whyLeft: 'Exit reason', hrNotes: 'Notes (HR Global)',
+    exGood: 'Good record', exRegular: 'Average record', exProject: 'Project ended / descoped', exVoluntary: 'Left voluntarily', exBackup: 'Backup (never ran)',
+    exEmpty: 'No reason on file', exOther: 'Other reason', exNostart: "Didn't start / dropped in training", exPerf: 'Performance / unresponsive', exBgv: 'Failed background check',
+    exConduct: 'Conduct / incident', exNorehire: 'Do not rehire', exGok: 'Worth calling', exGcaution: 'With caveats', exGno: "Don't call",
+    allExit: 'All exit reasons', exRaw: 'Original note (internal)', sgNorehire: 'Do not rehire',
+    inaOff: 'Off', inaRecall: 'Near open seat', inaAll: 'All worth calling',
+    lgPeople: 'People', lgOtherIna: 'Worth calling (far or no seat)', lgHiddenIna: '{n} inactive with caveats or "do not rehire" stay off the map (see the Drivers tab).',
+    lgDemand: 'Sheet openings', lgDemandHint: 'number = drivers in the month (or at peak)', lgCovOk: 'covered', lgCovPartial: 'partial', lgCovEmpty: 'uncovered',
+    lgMyMaps: 'My Maps', lgTitle: 'Legend', lgMore: '+{n} layers',
+    dRecallNear: 'Inactive drivers worth calling (within {r} km)', noRecallNear: 'No inactive driver worth calling within the radius.', locCovTip: '{c} of {n} covered',
+    recallN: '{n} worth calling back near an open seat', mInactiveHint: 'Former drivers. The map only shows those worth calling by exit reason; "Near open seat" = lives near a 2027 location that still has openings.', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
     upStep1: 'In <b>My Maps</b>, open the 2027 map → <b>⋮</b> menu → <b>Download KML</b> (KML or KMZ, either works).',
     upStep2: 'Pick the file here, check the <b>period</b> (2027 months the map covers) and click <b>Upload</b>. It is saved for everyone who opens the plan.',
     upFile: 'File (.kml / .kmz)', upGo: 'Upload', upPick: 'Pick the file first.', upReading: 'Reading the file…', upSaving: 'Saving…',
@@ -726,8 +780,8 @@ const I18N = {
 
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
-  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, showInactive: false, hiddenMaps: {}, mapMonth: 0,
-                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '',
+  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: true, inaMode: 'recall', legendOpen: null, hiddenMaps: {}, mapMonth: 0,
+                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', dExit: '', lq: '', lSt: '',
                 fin: { rev: 0, var: 0, fix: 0, base: {} } };
   let p = def;
   try { p = Object.assign(def, JSON.parse(localStorage.getItem(CONFIG.prefsStore) || '{}')); } catch (e) {}
@@ -735,6 +789,9 @@ function loadPrefs() {
   if (!p.fin.base || typeof p.fin.base !== 'object') p.fin.base = {};
   if (!p.hiddenMaps || typeof p.hiddenMaps !== 'object') p.hiddenMaps = {};   // mapa do My Maps aparece por padrão
   delete p.layers; delete p.month; delete p.showRings;   // prefs da versão antiga do mapa
+  if (!(p.mapV >= 2)) { p.showLocs = true; p.inaMode = 'recall'; p.mapV = 2; }   // mapa novo (vagas com número + inativos peneirados) liga por padrão
+  delete p.showInactive;
+  if (['off', 'recall', 'all'].indexOf(p.inaMode) < 0) p.inaMode = 'recall';
   p.mapMonth = Math.round(Number(p.mapMonth)) || 0;   // mês no mapa: 0 = ano todo, 1–12
   if (p.mapMonth < 0 || p.mapMonth > 12) p.mapMonth = 0;
   if (TABS.indexOf(p.tab) < 0) p.tab = 'overview';
@@ -850,8 +907,41 @@ const firm = d => d.decision === 'keep' || d.decision === 'relocate' || d.decisi
 const stays = d => firm(d) || (decOf(d) === 'undecided' && d.sugg === 'keep');
 
 /** Modelo derivado: casa vaga↔local, motorista↔local mais perto, sugestão fica/excedente/longe e cobertura. */
-/** Texto curto com reticências (motivo da saída no tooltip/tabela). */
-function clip(v, n) { const x = String(v || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; }
+// ---------- peneira dos inativos pelo motivo da saída ----------
+// O texto cru (Feedback da HR Global: comentário livre dos EUA, nota Excellent/Good/Regular/Bad/No hire da LATAM)
+// NUNCA aparece no mapa nem na tabela: vira uma categoria neutra. O original só fica na ficha, fechado.
+// Ordem importa: o 1º que casar vence (não recontratar > conduta > checagem > … > saiu por conta própria).
+// Calibrado em 30/11/2026 com os 1.266 inativos da HR Global (NA 1.054 + LATAM 212).
+const EXIT_RX = [
+  ['good', /^(excellent|excelente|very good|good|great|bueno|buena|muy bueno|bom|boa|otimo|ótimo)\.?$/],
+  ['regular', /^(regular|average|ok|okay|medio|médio)\.?$/],
+  ['norehire', /(never|not|no|don'?t|do not|dont|no need to|not need(ed)? to|shouldn'?t|should not|won'?t|will not|cannot|can'?t)[\s-]+(to[\s-]+)?(be[\s-]+)?(re-?\s*)?hir|re-?hire list|rejected .*re-?hire|not eligible|ineligible|black ?list|recontrat|volver a contratar/],
+  ['conduct', /unprofessional|inappropriate|misconduct|\brude|abus|threat|harass|\bfight|punch|violen|theft|stole|steal|fraud|fake|falsif|\blie[ds]?\b|lying|dishonest|drunk|alcohol|\bdui\b|police|arrest|criminal|terminat|\bfired\b|misbehav|bad behaviou?r|behaviou?r (issue|problem)|attitude|aggress|insubordinat|damag|accident|crash|speeding|reckless|violat|non designated area|issues? with (the )?(cts|ops|team)|incident|chase|strike|hassle|sleep|unsafe|safety|complain|smok|protocol|\bpet\b|\bhit\b|decal|personal us|misus/],
+  ['bgv', /bgv|background|b\.g\.v|drug test|\bmvr\b|driving record|licen[sc]e (issue|suspend|invalid|expired|problem)|no (valid )?licen|aptit|quiz|exam\b|failed (the )?test/],
+  ['nostart', /did ?n.?t join|not join|did not join|did ?n.?t (start|show|come|attend|report|turn up)|never (start|join|show|came|report|turn)|withdr|backed out|back out|declin|not interested|no longer interested|lost interest|after (\d+ )?(day|days) (of )?training|during training|training|orient|missed (the |her |his )?flight/],
+  ['perf', /poor perf|bad perf|performance|performer|productiv|non[- ]?respon|(not|no) (responsive|responding|performing|reachable)|not respond|no response|no communication|poor communication|unreachable|no show|no-show|absent|abscond|unreliable|attendance|never mapped|not mapping|did ?n.?t map|irregular|non active|not active|ghost|lazy|quality|ops lead|cts (wanted|asked|requested)|never (picked|reachable)|not pick|tkm|not achiev|target|days off|not working|40 hours|desempe/],
+  ['good', /yes,? ?re-?hire|can (be )?re-?hire|eligible for re-?hire|good (driver|candidate|performer)|very g(oo|u)d driver/],
+  ['project', /de ?-? ?scop|descop|decsop|desocp|des cop|project (end|clos|complet|over|wrap|was)|end of (the )?(project|contract)|contract (end|over|complet)|no (more )?maps?|maps? (complet|finish|done|over)|area (complet|done|finish|over)|completed|campaign|season|ramp ?down|downsiz|reduction|budget|no (more )?work|hired as ttc|moved to ttc|\bttc\b|spl proj|special project|car was not available|no car/],
+  ['backup', /backup|back-up|back up|candidate|standby|wait ?list/],
+  ['voluntary', /better|got (a )?(job|opportunit|another|offer)|new job|another job|other job|full[- ]?time|opportunit|personal|health|medical|sick|\bill\b|illness|cancer|surgery|stroke|hospital|seizure|pregnan|baby|family|mother|father|relocat|mov(ed|ing)|school|college|stud(y|ies)|universit|resign|\bquit|\bleft\b|leav|weather|heat|cold|snow|\bpay\b|salary|\brate\b|money|wage|distance|\bfar\b|commute|travel|hotel|parking|car issue|vehicle|own car|\btime\b|schedule|hours|part[- ]?time|retir|restriction|continue|not able|unable|could not|couldn'?t|can'?t|birthday|wanted to|vacation/],
+];
+const EXIT_GROUP = { good: 'ok', regular: 'ok', project: 'ok', voluntary: 'ok', backup: 'ok', empty: 'ok', other: 'ok', nostart: 'caution', perf: 'caution', bgv: 'no', conduct: 'no', norehire: 'no' };
+const EXIT_ORDER = ['good', 'project', 'voluntary', 'backup', 'regular', 'empty', 'other', 'nostart', 'perf', 'bgv', 'conduct', 'norehire'];
+function exitCat(why, notes) {
+  const x = String(why || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (EXIT_RX[2][1].test(String(notes || '').toLowerCase())) return 'norehire';   // "no rehire" nas notas também vale
+  const bare = x.replace(/off ?board(ed|ing)?|\bon\b|\bby\b|\bdated?\b|\bas of\b|[\d\/.\-:,]+/g, '').trim();   // "offboarded 7-6-2023" = sem motivo
+  if (bare.length < 3) return 'empty';
+  for (const [k, r] of EXIT_RX) if (r.test(x)) return k;
+  return 'other';
+}
+const exitLabel = k => t('ex' + k[0].toUpperCase() + k.slice(1));
+// sem motivo / outro motivo: badge neutro (cinza) — não é sinal bom nem ruim
+const exitBadge = d => d.exit ? `<span class="badge ex ${d.exit === 'empty' || d.exit === 'other' ? '' : 'ex-' + d.exitGroup}"><span class="dot"></span>${esc(exitLabel(d.exit))}</span>` : '';
+/** Melhores candidatos primeiro: bom histórico / fim de projeto / backup / saiu por conta própria antes de "sem motivo". */
+const exitRank = d => ({ good: 0, project: 0, backup: 1, voluntary: 1, regular: 2 })[d.exit] ?? 3;
+/** "JohnSmith" (nome colado na planilha dos EUA) → "John Smith"; nome com espaço fica como está. */
+const tidyName = n => (/\s/.test(n || '') || !/[a-z][A-Z]/.test(n || '')) ? n : String(n).replace(/([a-z])([A-Z])/g, '$1 $2');
 
 function buildModel() {
   const d = DATA || {};
@@ -870,7 +960,10 @@ function buildModel() {
     const dc = decs[String(x.key).toLowerCase()] || {};
     const o = Object.assign({}, x, { decision: dc.decision || '', target: dc.target || '', note: dc.note || '', decAt: dc.at || '', decBy: dc.by || '' });
     o.hasGeo = isNum(o.lat) && isNum(o.lng);
+    o.name = tidyName(o.name);
     o.wasInactive = isInactive(o);
+    o.exit = o.wasInactive ? exitCat(o.why, o.notes) : '';
+    o.exitGroup = o.exit ? EXIT_GROUP[o.exit] : '';
     o.inactive = o.wasInactive && o.decision !== 'rehire';   // chamado de volta entra no plano como ativo
     o.slot = (o.email && slotByEmail[o.email]) || null;
     return o;
@@ -914,8 +1007,13 @@ function buildModel() {
     l.open = l.slots.filter(s => s.kind === 'open').length;
     l.hold = l.slots.filter(s => s.kind === 'hold').length;
   });
-  // inativos: dentro do raio de um local 2027 que ainda tem vaga = vale chamar de volta
-  drivers.forEach(dr => { if (dr.inactive) dr.sugg = dr.nearest && dr.nearest.dist <= radius && dr.nearest.loc.gap > 0 ? 'recall' : 'inactive'; });
+  // inativos: "não recontratar"/conduta/checagem nunca são sugeridos; com ressalva (não começou, desempenho) também não.
+  // Os que dá pra chamar, dentro do raio de um local 2027 que ainda tem vaga = vale chamar de volta.
+  drivers.forEach(dr => {
+    if (!dr.inactive) return;
+    dr.sugg = dr.exitGroup === 'no' ? 'norehire'
+      : (dr.exitGroup === 'ok' && dr.nearest && dr.nearest.dist <= radius && dr.nearest.loc.gap > 0) ? 'recall' : 'inactive';
+  });
   const byDriver = {}; drivers.forEach(x => { byDriver[x.key] = x; });
   M = { scope, byKey, slots, drivers, byDriver, radius };
   return M;
@@ -1169,7 +1267,9 @@ function countryTable(locs, drs, slots) {
 // Os locais da planilha ficam num liga/desliga (desligado por padrão).
 const MAP = { map: null, layer: null, kmlRenderer: null, kml: {}, kmlData: {}, loading: {}, failed: {}, placing: '', dragMarker: null, fitted: '', focus: null, focusKey: '', open: null,
   up: { busy: false, parsed: null, perTouched: false }, kmlMonth: {}, fper: {}, perEdit: '', periodOld: false };
-const DRIVER_COLOR = '#2563EB', FOCUS_COLOR = '#F59E0B';
+const DRIVER_COLOR = '#2563EB', FOCUS_COLOR = '#F59E0B', INA_COLOR = '#94A3B8';
+/** Cor vinda do KML só entra em style="" se for cor de verdade (#hex ou rgb/rgba). */
+const safeCol = (c, fb) => { const s = String(c == null ? '' : c).trim(); return /^(#[0-9a-fA-F]{3,8}|rgba?\([\d.,\s%]+\))$/.test(s) ? s : (fb || '#7C3AED'); };
 // país escolhido → só os mapas da região dele (ex.: Brasil não mostra o mapa da NA)
 function regionOfCc(cc) {
   const l = M && M.scope.find(x => x.cc === cc);
@@ -1341,19 +1441,29 @@ function renderMap() {
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(MAP.map);
     MAP.map.createPane('kml').style.zIndex = 390;   // áreas do My Maps por baixo dos motoristas
     MAP.kmlRenderer = L.canvas({ pane: 'kml', padding: 0.5 });
+    // camadas de baixo pra cima: inativos "longe" (pontinho) → vagas da planilha (número) → pessoas que importam (ativos + bons pra chamar)
+    MAP.map.createPane('p27ina').style.zIndex = 405;
+    MAP.map.createPane('p27loc').style.zIndex = 415;
+    MAP.map.createPane('p27ppl').style.zIndex = 425;
+    MAP.inaRenderer = L.canvas({ pane: 'p27ina', padding: 0.5 });
     MAP.layer = L.layerGroup().addTo(MAP.map);
     MAP.map.on('click', onMapClick);
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
-  const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo), ina = fDrivers().filter(d => d.inactive && d.hasGeo);
+  const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo);
+  // inativos no mapa: só quem dá pra chamar pelo motivo da saída (com ressalva / não recontratar ficam na aba Motoristas)
+  const okIna = fDrivers().filter(d => d.inactive && d.hasGeo && d.exitGroup === 'ok'), recall = okIna.filter(d => d.sugg === 'recall');
   const maps = mapsInFilter(), mm = P.mapMonth || 0;
-  const inMonth = l => !mm || l.m[mm - 1] > 0;   // mês escolhido: só os locais com demanda nele
+  const need = l => (mm ? l.m[mm - 1] : l.peak) || 0;   // motoristas que o local pede no mês escolhido (ou no pico)
+  const inMonth = l => need(l) > 0;
   document.getElementById('map-head').innerHTML = `<div class="card-h">
       <div><div class="card-t">${esc(t('mapTitle'))}</div><div class="card-s">${esc(t('mapSub'))}</div></div>
       <div class="map-tools">
         <label class="tgl"><input type="checkbox" data-act="showDrivers" ${P.showDrivers ? 'checked' : ''}><span class="sw dot" style="background:${DRIVER_COLOR}"></span>${esc(t('mOurs'))}<span class="n">${drs.length}</span></label>
-        <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="sw dot" style="background:var(--c-text-muted)"></span>${esc(t('mLocs'))}<span class="n">${locs.filter(inMonth).length}</span></label>
-        <label class="tgl" title="${esc(t('mInactiveHint'))}"><input type="checkbox" data-act="showInactive" ${P.showInactive ? 'checked' : ''}><span class="sw dot" style="background:transparent;box-shadow:inset 0 0 0 2px ${RECALL_COLOR}"></span>${esc(t('mInactive'))}<span class="n">${ina.length}</span></label>
+        <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="nb s-partial" style="min-width:18px;height:16px;font-size:9.5px;box-shadow:none">2</span>${esc(t('mLocs'))}<span class="n">${locs.filter(inMonth).length}</span></label>
+        <span class="tgl" title="${esc(t('mInactiveHint'))}"><span class="sw dot" style="background:#fff;box-shadow:inset 0 0 0 3px ${RECALL_COLOR}"></span>${esc(t('mInactive'))}
+          <span class="seg sm" role="group" aria-label="${esc(t('mInactive'))}">${[['off', 'inaOff'], ['recall', 'inaRecall', recall.length], ['all', 'inaAll', okIna.length]].map(([v, k, n]) =>
+            `<button type="button" data-act="inaMode" data-v="${v}" class="${P.inaMode === v ? 'on' : ''}" aria-pressed="${P.inaMode === v}">${esc(t(k))}${n != null ? ` <span class="n">${fmt(n)}</span>` : ''}</button>`).join('')}</span></span>
         <button class="btn primary" type="button" data-act="upOpen">⬆ ${esc(t('mapUp'))}</button>
       </div></div>
     <div class="mm-bar"><span class="muted">${esc(t('mMonth'))}</span><div class="seg" role="group" aria-label="${esc(t('mMonth'))}">
@@ -1370,26 +1480,33 @@ function renderMap() {
   // pontos: locais da planilha (opcional) e motoristas por cima
   MAP.layer.clearLayers();
   const pts = [];
+  // vagas da planilha: etiqueta com o nº de motoristas no mês; cor = cobertura (verde coberto, âmbar parcial, vermelho descoberto)
   locs.filter(l => l.hasGeo).forEach(l => {
     pts.push([l.lat, l.lng]);
     if (!P.showLocs || !inMonth(l)) return;
-    L.circleMarker([l.lat, l.lng], { radius: 4 + 1.6 * Math.sqrt((mm ? l.m[mm - 1] : l.peak) || 0), color: css('--c-surface'), weight: 1.5, fillColor: css('--c-text-muted'), fillOpacity: 0.8 })
-      .bindTooltip(locTip(l), { className: 'p27tip', direction: 'top', offset: [0, -4] })
+    const n = need(l), st = l.covered >= n ? 'ok' : l.covered > 0 ? 'partial' : 'empty';
+    L.marker([l.lat, l.lng], { pane: 'p27loc', keyboard: false, icon: L.divIcon({ className: 'lb-wrap', html: `<span class="nb s-${st}">${n}</span>`, iconSize: [0, 0] }) })
+      .bindTooltip(locTip(l, n), { className: 'p27tip', direction: 'top', offset: [0, -10] })
       .on('click', () => openLoc(l.key)).addTo(MAP.layer);
   });
-  // inativos (ex-motoristas): anel vazado, por baixo dos ativos; verde-água = perto de vaga aberta
-  if (P.showInactive) ina.forEach(d => {
+  // inativos que dá pra chamar: anel verde-água = perto de vaga aberta (por cima); pontinho cinza = longe ou sem vaga (só em "Todos")
+  if (P.inaMode !== 'off') okIna.forEach(d => {
+    const rc = d.sugg === 'recall';
+    if (!rc && P.inaMode !== 'all') return;
     pts.push([d.lat, d.lng]);
-    const n = d.nearest, rc = d.sugg === 'recall';
-    L.circleMarker([d.lat, d.lng], { radius: 5, weight: 2.5, color: rc ? RECALL_COLOR : css('--c-text-muted'), fillColor: css('--c-surface'), fillOpacity: 1 })
-      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(t(rc ? 'lgRecall' : 'sgInactive'))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : d.since ? ' · ' + esc(t('since')) + ' ' + esc(d.since) : ''}${d.why ? `<br><i>${esc(t('whyLeft'))}: ${esc(clip(d.why, 110))}</i>` : ''}${n ? `<br>${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`, { className: 'p27tip', direction: 'top' })
+    const n = d.nearest;
+    const tip = `<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(exitLabel(d.exit))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : ''}`
+      + `${n ? `<br>${rc ? '✓ ' : ''}${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`;
+    (rc ? L.circleMarker([d.lat, d.lng], { pane: 'p27ppl', radius: 6, weight: 3, color: RECALL_COLOR, fillColor: '#fff', fillOpacity: 1 })
+        : L.circleMarker([d.lat, d.lng], { pane: 'p27ina', renderer: MAP.inaRenderer, radius: 3.5, stroke: false, fillColor: INA_COLOR, fillOpacity: 0.8 }))
+      .bindTooltip(tip, { className: 'p27tip', direction: 'top' })
       .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
   drs.forEach(d => {
     pts.push([d.lat, d.lng]);
     if (!P.showDrivers) return;
     const dec = decOf(d);
-    L.circleMarker([d.lat, d.lng], { radius: 5, weight: 2, color: '#fff', fillColor: DRIVER_COLOR, fillOpacity: 1 })
+    L.circleMarker([d.lat, d.lng], { pane: 'p27ppl', radius: 5.5, weight: 2, color: '#fff', fillColor: DRIVER_COLOR, fillOpacity: 1 })
       .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', '))}${dec !== 'undecided' ? '<br>' + esc(t('d' + dec[0].toUpperCase() + dec.slice(1))) : ''}`, { className: 'p27tip', direction: 'top' })
       .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
@@ -1412,8 +1529,8 @@ function renderMap() {
   document.getElementById('map').classList.toggle('placing', !!MAP.placing);
   renderMonths();
 }
-function locTip(l) {
-  return `<b>${esc(l.location)}</b> <span style="opacity:.7">${esc(l.cc)}</span><br>${esc(t('peak'))}: ${l.peak} · ${l.m.map((v, i) => v ? esc(monthLabel(i)) + ' ' + v : '').filter(Boolean).join(', ') || '—'}`;
+function locTip(l, n) {
+  return `<b>${esc(l.location)}</b> <span style="opacity:.7">${esc(l.cc)}</span>${n ? `<br>${esc(t('locCovTip', { c: Math.min(l.covered, n), n }))}` : ''}<br>${esc(t('peak'))}: ${l.peak} · ${l.m.map((v, i) => v ? esc(monthLabel(i)) + ' ' + v : '').filter(Boolean).join(', ') || '—'}`;
 }
 
 // cor de cada camada/pasta do My Maps: a do próprio KML; sem estilo, uma cor fixa por arquivo
@@ -1425,13 +1542,31 @@ function mapColor(id) {
   const ids = ((DATA && DATA.maps) || []).map(m => m.fileId);
   return LAYER_FALLBACK[Math.max(0, ids.indexOf(id)) % LAYER_FALLBACK.length];
 }
-/** Legenda: nossos motoristas + as pastas (camadas) de cada mapa do My Maps com a cor delas. */
+/** Legenda aberta? Sem escolha salva: aberta no computador, fechada no celular (senão cobre o mapa). */
+const legendOpen = () => P.legendOpen == null ? window.innerWidth >= 700 : !!P.legendOpen;
+/** Legenda em grupos (pessoas / vagas / My Maps), recolhível. */
 function renderMapLegend() {
-  const rows = [];
-  if (P.showDrivers) rows.push(`<span class="lg"><i style="background:${DRIVER_COLOR}"></i>${esc(t('mOurs'))}</span>`);
-  if (P.showLocs) rows.push(`<span class="lg"><i style="background:${css('--c-text-muted')}"></i>${esc(t('mLocs'))}</span>`);
-  if (P.showInactive) rows.push(`<span class="lg"><i style="background:transparent;border-color:${RECALL_COLOR}"></i>${esc(t('lgRecall'))}</span>`,
-    `<span class="lg"><i style="background:transparent;border-color:${css('--c-text-muted')}"></i>${esc(t('lgInactive'))}</span>`);
+  const host = document.getElementById('map-legend');
+  const open = legendOpen();
+  const head = `<button class="lg-t" type="button" data-act="legend" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(t('lgTitle'))}</button>`;
+  if (!open) { host.innerHTML = `<div class="mbox">${head}</div>`; return; }
+  const rows = [head];
+  // pessoas
+  const ppl = [];
+  if (P.showDrivers) ppl.push(`<span class="lg"><i style="background:${DRIVER_COLOR};border-color:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)"></i>${esc(t('mOurs'))}</span>`);
+  if (P.inaMode !== 'off') {
+    ppl.push(`<span class="lg"><i class="ring"></i>${esc(t('lgRecall'))}</span>`);
+    if (P.inaMode === 'all') ppl.push(`<span class="lg"><i class="mini" style="background:${INA_COLOR}"></i>${esc(t('lgOtherIna'))}</span>`);
+    const hid = fDrivers().filter(d => d.inactive && d.exitGroup && d.exitGroup !== 'ok').length;
+    if (hid) ppl.push(`<span class="lg-note">${esc(t('lgHiddenIna', { n: fmt(hid) }))}</span>`);
+  }
+  if (ppl.length) rows.push(`<span class="lg-h">${esc(t('lgPeople'))}</span>`, ...ppl);
+  // vagas da planilha
+  if (P.showLocs) rows.push(`<span class="lg-h">${esc(t('lgDemand'))}</span>`,
+    `<span class="lg"><span class="nb s-ok">2</span>${esc(t('lgCovOk'))} <span class="nb s-partial">2</span>${esc(t('lgCovPartial'))} <span class="nb s-empty">2</span>${esc(t('lgCovEmpty'))}</span>`,
+    `<span class="lg-note">${esc(t('lgDemandHint'))}</span>`);
+  // camadas do My Maps (pastas): quadrado = área, losango = ponto
+  const fl = [];
   mapsInFilter().forEach(m => {
     const gj = MAP.kml[m.fileId] && MAP.kmlData[m.fileId];
     if (!gj) return;
@@ -1439,12 +1574,17 @@ function renderMapLegend() {
     (gj.features || []).forEach(f => {
       if (!featOn(m.fileId, f)) return;   // pasta de outro mês
       const p = f.properties || {}, k = p.folder || m.label;
-      if (!folders[k]) folders[k] = { c: p.fill || p.stroke || p.icon || mapColor(m.fileId), n: 0 };
-      folders[k].n++;
+      const isPt = !!(f.geometry && /Point/.test(f.geometry.type));
+      if (!folders[k]) { folders[k] = { c: safeCol(p.fill || p.stroke || p.icon, mapColor(m.fileId)), n: 0, pts: 0 }; fl.push([k, folders[k]]); }
+      folders[k].n++; if (isPt) folders[k].pts++;
     });
-    Object.keys(folders).slice(0, 12).forEach(k => rows.push(`<span class="lg"><i style="background:${folders[k].c};border-radius:3px"></i>${esc(k)} <span class="dim">${fmt(folders[k].n)}</span></span>`));
   });
-  document.getElementById('map-legend').innerHTML = rows.length ? `<div class="mbox">${rows.join('')}</div>` : '';
+  if (fl.length) {
+    rows.push(`<span class="lg-h">${esc(t('lgMyMaps'))}</span>`);
+    fl.slice(0, 8).forEach(([k, f]) => rows.push(`<span class="lg"><i class="${f.pts === f.n ? 'dia' : ''}" style="background:${f.c};${f.pts === f.n ? '' : 'border-radius:3px'}"></i>${esc(k)} <span class="dim">${fmt(f.n)}</span></span>`));
+    if (fl.length > 8) rows.push(`<span class="lg-note">${esc(t('lgMore', { n: fl.length - 8 }))}</span>`);
+  }
+  host.innerHTML = `<div class="mbox">${rows.join('')}</div>`;
 }
 /** Enquadra quando muda o filtro ou as camadas ligadas: país → os pontos dele; senão áreas do My Maps + pontos.
  *  Trocar o mês NÃO reenquadra (a chave ignora o mês): dá pra comparar meses no mesmo zoom. */
@@ -1484,10 +1624,13 @@ async function showKml(id) {
       filter: f => featOn(id, f),
       style: f => {
         const p = f.properties || {}, line = f.geometry && /Line/.test(f.geometry.type);
-        return { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(5, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.9,
-          fillColor: p.fill || p.stroke || fb, fillOpacity: p.fo != null ? Math.max(0.08, Math.min(0.45, Number(p.fo))) : 0.22 };
+        // áreas mais claras que antes (preenchimento ≤ 0,3) pra pessoas e vagas aparecerem por cima
+        return { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(line ? 5 : 3, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.85,
+          fillColor: p.fill || p.stroke || fb, fillOpacity: p.fo != null ? Math.max(0.06, Math.min(0.3, Number(p.fo) * 0.8)) : 0.16 };
       },
-      pointToLayer: (f, ll) => L.circleMarker(ll, { pane: 'kml', renderer: MAP.kmlRenderer, radius: 5, color: '#fff', weight: 1.5, fillColor: (f.properties || {}).icon || fb, fillOpacity: 0.95 }),
+      // ponto do My Maps = losango (não confunde com motorista, que é bolinha)
+      pointToLayer: (f, ll) => L.marker(ll, { pane: 'kml', keyboard: false,
+        icon: L.divIcon({ className: 'kpt-wrap', html: `<i class="kpt" style="background:${safeCol((f.properties || {}).icon, fb)}"></i>`, iconSize: [12, 12], iconAnchor: [6, 6] }) }),
       onEachFeature: (f, layer) => {
         const p = f.properties || {};
         const extra = Object.keys(p.x || {}).slice(0, 4).map(k => `${esc(k)}: ${esc(p.x[k])}`).join('<br>');
@@ -1783,6 +1926,7 @@ function driverRows() {
   return fDrivers().filter(d => (P.dSit === 'all' || P.dSugg === 'recall' || (P.dSit === 'inactive' ? d.wasInactive : !d.inactive))
     && (!P.dDec || decOf(d) === P.dDec)
     && (!P.dSugg || d.sugg === P.dSugg)
+    && (!P.dExit || (d.wasInactive && (P.dExit.indexOf('g:') === 0 ? d.exitGroup === P.dExit.slice(2) : d.exit === P.dExit)))
     && (!q || norm([d.name, d.city, d.state, d.email, d.country].join(' ')).indexOf(q) >= 0))
     .sort((a, b) => (a.cc || '').localeCompare(b.cc || '') || (a.assigned ? 0 : 1) - (b.assigned ? 0 : 1) || (a.sugg === 'recall' ? 0 : 1) - (b.sugg === 'recall' ? 0 : 1) || (a.name || '').localeCompare(b.name || '', LOCALE()));
 }
@@ -1801,12 +1945,18 @@ function renderDrivers() {
   const bulkKeep = undecided.filter(d => d.sugg === 'keep'), bulkFar = undecided.filter(d => d.sugg === 'far' || d.sugg === 'noscope');
   const sitOpts = `<select class="sel" data-act="dSit">${[['notInactive', 'sitNotInactive'], ['inactive', 'sitOnlyInactive'], ['all', 'sitAll']].map(([v, k]) => `<option value="${v}" ${(P.dSit === v || (v === 'notInactive' && P.dSit !== 'all' && P.dSit !== 'inactive')) ? 'selected' : ''}>${esc(t(k))}</option>`).join('')}</select>`;
   const recallN = all.filter(d => d.inactive && d.sugg === 'recall').length;
-  const suggOpts = `<select class="sel" data-act="dSugg"><option value="">${esc(t('allSugg'))}</option>${['keep', 'excess', 'far', 'noscope', 'nogeo', 'near', 'recall'].map(k => `<option value="${k}" ${P.dSugg === k ? 'selected' : ''}>${esc(t('sg' + k[0].toUpperCase() + k.slice(1)))}</option>`).join('')}</select>`;
+  // peneira pelo motivo da saída: grupos (dá pra chamar / com ressalva / não recontratar) + categorias, com contagem
+  const exN = {};
+  all.filter(d => d.wasInactive && d.exit).forEach(d => { exN[d.exit] = (exN[d.exit] || 0) + 1; exN['g:' + d.exitGroup] = (exN['g:' + d.exitGroup] || 0) + 1; });
+  const exitOpts = Object.keys(exN).length ? `<select class="sel" data-act="dExit" aria-label="${esc(t('whyLeft'))}"><option value="">${esc(t('allExit'))}</option>
+    ${['ok', 'caution', 'no'].filter(g => exN['g:' + g]).map(g => `<option value="g:${g}" ${P.dExit === 'g:' + g ? 'selected' : ''}>${esc(t('exG' + g))} (${fmt(exN['g:' + g])})</option>`).join('')}
+    <optgroup label="${esc(t('whyLeft'))}">${EXIT_ORDER.filter(k => exN[k]).map(k => `<option value="${k}" ${P.dExit === k ? 'selected' : ''}>${esc(exitLabel(k))} (${fmt(exN[k])})</option>`).join('')}</optgroup></select>` : '';
+  const suggOpts = `<select class="sel" data-act="dSugg"><option value="">${esc(t('allSugg'))}</option>${['keep', 'excess', 'far', 'noscope', 'nogeo', 'near', 'recall', 'norehire'].map(k => `<option value="${k}" ${P.dSugg === k ? 'selected' : ''}>${esc(t('sg' + k[0].toUpperCase() + k.slice(1)))}</option>`).join('')}</select>`;
   const decChips = ['', 'keep', 'relocate', 'release'].concat(all.some(d => d.wasInactive) ? ['rehire'] : [], ['undecided']).map(k => `<button type="button" class="chip ${P.dDec === k ? 'on' : ''}" data-act="dDec" data-v="${k}">${esc(k ? t('d' + k[0].toUpperCase() + k.slice(1)) : t('allDecisions'))}</button>`).join('');
   el.innerHTML = `
     <div class="filters">
       <input class="search" type="search" data-act="dq" placeholder="${esc(t('search'))}" value="${esc(P.dq)}">
-      ${decChips} ${suggOpts} ${sitOpts}
+      ${decChips} ${suggOpts} ${sitOpts} ${exitOpts}
       <label class="rad" title="${esc(t('radiusHint'))}">${esc(t('mRadius'))} <input type="range" min="25" max="500" step="25" value="${M.radius}" data-act="radius"> <b class="num" id="radius-v">${fmt(M.radius)} km</b></label>
       <span class="spacer"></span>
       ${bulkKeep.length ? `<button class="btn" type="button" data-act="bulk" data-v="keep" data-n="${bulkKeep.length}">${esc(t('bulkKeep', { n: bulkKeep.length }))}</button>` : ''}
@@ -1821,7 +1971,7 @@ function renderDrivers() {
     ${rows.slice(0, 600).map(d => `<tr class="click" data-act="openDriver" data-key="${esc(d.key)}">
       <td><b>${esc(d.name)}</b><span class="sub">${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}${d.note ? ' · ✎' : ''}</span></td>
       <td>${esc(ccName(d.cc))}</td>
-      <td>${esc(d.sit || '—')}${d.wasInactive && d.end ? `<span class="sub">${esc(t('endDate'))} ${esc(d.end)}</span>` : ''}${d.wasInactive && d.why ? `<span class="sub" title="${esc(d.why)}">${esc(clip(d.why, 60))}</span>` : ''}</td>
+      <td>${esc(d.sit || '—')}${d.wasInactive && d.end ? `<span class="sub">${esc(t('endDate'))} ${esc(d.end)}</span>` : ''}${d.wasInactive && d.exit ? `<span class="sub">${exitBadge(d)}</span>` : ''}</td>
       <td>${d.assigned ? `${d.nearest && d.assigned !== d.nearest.loc ? '→ ' : ''}${esc(d.assigned.location)}${d.assignedDist != null ? `<span class="sub">${esc(t('km', { d: fmt(d.assignedDist) }))}</span>` : ''}` : d.nearest ? `<span class="muted">${esc(d.nearest.loc.location)}</span><span class="sub">${esc(t('km', { d: fmt(d.nearest.dist) }))}</span>` : '<span class="dim">—</span>'}</td>
       <td>${suggBadge(d)}</td>
       <td>${decButtons(d)}</td></tr>`).join('')}
@@ -2194,6 +2344,10 @@ function locDrawer(l) {
   const maxV = Math.max(1, ...l.m);
   const others = M.drivers.filter(d => !d.inactive && d.hasGeo && d.cc === l.cc && d.assigned !== l && l.hasGeo)
     .map(d => ({ d, dist: hav(d.lat, d.lng, l.lat, l.lng) })).sort((a, b) => a.dist - b.dist).slice(0, 6);
+  // ex-motoristas que dá pra chamar (pela peneira do motivo da saída) dentro do raio; null = país sem inativo nenhum
+  const recallNear = !M.drivers.some(d => d.wasInactive && d.cc === l.cc) ? null : !l.hasGeo ? [] : M.drivers
+    .filter(d => d.inactive && d.exitGroup === 'ok' && d.hasGeo && d.cc === l.cc)
+    .map(d => ({ d, dist: hav(d.lat, d.lng, l.lat, l.lng) })).filter(o => o.dist <= M.radius).sort((a, b) => exitRank(a.d) - exitRank(b.d) || a.dist - b.dist);
   const gm = l.hasGeo ? `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.location + ', ' + ccName(l.cc))}`;
   return `<div class="dr-h"><div><h2>${esc(l.location)}</h2><div class="muted" style="font-size:13px;margin-top:3px">${esc(ccName(l.cc))} · ${esc(l.region)} · ${statusBadge(l)}</div></div>
       <button class="icon-btn x" type="button" data-act="close" aria-label="${esc(t('close'))}">✕</button></div>
@@ -2206,6 +2360,10 @@ function locDrawer(l) {
         ${l.cand.length ? l.cand.map(d => `<div class="li"><div class="nm"><b data-act="openDriver" data-key="${esc(d.key)}">${esc(d.name)}</b>
           <span class="dim" style="font-size:12px">${d.assignedDist != null ? esc(t('km', { d: fmt(d.assignedDist) })) + ' · ' : ''}${esc(d.city || '')}</span> ${suggBadge(d)}</div>${decButtons(d)}</div>`).join('')
           : `<p class="muted">${esc(t('noneNear', { r: fmt(M.radius) }))}</p>`}</div>
+      ${recallNear ? `<div class="dr-sec"><h3>${esc(t('dRecallNear', { r: fmt(M.radius) }))}${recallNear.length ? ' (' + recallNear.length + ')' : ''}</h3>
+        ${recallNear.length ? recallNear.slice(0, 10).map(o => `<div class="li"><div class="nm"><b data-act="openDriver" data-key="${esc(o.d.key)}">${esc(o.d.name)}</b>
+          <span class="dim" style="font-size:12px">${esc(t('km', { d: fmt(o.dist) }))} · ${esc(o.d.city || '')}</span> ${exitBadge(o.d)}</div>${decButtons(o.d)}</div>`).join('')
+          : `<p class="muted">${esc(t('noRecallNear'))}</p>`}</div>` : ''}
       ${others.length ? `<div class="dr-sec"><h3>${esc(t('dCandidates'))}</h3>${others.map(o => `<div class="li"><div class="nm"><b data-act="openDriver" data-key="${esc(o.d.key)}">${esc(o.d.name)}</b>
           <span class="dim" style="font-size:12px">${esc(t('km', { d: fmt(o.dist) }))} · ${esc(o.d.city || '')}</span> ${o.d.assigned ? `<span class="badge">${esc(o.d.assigned.location)}</span>` : ''}</div>${decButtons(o.d)}</div>`).join('')}</div>` : ''}
       <div class="dr-sec"><h3>${esc(t('dSlots'))} (${l.slots.length})</h3>
@@ -2230,8 +2388,7 @@ function driverDrawer(d) {
       <dl class="kv"><dt>${esc(t('cSit'))}</dt><dd>${esc(d.sit || '—')}</dd><dt>${esc(t('since'))}</dt><dd>${esc(d.since || '—')}</dd>
         <dt>${esc(t('rate'))}</dt><dd class="num">${d.rate != null ? esc(d.rate) : '—'}</dd><dt>${esc(t('email'))}</dt><dd style="word-break:break-all">${esc(d.email || '—')}</dd>
         ${d.wasInactive && d.end ? `<dt>${esc(t('endDate'))}</dt><dd>${esc(d.end)}</dd>` : ''}
-        ${d.wasInactive && d.why ? `<dt>${esc(t('whyLeft'))}</dt><dd>${esc(d.why)}</dd>` : ''}
-        ${d.wasInactive && d.notes ? `<dt>${esc(t('hrNotes'))}</dt><dd class="muted">${esc(d.notes)}</dd>` : ''}
+        ${d.wasInactive ? `<dt>${esc(t('whyLeft'))}</dt><dd>${exitBadge(d) || '—'}${d.why || d.notes ? `<details class="raw"><summary>${esc(t('exRaw'))}</summary>${d.why ? `<p>${esc(d.why)}</p>` : ''}${d.notes ? `<p>${esc(t('hrNotes'))}: ${esc(d.notes)}</p>` : ''}</details>` : ''}</dd>` : ''}
         <dt>${esc(t('cSugg'))}</dt><dd>${suggBadge(d) || '—'}</dd></dl>
       ${d.slot ? `<p style="margin-top:10px"><span class="badge ok">${esc(t('inSlot', { s: (d.slot.city || '') + (d.slot.month ? ' · ' + d.slot.month : '') }))}</span></p>` : ''}
       ${`<div class="dr-sec"><h3>${esc(t('cDecision'))}</h3>${decButtons(d)}
@@ -2641,7 +2798,9 @@ document.addEventListener('click', async e => {
   else if (act === 'mOpen') { if (!MAP.open) MAP.open = new Set(); MAP.open.has(v) ? MAP.open.delete(v) : MAP.open.add(v); renderMonths(); }
   else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); renderMonths(); }
   else if (act === 'mFocus') focusLoc(a.dataset.key);
-  else if (act === 'mapMonth') { const n = Number(v) || 0; setMapMonth(a.dataset.toggle && P.mapMonth === n ? 0 : n); }   // mês da tabela de novo = ano todo
+  else if (act === 'mapMonth') { const n = Number(v) || 0; setMapMonth(a.dataset.toggle && P.mapMonth === n ? 0 : n); }
+  else if (act === 'inaMode') { P.inaMode = ['off', 'recall', 'all'].indexOf(v) >= 0 ? v : 'recall'; savePrefs(); renderMap(); }
+  else if (act === 'legend') { P.legendOpen = !legendOpen(); savePrefs(); renderMapLegend(); }   // mês da tabela de novo = ano todo
   else if (act === 'perEdit') { MAP.perEdit = v; renderMapLayersOnly(); const s = document.getElementById('pe-from'); if (s) s.focus(); }
   else if (act === 'perCancel') { MAP.perEdit = ''; renderMapLayersOnly(); }
   else if (act === 'perSave') savePeriod(v, a);
@@ -2665,8 +2824,8 @@ document.addEventListener('change', e => {
   const act = a.dataset.act;
   if (act === 'dSit') { P.dSit = a.value; savePrefs(); renderDrivers(); }
   else if (act === 'dSugg') { P.dSugg = a.value; savePrefs(); renderDrivers(); }
+  else if (act === 'dExit') { P.dExit = a.value; if (P.dExit && P.dSit === 'notInactive') P.dSit = 'inactive'; savePrefs(); renderDrivers(); }
   else if (act === 'showDrivers') { P.showDrivers = a.checked; savePrefs(); renderMap(); }
-  else if (act === 'showInactive') { P.showInactive = a.checked; savePrefs(); renderMap(); }
   else if (act === 'showLocs') { P.showLocs = a.checked; savePrefs(); renderMap(); }
   else if (act === 'layer') {
     const id = a.dataset.v;
