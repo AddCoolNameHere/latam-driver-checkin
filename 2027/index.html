@@ -137,6 +137,7 @@
   .badge.release { color: var(--c-text-muted); }
   .badge.excess { color: #B45309; background: color-mix(in srgb, #D97706 13%, transparent); }
   .badge.far, .badge.noscope { color: var(--c-danger); background: color-mix(in srgb, var(--c-danger) 9%, transparent); }
+  .badge.recall, .badge.rehire { color: color-mix(in srgb, #0D9488 72%, var(--c-text)); background: color-mix(in srgb, #0D9488 12%, transparent); }
 
   .decs { display: inline-flex; border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; }
   .decs button { border: 0; border-right: 1px solid var(--c-border); background: var(--c-surface); padding: 4px 8px; font-size: 12px; cursor: pointer; color: var(--c-text-muted); white-space: nowrap; }
@@ -145,6 +146,7 @@
   .decs button.on[data-v="keep"] { background: #2563EB; color: #fff; }
   .decs button.on[data-v="relocate"] { background: #7C3AED; color: #fff; }
   .decs button.on[data-v="release"] { background: #475569; color: #fff; }
+  .decs button.on[data-v="rehire"] { background: #0F766E; color: #fff; }
   .decs button.on[data-v="undecided"] { background: var(--c-bg-tint); color: var(--c-text); font-weight: 600; }
 
   .filters { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 12px; }
@@ -359,8 +361,10 @@ const CONFIG = {
 const REGIONS = ['NA', 'LATAM', 'APAC', 'EMEA'];
 const TABS = ['overview', 'map', 'drivers', 'locations', 'cars', 'finance', 'import'];
 const DECISIONS = ['keep', 'relocate', 'release', 'undecided'];
+const REHIRE_DECISIONS = ['rehire', 'undecided'];   // inativo: só "chamar de volta" ou nada
+const RECALL_COLOR = '#0D9488';
 const DEC_COLOR = { keep: '#2563EB', relocate: '#7C3AED', release: '#64748B' };
-const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B' };
+const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B', recall: '#0D9488' };
 // Leaflet não lê var(): cores resolvidas na hora de desenhar
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#888';
 
@@ -390,11 +394,12 @@ const I18N = {
     noGeoLocs: '{n} local(is) sem coordenada — posicione no Mapa.', noGeoDrivers: '{n} motorista(s) sem coordenada de casa na HR Global (não entram no cálculo de distância).',
     mMonth: 'Mês', mPeak: 'Pico', mRadius: 'Raio', mDrivers: 'Motoristas', mRings: 'Círculos do raio', mLayers: 'Mapas',
     stOk: 'Coberto', stPartial: 'Parcial', stEmpty: 'Sem ninguém', stOff: 'Sem demanda no mês',
-    dKeep: 'Fica', dRelocate: 'Realocar', dRelease: 'Sai', dUndecided: 'A decidir',
-    sgKeep: 'Sugestão: fica', sgExcess: 'Excedente no local', sgFar: 'Longe do escopo', sgNoscope: 'Sem escopo no país', sgNogeo: 'Sem coordenada', sgInactive: 'Inativo', sgNear: 'Perto do escopo',
+    dKeep: 'Fica', dRelocate: 'Realocar', dRelease: 'Sai', dUndecided: 'A decidir', dRehire: 'Chamar de volta',
+    sgKeep: 'Sugestão: fica', sgExcess: 'Excedente no local', sgFar: 'Longe do escopo', sgNoscope: 'Sem escopo no país', sgNogeo: 'Sem coordenada', sgInactive: 'Inativo', sgNear: 'Perto do escopo', sgRecall: 'Perto de vaga aberta',
     lgDecided: 'Decidido', lgUndecided: 'A decidir (contorno = sugestão)',
     mapTitle: 'Mapa 2027 · My Maps', mapSub: 'As áreas do My Maps valem pro ano inteiro de 2027. A demanda mês a mês da planilha está embaixo do mapa.',
-    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
+    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em',
+    recallN: '{n} inativo(s) perto de vaga aberta', mInactiveHint: 'Ex-motoristas: verde-água = perto de um local 2027 que ainda tem vaga', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
     upStep1: 'No <b>My Maps</b>, abra o mapa de 2027 → menu <b>⋮</b> → <b>Fazer o download do KML</b> (KML ou KMZ, tanto faz).',
     upStep2: 'Escolha o arquivo aqui e clique em <b>Subir</b>. Fica salvo pra todo mundo que abre o plano.',
     upFile: 'Arquivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Escolha o arquivo primeiro.', upReading: 'Lendo o arquivo…', upSaving: 'Salvando…',
@@ -408,7 +413,7 @@ const I18N = {
     movePin: 'Mover pino', dragHint: 'Arraste o pino até o lugar certo e solte.', clearPin: 'Limpar posição',
     saved: 'Salvo', saving: 'Salvando…', saveErr: 'Não salvou: {e}',
     search: 'Buscar nome, cidade, e-mail…', allDecisions: 'Todas', allSugg: 'Todas as sugestões',
-    sitNotInactive: 'Sem os inativos', sitAll: 'Todas as situações',
+    sitNotInactive: 'Sem os inativos', sitOnlyInactive: 'Só inativos', sitAll: 'Todas as situações',
     cDriver: 'Motorista', cSit: 'Situação', cNearest: 'Local 2027 mais perto', cSugg: 'Sugestão', cDecision: 'Decisão',
     bulkKeep: 'Aceitar “fica” sugerido ({n})', bulkFar: 'Longe do escopo → “sai” ({n})', confirmQ: 'Confirmar? ({n})',
     showing: 'Mostrando {n} de {t}', empty: 'Ninguém com esses filtros.', km: '{d} km',
@@ -416,7 +421,7 @@ const I18N = {
     dNear: 'Motoristas nossos perto (≤ {r} km)', dCandidates: 'Mais perto, fora do raio', dSlots: 'Vagas da Google', dMonths: 'Demanda por mês',
     noneNear: 'Ninguém nosso a ≤ {r} km.', noSlots: 'Nenhuma vaga ligada a este local.', openGmaps: 'Abrir no Google Maps',
     since: 'Desde', rate: 'US$/h', email: 'E-mail', city: 'Cidade', country: 'País', scopeKm: 'Km de escopo', peak: 'Pico', covered: 'Cobertos', gap: 'Faltam',
-    target: 'Realocar para', targetNone: '— escolha o local —', note: 'Nota', saveNote: 'Salvar nota',
+    target: 'Realocar para', targetRehire: 'Chamar de volta para', targetNone: '— escolha o local —', note: 'Nota', saveNote: 'Salvar nota',
     nearestLocs: 'Locais 2027 mais perto', inSlot: 'Já está numa vaga 2027: {s}', openHr: 'Abrir no HR Global', close: 'Fechar',
     kHired: 'Contratada', kOpen: 'Aberta', kHold: 'Em espera', kOther: 'Outra', mos: '{n} meses', training: 'Treinamento',
     carsTitle: 'Carros por mês', carsSub: '1 motorista na rua = 1 carro. Frota = VIDs ativos da curadoria do Mapa de Operações (VID Status).',
@@ -493,11 +498,12 @@ const I18N = {
     noGeoLocs: '{n} lugar(es) sin coordenada — ubícalos en el Mapa.', noGeoDrivers: '{n} conductor(es) sin coordenada de casa en HR Global (no entran en el cálculo de distancia).',
     mMonth: 'Mes', mPeak: 'Pico', mRadius: 'Radio', mDrivers: 'Conductores', mRings: 'Círculos del radio', mLayers: 'Mapas',
     stOk: 'Cubierto', stPartial: 'Parcial', stEmpty: 'Sin nadie', stOff: 'Sin demanda en el mes',
-    dKeep: 'Se queda', dRelocate: 'Reubicar', dRelease: 'Sale', dUndecided: 'Por decidir',
-    sgKeep: 'Sugerencia: se queda', sgExcess: 'Excedente en el lugar', sgFar: 'Lejos del alcance', sgNoscope: 'Sin alcance en el país', sgNogeo: 'Sin coordenada', sgInactive: 'Inactivo', sgNear: 'Cerca del alcance',
+    dKeep: 'Se queda', dRelocate: 'Reubicar', dRelease: 'Sale', dUndecided: 'Por decidir', dRehire: 'Llamar de vuelta',
+    sgKeep: 'Sugerencia: se queda', sgExcess: 'Excedente en el lugar', sgFar: 'Lejos del alcance', sgNoscope: 'Sin alcance en el país', sgNogeo: 'Sin coordenada', sgInactive: 'Inactivo', sgNear: 'Cerca del alcance', sgRecall: 'Cerca de vacante abierta',
     lgDecided: 'Decidido', lgUndecided: 'Por decidir (borde = sugerencia)',
     mapTitle: 'Mapa 2027 · My Maps', mapSub: 'Las áreas de My Maps valen para todo 2027. La demanda mes a mes de la planilla está debajo del mapa.',
-    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
+    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el',
+    recallN: '{n} inactivo(s) cerca de vacante abierta', mInactiveHint: 'Ex conductores: verde agua = cerca de un lugar 2027 que todavía tiene vacante', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
     upStep1: 'En <b>My Maps</b>, abre el mapa de 2027 → menú <b>⋮</b> → <b>Descargar KML</b> (KML o KMZ, da igual).',
     upStep2: 'Elige el archivo aquí y haz clic en <b>Subir</b>. Queda guardado para todos los que abren el plan.',
     upFile: 'Archivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Elige el archivo primero.', upReading: 'Leyendo el archivo…', upSaving: 'Guardando…',
@@ -511,7 +517,7 @@ const I18N = {
     movePin: 'Mover pin', dragHint: 'Arrastra el pin al lugar correcto y suéltalo.', clearPin: 'Borrar posición',
     saved: 'Guardado', saving: 'Guardando…', saveErr: 'No se guardó: {e}',
     search: 'Buscar nombre, ciudad, e-mail…', allDecisions: 'Todas', allSugg: 'Todas las sugerencias',
-    sitNotInactive: 'Sin los inactivos', sitAll: 'Todas las situaciones',
+    sitNotInactive: 'Sin los inactivos', sitOnlyInactive: 'Solo inactivos', sitAll: 'Todas las situaciones',
     cDriver: 'Conductor', cSit: 'Situación', cNearest: 'Lugar 2027 más cercano', cSugg: 'Sugerencia', cDecision: 'Decisión',
     bulkKeep: 'Aceptar “se queda” sugerido ({n})', bulkFar: 'Lejos del alcance → “sale” ({n})', confirmQ: '¿Confirmar? ({n})',
     showing: 'Mostrando {n} de {t}', empty: 'Nadie con estos filtros.', km: '{d} km',
@@ -519,7 +525,7 @@ const I18N = {
     dNear: 'Nuestros conductores cerca (≤ {r} km)', dCandidates: 'Más cerca, fuera del radio', dSlots: 'Vacantes de Google', dMonths: 'Demanda por mes',
     noneNear: 'Nadie nuestro a ≤ {r} km.', noSlots: 'Ninguna vacante ligada a este lugar.', openGmaps: 'Abrir en Google Maps',
     since: 'Desde', rate: 'US$/h', email: 'E-mail', city: 'Ciudad', country: 'País', scopeKm: 'Km de alcance', peak: 'Pico', covered: 'Cubiertos', gap: 'Faltan',
-    target: 'Reubicar en', targetNone: '— elige el lugar —', note: 'Nota', saveNote: 'Guardar nota',
+    target: 'Reubicar en', targetRehire: 'Llamar de vuelta para', targetNone: '— elige el lugar —', note: 'Nota', saveNote: 'Guardar nota',
     nearestLocs: 'Lugares 2027 más cercanos', inSlot: 'Ya está en una vacante 2027: {s}', openHr: 'Abrir en HR Global', close: 'Cerrar',
     kHired: 'Contratada', kOpen: 'Abierta', kHold: 'En espera', kOther: 'Otra', mos: '{n} meses', training: 'Capacitación',
     carsTitle: 'Autos por mes', carsSub: '1 conductor en la calle = 1 auto. Flota = VIDs activos de la curaduría del Mapa de Operaciones (VID Status).',
@@ -596,11 +602,12 @@ const I18N = {
     noGeoLocs: '{n} location(s) without coordinates — place them on the Map.', noGeoDrivers: '{n} driver(s) without home coordinates in HR Global (left out of distance math).',
     mMonth: 'Month', mPeak: 'Peak', mRadius: 'Radius', mDrivers: 'Drivers', mRings: 'Radius circles', mLayers: 'Maps',
     stOk: 'Covered', stPartial: 'Partial', stEmpty: 'Nobody', stOff: 'No demand this month',
-    dKeep: 'Stays', dRelocate: 'Relocate', dRelease: 'Leaves', dUndecided: 'Undecided',
-    sgKeep: 'Suggest: stays', sgExcess: 'Extra at location', sgFar: 'Far from scope', sgNoscope: 'No scope in country', sgNogeo: 'No coordinates', sgInactive: 'Inactive', sgNear: 'Near scope',
+    dKeep: 'Stays', dRelocate: 'Relocate', dRelease: 'Leaves', dUndecided: 'Undecided', dRehire: 'Call back',
+    sgKeep: 'Suggest: stays', sgExcess: 'Extra at location', sgFar: 'Far from scope', sgNoscope: 'No scope in country', sgNogeo: 'No coordinates', sgInactive: 'Inactive', sgNear: 'Near scope', sgRecall: 'Near open seat',
     lgDecided: 'Decided', lgUndecided: 'Undecided (outline = suggestion)',
     mapTitle: '2027 map · My Maps', mapSub: 'The My Maps areas cover all of 2027. The month-by-month demand from the sheet is below the map.',
-    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
+    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Inactive near open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on',
+    recallN: '{n} inactive near an open seat', mInactiveHint: 'Former drivers: teal = near a 2027 location that still has an open seat', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
     upStep1: 'In <b>My Maps</b>, open the 2027 map → <b>⋮</b> menu → <b>Download KML</b> (KML or KMZ, either works).',
     upStep2: 'Pick the file here and click <b>Upload</b>. It is saved for everyone who opens the plan.',
     upFile: 'File (.kml / .kmz)', upGo: 'Upload', upPick: 'Pick the file first.', upReading: 'Reading the file…', upSaving: 'Saving…',
@@ -614,7 +621,7 @@ const I18N = {
     movePin: 'Move pin', dragHint: 'Drag the pin to the right spot and drop it.', clearPin: 'Clear position',
     saved: 'Saved', saving: 'Saving…', saveErr: 'Not saved: {e}',
     search: 'Search name, city, e-mail…', allDecisions: 'All', allSugg: 'All suggestions',
-    sitNotInactive: 'Without inactive', sitAll: 'All situations',
+    sitNotInactive: 'Without inactive', sitOnlyInactive: 'Only inactive', sitAll: 'All situations',
     cDriver: 'Driver', cSit: 'Situation', cNearest: 'Nearest 2027 location', cSugg: 'Suggestion', cDecision: 'Decision',
     bulkKeep: 'Accept suggested “stays” ({n})', bulkFar: 'Far from scope → “leaves” ({n})', confirmQ: 'Confirm? ({n})',
     showing: 'Showing {n} of {t}', empty: 'Nobody matches these filters.', km: '{d} km',
@@ -622,7 +629,7 @@ const I18N = {
     dNear: 'Our drivers nearby (≤ {r} km)', dCandidates: 'Closest outside the radius', dSlots: 'Google slots', dMonths: 'Demand per month',
     noneNear: 'None of ours within {r} km.', noSlots: 'No slot linked to this location.', openGmaps: 'Open in Google Maps',
     since: 'Since', rate: 'US$/h', email: 'E-mail', city: 'City', country: 'Country', scopeKm: 'Scope km', peak: 'Peak', covered: 'Covered', gap: 'Short',
-    target: 'Relocate to', targetNone: '— pick a location —', note: 'Note', saveNote: 'Save note',
+    target: 'Relocate to', targetRehire: 'Call back for', targetNone: '— pick a location —', note: 'Note', saveNote: 'Save note',
     nearestLocs: 'Nearest 2027 locations', inSlot: 'Already in a 2027 slot: {s}', openHr: 'Open in HR Global', close: 'Close',
     kHired: 'Hired', kOpen: 'Open', kHold: 'On hold', kOther: 'Other', mos: '{n} months', training: 'Training',
     carsTitle: 'Cars per month', carsSub: '1 driver on the road = 1 car. Fleet = active VIDs from the Ops Map curation (VID Status).',
@@ -678,7 +685,7 @@ const I18N = {
 
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
-  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, hiddenMaps: {},
+  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, showInactive: false, hiddenMaps: {},
                 dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '',
                 fin: { rev: 0, var: 0, fix: 0, base: {} } };
   let p = def;
@@ -796,7 +803,8 @@ function matchLoc(slot, list) {
 }
 const isInactive = d => /inactiv|inativ/.test(norm(d.sit));
 const decOf = d => (d.decision && d.decision !== 'undecided') ? d.decision : 'undecided';
-const stays = d => d.decision === 'keep' || d.decision === 'relocate' || (decOf(d) === 'undecided' && d.sugg === 'keep');
+const firm = d => d.decision === 'keep' || d.decision === 'relocate' || d.decision === 'rehire';   // decidido que fica (rehire = inativo chamado de volta)
+const stays = d => firm(d) || (decOf(d) === 'undecided' && d.sugg === 'keep');
 
 /** Modelo derivado: casa vaga↔local, motorista↔local mais perto, sugestão fica/excedente/longe e cobertura. */
 function buildModel() {
@@ -816,7 +824,8 @@ function buildModel() {
     const dc = decs[String(x.key).toLowerCase()] || {};
     const o = Object.assign({}, x, { decision: dc.decision || '', target: dc.target || '', note: dc.note || '', decAt: dc.at || '', decBy: dc.by || '' });
     o.hasGeo = isNum(o.lat) && isNum(o.lng);
-    o.inactive = isInactive(o);
+    o.wasInactive = isInactive(o);
+    o.inactive = o.wasInactive && o.decision !== 'rehire';   // chamado de volta entra no plano como ativo
     o.slot = (o.email && slotByEmail[o.email]) || null;
     return o;
   });
@@ -844,13 +853,13 @@ function buildModel() {
     } else dr.sugg = !dr.hasGeo ? 'nogeo' : (!dr.nearest ? 'noscope' : 'far');
   });
   // vagas por local = pico; decididos (fica/realocar) sentam primeiro, depois os mais perto
-  const rank = dr => (dr.decision === 'keep' || dr.decision === 'relocate' || dr.slot) ? 0 : (decOf(dr) === 'undecided' ? 1 : 2);
+  const rank = dr => (firm(dr) || dr.slot) ? 0 : (decOf(dr) === 'undecided' ? 1 : 2);
   scope.forEach(l => {
     l.cand.sort((a, b) => (rank(a) - rank(b)) || ((a.assignedDist == null ? 1e9 : a.assignedDist) - (b.assignedDist == null ? 1e9 : b.assignedDist)));
     let seats = l.peak;
     l.cand.forEach(dr => {
       if (dr.decision === 'release') { dr.sugg = 'near'; return; }
-      if (seats > 0) { dr.sugg = 'keep'; seats--; } else dr.sugg = dr.decision === 'keep' || dr.decision === 'relocate' ? 'keep' : 'excess';
+      if (seats > 0) { dr.sugg = 'keep'; seats--; } else dr.sugg = firm(dr) ? 'keep' : 'excess';
     });
     l.covered = l.cand.filter(stays).length;
     l.gap = Math.max(0, l.peak - l.covered);
@@ -859,6 +868,8 @@ function buildModel() {
     l.open = l.slots.filter(s => s.kind === 'open').length;
     l.hold = l.slots.filter(s => s.kind === 'hold').length;
   });
+  // inativos: dentro do raio de um local 2027 que ainda tem vaga = vale chamar de volta
+  drivers.forEach(dr => { if (dr.inactive) dr.sugg = dr.nearest && dr.nearest.dist <= radius && dr.nearest.loc.gap > 0 ? 'recall' : 'inactive'; });
   const byDriver = {}; drivers.forEach(x => { byDriver[x.key] = x; });
   M = { scope, byKey, slots, drivers, byDriver, radius };
   return M;
@@ -1047,7 +1058,7 @@ function renderOverview() {
       <div class="kpi"><div class="kpi-l">${esc(t('kLocs'))}</div><div class="kpi-v">${fmt(locs.length)}</div><div class="kpi-s">${esc(t('kLocsSub', { km: fmt(km), c: ccs.length }))}</div></div>
       <div class="kpi"><div class="kpi-l">${esc(t('kPeak'))}</div><div class="kpi-v">${fmt(peak)}</div><div class="kpi-s">${esc(t('kPeakSub', { m: peak ? monthLabel(peakM) : '—', dm: fmt(dm) }))}</div></div>
       <div class="kpi"><div class="kpi-l">${esc(t('kSlots'))}</div><div class="kpi-v">${fmt(slots.length)}</div><div class="kpi-s">${esc(t('kSlotsSub', { h, o, oh }))}</div></div>
-      <div class="kpi"><div class="kpi-l">${esc(t('kOurs'))}</div><div class="kpi-v">${fmt(drs.length)}</div><div class="kpi-s">${esc(t('kOursSub', { s: sCount, k: drs.filter(d => d.decision === 'keep' || d.decision === 'relocate').length, r: rCount, u: uCount }))}</div></div>
+      <div class="kpi"><div class="kpi-l">${esc(t('kOurs'))}</div><div class="kpi-v">${fmt(drs.length)}</div><div class="kpi-s">${esc(t('kOursSub', { s: sCount, k: drs.filter(firm).length, r: rCount, u: uCount }))}</div></div>
       <div class="kpi"><div class="kpi-l">${esc(t('kGap'))}</div><div class="kpi-v ${gapSum ? 'warn' : ''}">${fmt(gapSum)}</div><div class="kpi-s">${esc(t('kGapSub', { e: emptyN }))}</div></div>
     </div>
     ${noGeoL ? `<div class="banner warn"><div>${esc(t('noGeoLocs', { n: noGeoL }))} <button class="btn sm" type="button" data-act="tab" data-v="map">${esc(t('tMap'))}</button></div></div>` : ''}
@@ -1072,7 +1083,7 @@ function decisionSummary(drs) {
   const n = k => drs.filter(d => decOf(d) === k).length;
   const sg = k => drs.filter(d => decOf(d) === 'undecided' && d.sugg === k).length;
   return `<table class="tbl"><tbody>
-    ${['keep', 'relocate', 'release'].map(k => `<tr class="click" data-act="gotoDrivers" data-dec="${k}"><td><span class="badge ${k}"><span class="dot"></span>${esc(t('d' + k[0].toUpperCase() + k.slice(1)))}</span></td><td class="r">${fmt(n(k))}</td></tr>`).join('')}
+    ${['keep', 'relocate', 'release'].concat(n('rehire') ? ['rehire'] : []).map(k => `<tr class="click" data-act="gotoDrivers" data-dec="${k}"><td><span class="badge ${k}"><span class="dot"></span>${esc(t('d' + k[0].toUpperCase() + k.slice(1)))}</span></td><td class="r">${fmt(n(k))}</td></tr>`).join('')}
     <tr class="click" data-act="gotoDrivers" data-dec="undecided"><td><span class="badge"><span class="dot"></span>${esc(t('dUndecided'))}</span>
       <span class="sub">${['keep', 'excess', 'far', 'noscope', 'nogeo'].filter(k => sg(k)).map(k => esc(t('sg' + k[0].toUpperCase() + k.slice(1))) + ': ' + sg(k)).join(' · ')}</span></td><td class="r">${fmt(n('undecided'))}</td></tr>
   </tbody></table>`;
@@ -1151,13 +1162,14 @@ function renderMap() {
     MAP.map.on('click', onMapClick);
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
-  const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo);
+  const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo), ina = fDrivers().filter(d => d.inactive && d.hasGeo);
   const maps = mapsInFilter();
   document.getElementById('map-head').innerHTML = `<div class="card-h">
       <div><div class="card-t">${esc(t('mapTitle'))}</div><div class="card-s">${esc(t('mapSub'))}</div></div>
       <div class="map-tools">
         <label class="tgl"><input type="checkbox" data-act="showDrivers" ${P.showDrivers ? 'checked' : ''}><span class="sw dot" style="background:${DRIVER_COLOR}"></span>${esc(t('mOurs'))}<span class="n">${drs.length}</span></label>
         <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="sw dot" style="background:var(--c-text-muted)"></span>${esc(t('mLocs'))}<span class="n">${locs.length}</span></label>
+        <label class="tgl" title="${esc(t('mInactiveHint'))}"><input type="checkbox" data-act="showInactive" ${P.showInactive ? 'checked' : ''}><span class="sw dot" style="background:transparent;box-shadow:inset 0 0 0 2px ${RECALL_COLOR}"></span>${esc(t('mInactive'))}<span class="n">${ina.length}</span></label>
         <button class="btn primary" type="button" data-act="upOpen">⬆ ${esc(t('mapUp'))}</button>
       </div></div>`;
   renderMapLayersOnly();
@@ -1177,6 +1189,14 @@ function renderMap() {
     L.circleMarker([l.lat, l.lng], { radius: 4 + 1.6 * Math.sqrt(l.peak || 0), color: css('--c-surface'), weight: 1.5, fillColor: css('--c-text-muted'), fillOpacity: 0.8 })
       .bindTooltip(locTip(l), { className: 'p27tip', direction: 'top', offset: [0, -4] })
       .on('click', () => openLoc(l.key)).addTo(MAP.layer);
+  });
+  // inativos (ex-motoristas): anel vazado, por baixo dos ativos; verde-água = perto de vaga aberta
+  if (P.showInactive) ina.forEach(d => {
+    pts.push([d.lat, d.lng]);
+    const n = d.nearest, rc = d.sugg === 'recall';
+    L.circleMarker([d.lat, d.lng], { radius: 5, weight: 2.5, color: rc ? RECALL_COLOR : css('--c-text-muted'), fillColor: css('--c-surface'), fillOpacity: 1 })
+      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(t(rc ? 'lgRecall' : 'sgInactive'))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : d.since ? ' · ' + esc(t('since')) + ' ' + esc(d.since) : ''}${n ? `<br>${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`, { className: 'p27tip', direction: 'top' })
+      .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
   drs.forEach(d => {
     pts.push([d.lat, d.lng]);
@@ -1221,6 +1241,8 @@ function renderMapLegend() {
   const rows = [];
   if (P.showDrivers) rows.push(`<span class="lg"><i style="background:${DRIVER_COLOR}"></i>${esc(t('mOurs'))}</span>`);
   if (P.showLocs) rows.push(`<span class="lg"><i style="background:${css('--c-text-muted')}"></i>${esc(t('mLocs'))}</span>`);
+  if (P.showInactive) rows.push(`<span class="lg"><i style="background:transparent;border-color:${RECALL_COLOR}"></i>${esc(t('lgRecall'))}</span>`,
+    `<span class="lg"><i style="background:transparent;border-color:${css('--c-text-muted')}"></i>${esc(t('lgInactive'))}</span>`);
   mapsInFilter().forEach(m => {
     const gj = MAP.kml[m.fileId] && MAP.kmlData[m.fileId];
     if (!gj) return;
@@ -1428,18 +1450,18 @@ async function uploadKml() {
 // ---------- motoristas ----------
 function driverRows() {
   const q = norm(P.dq).trim();
-  return fDrivers().filter(d => (P.dSit === 'all' || !d.inactive)
+  return fDrivers().filter(d => (P.dSit === 'all' || P.dSugg === 'recall' || (P.dSit === 'inactive' ? d.wasInactive : !d.inactive))
     && (!P.dDec || decOf(d) === P.dDec)
     && (!P.dSugg || d.sugg === P.dSugg)
     && (!q || norm([d.name, d.city, d.state, d.email, d.country].join(' ')).indexOf(q) >= 0))
-    .sort((a, b) => (a.cc || '').localeCompare(b.cc || '') || (a.assigned ? 0 : 1) - (b.assigned ? 0 : 1) || (a.name || '').localeCompare(b.name || '', LOCALE()));
+    .sort((a, b) => (a.cc || '').localeCompare(b.cc || '') || (a.assigned ? 0 : 1) - (b.assigned ? 0 : 1) || (a.sugg === 'recall' ? 0 : 1) - (b.sugg === 'recall' ? 0 : 1) || (a.name || '').localeCompare(b.name || '', LOCALE()));
 }
 function decButtons(d) {
   const cur = decOf(d);
-  return `<div class="decs" role="group">${DECISIONS.map(k => `<button type="button" data-act="dec" data-key="${esc(d.key)}" data-v="${k}" class="${cur === k ? 'on' : ''}" title="${esc(t('d' + k[0].toUpperCase() + k.slice(1)))}">${esc(k === 'undecided' ? '?' : t('d' + k[0].toUpperCase() + k.slice(1)))}</button>`).join('')}</div>`;
+  return `<div class="decs" role="group">${(d.wasInactive ? REHIRE_DECISIONS : DECISIONS).map(k => `<button type="button" data-act="dec" data-key="${esc(d.key)}" data-v="${k}" class="${cur === k ? 'on' : ''}" title="${esc(t('d' + k[0].toUpperCase() + k.slice(1)))}">${esc(k === 'undecided' ? '?' : t('d' + k[0].toUpperCase() + k.slice(1)))}</button>`).join('')}</div>`;
 }
 function suggBadge(d) {
-  if (!d.sugg || d.decision === 'keep' || d.decision === 'relocate') return '';
+  if (!d.sugg || firm(d)) return '';
   return `<span class="badge ${d.sugg === 'keep' ? 'keep' : d.sugg}">${esc(t('sg' + d.sugg[0].toUpperCase() + d.sugg.slice(1)))}</span>`;
 }
 function renderDrivers() {
@@ -1447,9 +1469,10 @@ function renderDrivers() {
   const all = fDrivers(), rows = driverRows();
   const undecided = rows.filter(d => !d.inactive && decOf(d) === 'undecided');
   const bulkKeep = undecided.filter(d => d.sugg === 'keep'), bulkFar = undecided.filter(d => d.sugg === 'far' || d.sugg === 'noscope');
-  const sitOpts = `<select class="sel" data-act="dSit"><option value="notInactive" ${P.dSit !== 'all' ? 'selected' : ''}>${esc(t('sitNotInactive'))}</option><option value="all" ${P.dSit === 'all' ? 'selected' : ''}>${esc(t('sitAll'))}</option></select>`;
-  const suggOpts = `<select class="sel" data-act="dSugg"><option value="">${esc(t('allSugg'))}</option>${['keep', 'excess', 'far', 'noscope', 'nogeo', 'near'].map(k => `<option value="${k}" ${P.dSugg === k ? 'selected' : ''}>${esc(t('sg' + k[0].toUpperCase() + k.slice(1)))}</option>`).join('')}</select>`;
-  const decChips = ['', 'keep', 'relocate', 'release', 'undecided'].map(k => `<button type="button" class="chip ${P.dDec === k ? 'on' : ''}" data-act="dDec" data-v="${k}">${esc(k ? t('d' + k[0].toUpperCase() + k.slice(1)) : t('allDecisions'))}</button>`).join('');
+  const sitOpts = `<select class="sel" data-act="dSit">${[['notInactive', 'sitNotInactive'], ['inactive', 'sitOnlyInactive'], ['all', 'sitAll']].map(([v, k]) => `<option value="${v}" ${(P.dSit === v || (v === 'notInactive' && P.dSit !== 'all' && P.dSit !== 'inactive')) ? 'selected' : ''}>${esc(t(k))}</option>`).join('')}</select>`;
+  const recallN = all.filter(d => d.inactive && d.sugg === 'recall').length;
+  const suggOpts = `<select class="sel" data-act="dSugg"><option value="">${esc(t('allSugg'))}</option>${['keep', 'excess', 'far', 'noscope', 'nogeo', 'near', 'recall'].map(k => `<option value="${k}" ${P.dSugg === k ? 'selected' : ''}>${esc(t('sg' + k[0].toUpperCase() + k.slice(1)))}</option>`).join('')}</select>`;
+  const decChips = ['', 'keep', 'relocate', 'release'].concat(all.some(d => d.wasInactive) ? ['rehire'] : [], ['undecided']).map(k => `<button type="button" class="chip ${P.dDec === k ? 'on' : ''}" data-act="dDec" data-v="${k}">${esc(k ? t('d' + k[0].toUpperCase() + k.slice(1)) : t('allDecisions'))}</button>`).join('');
   el.innerHTML = `
     <div class="filters">
       <input class="search" type="search" data-act="dq" placeholder="${esc(t('search'))}" value="${esc(P.dq)}">
@@ -1458,6 +1481,7 @@ function renderDrivers() {
       <span class="spacer"></span>
       ${bulkKeep.length ? `<button class="btn" type="button" data-act="bulk" data-v="keep" data-n="${bulkKeep.length}">${esc(t('bulkKeep', { n: bulkKeep.length }))}</button>` : ''}
       ${bulkFar.length ? `<button class="btn" type="button" data-act="bulk" data-v="release" data-n="${bulkFar.length}">${esc(t('bulkFar', { n: bulkFar.length }))}</button>` : ''}
+      ${recallN && P.dSugg !== 'recall' ? `<button class="btn" type="button" data-act="showRecall">↺ ${esc(t('recallN', { n: recallN }))}</button>` : ''}
     </div>
     <p class="count">${esc(t('showing', { n: rows.length, t: all.length }))}</p>
     ${!all.length ? `<div class="banner"><div>${esc(t('noDriversRegion'))}</div></div>` : ''}
@@ -1467,10 +1491,10 @@ function renderDrivers() {
     ${rows.slice(0, 600).map(d => `<tr class="click" data-act="openDriver" data-key="${esc(d.key)}">
       <td><b>${esc(d.name)}</b><span class="sub">${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}${d.note ? ' · ✎' : ''}</span></td>
       <td>${esc(ccName(d.cc))}</td>
-      <td>${esc(d.sit || '—')}</td>
+      <td>${esc(d.sit || '—')}${d.wasInactive && d.end ? `<span class="sub">${esc(t('endDate'))} ${esc(d.end)}</span>` : ''}</td>
       <td>${d.assigned ? `${d.nearest && d.assigned !== d.nearest.loc ? '→ ' : ''}${esc(d.assigned.location)}${d.assignedDist != null ? `<span class="sub">${esc(t('km', { d: fmt(d.assignedDist) }))}</span>` : ''}` : d.nearest ? `<span class="muted">${esc(d.nearest.loc.location)}</span><span class="sub">${esc(t('km', { d: fmt(d.nearest.dist) }))}</span>` : '<span class="dim">—</span>'}</td>
       <td>${suggBadge(d)}</td>
-      <td>${d.inactive ? '' : decButtons(d)}</td></tr>`).join('')}
+      <td>${decButtons(d)}</td></tr>`).join('')}
     </tbody></table>${!rows.length ? `<p class="muted" style="padding:18px">${esc(t('empty'))}</p>` : ''}</div></div>`;
 }
 
@@ -1875,10 +1899,11 @@ function driverDrawer(d) {
     <div class="dr-b">
       <dl class="kv"><dt>${esc(t('cSit'))}</dt><dd>${esc(d.sit || '—')}</dd><dt>${esc(t('since'))}</dt><dd>${esc(d.since || '—')}</dd>
         <dt>${esc(t('rate'))}</dt><dd class="num">${d.rate != null ? esc(d.rate) : '—'}</dd><dt>${esc(t('email'))}</dt><dd style="word-break:break-all">${esc(d.email || '—')}</dd>
+        ${d.wasInactive && d.end ? `<dt>${esc(t('endDate'))}</dt><dd>${esc(d.end)}</dd>` : ''}
         <dt>${esc(t('cSugg'))}</dt><dd>${suggBadge(d) || '—'}</dd></dl>
       ${d.slot ? `<p style="margin-top:10px"><span class="badge ok">${esc(t('inSlot', { s: (d.slot.city || '') + (d.slot.month ? ' · ' + d.slot.month : '') }))}</span></p>` : ''}
-      ${d.inactive ? '' : `<div class="dr-sec"><h3>${esc(t('cDecision'))}</h3>${decButtons(d)}
-        <div class="field" style="margin-top:10px">${esc(t('target'))}
+      ${`<div class="dr-sec"><h3>${esc(t('cDecision'))}</h3>${decButtons(d)}
+        <div class="field" style="margin-top:10px">${esc(t(d.wasInactive ? 'targetRehire' : 'target'))}
           <select class="sel" data-act="target" data-key="${esc(d.key)}"><option value="">${esc(t('targetNone'))}</option>
           ${targets.map(o => `<option value="${esc(o.l.key)}" ${d.target === o.l.key ? 'selected' : ''}>${esc(o.l.location)}${o.dist != null ? ' — ' + esc(t('km', { d: fmt(o.dist) })) : ''}${o.l.gap ? ' · ' + esc(t('gap')) + ' ' + o.l.gap : ''}</option>`).join('')}
           </select></div>
@@ -2236,6 +2261,7 @@ document.addEventListener('click', async e => {
   else if (act === 'tab') { P.tab = v; savePrefs(); closeDrawer(); renderAll(); window.scrollTo(0, 0); }
   else if (act === 'gotoDrivers') { P.tab = 'drivers'; P.dDec = a.dataset.dec; P.dSugg = ''; savePrefs(); renderAll(); }
   else if (act === 'dDec') { P.dDec = v; savePrefs(); renderDrivers(); }
+  else if (act === 'showRecall') { P.dSugg = 'recall'; P.dDec = ''; savePrefs(); renderDrivers(); }
   else if (act === 'lSt') { P.lSt = v; savePrefs(); renderLocations(); }
   else if (act === 'openDriver') { e.stopPropagation(); openDriver(a.dataset.key); }
   else if (act === 'openLoc') { e.stopPropagation(); openLoc(a.dataset.key); }
@@ -2303,6 +2329,7 @@ document.addEventListener('change', e => {
   if (act === 'dSit') { P.dSit = a.value; savePrefs(); renderDrivers(); }
   else if (act === 'dSugg') { P.dSugg = a.value; savePrefs(); renderDrivers(); }
   else if (act === 'showDrivers') { P.showDrivers = a.checked; savePrefs(); renderMap(); }
+  else if (act === 'showInactive') { P.showInactive = a.checked; savePrefs(); renderMap(); }
   else if (act === 'showLocs') { P.showLocs = a.checked; savePrefs(); renderMap(); }
   else if (act === 'layer') {
     const id = a.dataset.v;
@@ -2318,7 +2345,7 @@ document.addEventListener('change', e => {
   }
   else if (act === 'target') {
     const d = M.byDriver[a.dataset.key]; if (!d) return;
-    setDecision([d.key], a.value ? 'relocate' : decOf(d) === 'relocate' ? 'undecided' : decOf(d), { target: a.value });
+    setDecision([d.key], a.value ? (d.wasInactive ? 'rehire' : 'relocate') : decOf(d) === 'relocate' ? 'undecided' : decOf(d), { target: a.value });
   }
 });
 document.addEventListener('input', e => {

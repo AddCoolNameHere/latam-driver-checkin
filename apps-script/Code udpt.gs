@@ -321,7 +321,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.96',   // v5.96: formulário global acha a pessoa por nome+nascimento quando o e-mail muda (planilha dos EUA → form)
+        version: 'v5.97',   // v5.97: Hotel Mode por país do relatório semanal lido pelo cabeçalho (era contagem ×100) + prévia ?action=previewWeeklyReport + inativos NA no Plano 2027
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
                     'getCheckinsByPeriod', 'getRampData', 'getDriversList', 'getDriverProfile',
@@ -340,7 +340,7 @@ function doGet(e) {
                     'listMyMaps', 'getMyMap', 'POST saveMyMap',
                     'getTkmReportOptions', 'getTkmReport', 'getFleetVids',
                     'getVidStatus', 'POST saveVidStatus',
-                    'getClientMetrics', 'getClientMetricsBatch', 'getClientWeeks', 'getVidCounts',
+                    'getClientMetrics', 'getClientMetricsBatch', 'getClientWeeks', 'getVidCounts', 'previewWeeklyReport',
                     'POST saveGlobalDriver', 'getHrGlobalStatus', 'POST getHrGlobal',
                     'POST getPlan2027', 'POST importPlan2027', 'POST geocodePlan2027', 'POST savePlan2027Geo',
                     'POST savePlan2027Decision', 'POST savePlan2027Map', 'POST getPlan2027Map', 'POST deletePlan2027Map'],
@@ -353,6 +353,13 @@ function doGet(e) {
 
     if (action === 'getHotelModeByCountry') {
       return jsonResponse({ success: true, countries: getHotelModeByCountry() });
+    }
+
+    // v5.97: prévia do relatório semanal renderizada no navegador — só monta o HTML, NÃO envia e-mail
+    if (action === 'previewWeeklyReport') {
+      const r = buildWeeklyReport_();
+      return HtmlService.createHtmlOutput('<p style="font:12px Arial;color:#64748B;max-width:680px;margin:12px auto;">Prévia · nada foi enviado · assunto: ' +
+        r.subject.replace(/</g, '&lt;') + '</p>' + r.html).setTitle('Prévia — LATAM Weekly');
     }
 
     if (action === 'getHotelModeByDriver') {
@@ -2578,48 +2585,101 @@ function findCheckinForTransaction_(userName, txDate, driversByNameKey, checkins
 // ================================================================
 
 /**
- * Lê Hotel Mode% por país da aba DASHBOARD (HM).
+ * Lê Hotel Mode% por país da aba DASHBOARD (HM) — hoje só existe "DASHBOARD" (o fallback).
  *
- * Estrutura esperada na aba:
- *   Linha 3: headers (Country, ..., Hotel Mode%)
- *   Linhas 4-9: países (Argentina, Brazil, Chile, Colombia, México, Peru)
- *   Linha 10: SUM total LATAM
+ * v5.97: acha as colunas pelo NOME no cabeçalho, não por posição. A aba mudou de layout e
+ * a leitura fixa (N = "Hotel Mode%") passou a pegar "Active Drivers" do bloco do mês:
+ * o relatório semanal mostrava Brasil 31 → 3.100%, México 16 → 1.600%.
  *
- * Colunas (0-indexed):
- *   A(0) = Country
- *   C(2) = Active Drivers
- *   G(6) = Total Drivers
- *   H(7) = Salary SUM
- *   I(8) = Ramp Transactions
- *   L(11) = Total Direct Cost
- *   N(13) = Hotel Mode%
+ * Layout atual (nov/2026):
+ *   Linha 1: rótulos dos blocos + "Month" (J1) e "Year" (L1); linha 2: os valores (J2=9, L2=2026)
+ *   Linha 3: cabeçalho — Country | | Active Drivers (hoje) | … | HM % | Driver SUM | Salary SUM |
+ *            Credit Card Transactions | Deposits | Billable to CTS | Total Cost | Active Drivers (mês) |
+ *            Total TKM | Total Driven | Efficiancy | Goal Achievement | Hotel Mode% | Monthly Floating Drivers
+ *   Linhas 4…: países até a linha SUM
+ *
+ * "Hotel Mode%" e o "Active Drivers" mais perto à esquerda dele são do bloco "Analysis per
+ * Month" (mês/ano do topo da aba, que é escolhido à mão na planilha) — não da semana.
+ * Valor de Hotel Mode% fora de 0–100% vira null (mostra "—" em vez de número errado).
  */
 function getHotelModeByCountry() {
   const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
   const sheet = getSheetWithFallback_(ss, CONFIG.dashboardHmSheet, ['DASHBOARD', 'Dashboard', 'Dashboard (HM)']);
   if (!sheet) return [];
+  const nRows = Math.min(sheet.getLastRow(), 30), nCols = Math.min(sheet.getLastColumn(), 40);
+  if (nRows < 2 || nCols < 2) return [];
+  return parseHotelModeByCountry_(sheet.getRange(1, 1, nRows, nCols).getValues());
+}
 
-  // Lê só as linhas 4 até 10 (países + SUM)
-  const data = sheet.getRange(4, 1, 7, 14).getValues();
-  const countries = [];
+/** Parte pura de getHotelModeByCountry (testável fora do Apps Script): grade da aba → linhas por país. */
+function parseHotelModeByCountry_(grid) {
+  const key = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase();
+  const num = v => {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return null;
+    const pct = /%$/.test(s);
+    let t = s.replace(/[^\d,.\-]/g, '');
+    if (t.indexOf(',') >= 0 && t.indexOf('.') >= 0) t = t.lastIndexOf(',') > t.lastIndexOf('.') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else t = t.replace(',', '.');
+    const n = parseFloat(t);
+    return isFinite(n) ? (pct ? n / 100 : n) : null;
+  };
 
-  for (let i = 0; i < data.length; i++) {
-    const row = data[i];
-    const countryName = row[0];
-    if (!countryName) continue;
-
-    countries.push({
-      country: countryName,
-      activeDrivers: row[2] || 0,
-      totalDrivers: row[6] || 0,
-      salarySum: row[7] || 0,
-      rampTransactions: row[8] || 0,
-      totalDirectCost: row[11] || 0,
-      hotelModePct: row[13] || 0,
-    });
+  // cabeçalho = 1ª linha (até a 6ª) com "Country" na coluna A e alguma coluna "Hotel Mode"
+  let hr = -1;
+  for (let r = 0; r < Math.min(grid.length, 6); r++) {
+    if (key(grid[r][0]) === 'country' && grid[r].some(h => key(h).indexOf('hotel mode') >= 0)) { hr = r; break; }
   }
+  if (hr < 0) { Logger.log('[Weekly HM] cabeçalho com "Country" + "Hotel Mode" não encontrado na aba DASHBOARD'); return []; }
+  const H = grid[hr].map(key);
+  const first = re => H.findIndex(h => re.test(h));
+  const iHm = first(/hotel mode/);
+  let iDrvMonth = -1;
+  for (let j = iHm - 1; j >= 0; j--) if (H[j] === 'active drivers') { iDrvMonth = j; break; }
+  const iDrvToday = first(/^active drivers$/);
+  const iDrvSum = first(/^driver sum$|^total drivers$/), iSalary = first(/^salary sum$/);
+  const iRamp = first(/credit card|ramp/), iCost = first(/^total (direct )?cost$/);
 
-  return countries;
+  // mês/ano do bloco "Analysis per Month": rótulo "Month"/"Year" acima do cabeçalho, valor embaixo ou ao lado
+  const labelValue = (re, ok) => {
+    for (let r = 0; r < hr; r++) for (let j = 0; j < grid[r].length; j++) {
+      if (!re.test(key(grid[r][j]))) continue;
+      const cand = [];
+      for (let rr = r + 1; rr < hr; rr++) cand.push(grid[rr][j]);
+      cand.push(grid[r][j + 1], grid[r][j + 2]);
+      for (let k = 0; k < cand.length; k++) { const n = num(cand[k]); if (n != null && ok(n)) return n; }
+    }
+    return null;
+  };
+  const month = labelValue(/^month$/, n => n >= 1 && n <= 12 && n === Math.round(n));
+  const year = labelValue(/^year$/, n => n >= 2020 && n <= 2100 && n === Math.round(n));
+
+  const at = (row, j) => (j < 0 ? null : num(row[j]));
+  const out = [];
+  for (let r = hr + 1; r < grid.length; r++) {
+    const row = grid[r];
+    const country = String(row[0] == null ? '' : row[0]).trim();
+    if (!country) break;
+    let hm = at(row, iHm);
+    if (hm != null && (hm < 0 || hm > 1.0001)) {
+      Logger.log('[Weekly HM] ' + country + ': Hotel Mode% fora de 0–100% (' + hm + ') — ignorado');
+      hm = null;
+    }
+    out.push({
+      country: country,
+      activeDrivers: at(row, iDrvMonth >= 0 ? iDrvMonth : iDrvToday),   // motoristas do mês (mesmo bloco do Hotel Mode%)
+      activeDriversToday: at(row, iDrvToday),
+      totalDrivers: at(row, iDrvSum),
+      salarySum: at(row, iSalary),
+      rampTransactions: at(row, iRamp),
+      totalDirectCost: at(row, iCost),
+      hotelModePct: hm,                                                  // fração 0–1 ou null
+      month: month, year: year,
+    });
+    if (key(country) === 'sum') break;
+  }
+  return out;
 }
 
 /**
@@ -5299,6 +5359,30 @@ function buildDailyEmailHtml(data) {
  * Rodada automaticamente via trigger toda segunda às 9h.
  */
 function sendWeeklyReport() {
+  const r = buildWeeklyReport_();
+  MailApp.sendEmail({
+    to: EMAIL_CONFIG.recipients,
+    subject: r.subject,
+    htmlBody: r.html,
+  });
+  Logger.log('Email semanal enviado');
+}
+
+/**
+ * ▶ Rodar no editor: monta o relatório semanal SEM enviar e loga a tabela de Hotel Mode por país.
+ * Pra ver o e-mail renderizado: ?action=previewWeeklyReport no Web App (também não envia nada).
+ */
+function previewWeeklyReport() {
+  const r = buildWeeklyReport_();
+  r.hmByCountry.forEach(c => Logger.log('[Weekly HM] ' + c.country + ': ' +
+    (c.hotelModePct == null ? '—' : Math.round(c.hotelModePct * 100) + '%') + ' · motoristas no mês ' + c.activeDrivers +
+    ' · aba no mês ' + c.month + '/' + c.year));
+  Logger.log('[Weekly] prévia montada, NADA enviado · assunto: ' + r.subject + ' · ' + r.html.length + ' chars');
+  return r.subject;
+}
+
+/** Monta assunto + HTML do relatório semanal (usado pelo envio e pela prévia). */
+function buildWeeklyReport_() {
   const data = getDashboardData(7);
   const hmByCountry = getHotelModeByCountry();
   const ctsGoals = getCtsGoals();
@@ -5363,14 +5447,7 @@ function sendWeeklyReport() {
 
   const date = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM');
   const subject = '[LATAM Weekly] Resumo da semana · ' + date;
-
-  MailApp.sendEmail({
-    to: EMAIL_CONFIG.recipients,
-    subject: subject,
-    htmlBody: html,
-  });
-
-  Logger.log('Email semanal enviado');
+  return { subject: subject, html: html, hmByCountry: hmByCountry };
 }
 
 function buildWeeklyEmailHtml(data) {
@@ -5395,25 +5472,40 @@ function buildWeeklyEmailHtml(data) {
   html += weeklyCardHtml('ECONOMIA TOTAL', savingsTotal.toLocaleString() + ' km', 'km/dia evitados', '#16A34A');
   html += '</tr></table>';
 
-  // Hotel Mode por país
-  if (hmByCountry.length > 0) {
-    html += '<h2 style="color:#1A365D;font-size:15px;margin:20px 0 10px;">Hotel Mode por país</h2>';
-    html += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">';
+  // Hotel Mode por país — v5.97: bloco "Analysis per Month" da aba DASHBOARD (mês escolhido na planilha).
+  // Antes lia a coluna por posição e mostrava a contagem de motoristas ×100 (Brasil 3.100%).
+  const isSum = c => String(c.country).trim().toUpperCase() === 'SUM';
+  const hmRows = (hmByCountry || []).filter(c => !isSum(c));
+  const hmSum = (hmByCountry || []).find(isSum);
+  if (hmRows.length > 0) {
+    const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const ref = hmRows[0];
+    const period = ref.month ? MES[ref.month - 1] + (ref.year ? '/' + ref.year : '') : '';
+    const td = 'padding:8px;border-bottom:1px solid #F1F5F9;';
+    const hmCell = (v, extra) => {
+      if (v == null) return '<td style="' + td + 'text-align:right;color:#94A3B8;' + (extra || '') + '">—</td>';
+      const p = Math.round(v * 100);
+      const color = p >= 70 ? '#16A34A' : (p >= 40 ? '#F59E0B' : '#EF4444');
+      return '<td style="' + td + 'text-align:right;' + (extra || '') + '"><strong style="color:' + color + ';">' + p + '%</strong></td>';
+    };
+    const drvCell = (v, extra) => '<td style="' + td + 'text-align:right;color:#64748B;' + (extra || '') + '">' + (v == null ? '—' : v) + '</td>';
+    html += '<h2 style="color:#1A365D;font-size:15px;margin:20px 0 10px;">Hotel Mode por país' + (period ? ' · ' + period : '') + '</h2>';
+    html += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:6px;">';
     html += '<thead><tr style="background:#F8FAFC;">';
     html += '<th style="text-align:left;padding:8px;border-bottom:1px solid #E2E8F0;">País</th>';
-    html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Drivers</th>';
+    html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Motoristas no mês</th>';
     html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Hotel Mode%</th>';
     html += '</tr></thead><tbody>';
-    hmByCountry.filter(c => c.country !== 'SUM').forEach(c => {
-      const p = Math.round((c.hotelModePct || 0) * 100);
-      const color = p >= 70 ? '#16A34A' : (p >= 40 ? '#F59E0B' : '#EF4444');
-      html += '<tr>';
-      html += '<td style="padding:8px;border-bottom:1px solid #F1F5F9;"><strong>' + c.country + '</strong></td>';
-      html += '<td style="padding:8px;border-bottom:1px solid #F1F5F9;text-align:right;color:#64748B;">' + c.activeDrivers + '</td>';
-      html += '<td style="padding:8px;border-bottom:1px solid #F1F5F9;text-align:right;"><strong style="color:' + color + ';">' + p + '%</strong></td>';
-      html += '</tr>';
+    hmRows.forEach(c => {
+      html += '<tr><td style="' + td + '"><strong>' + c.country + '</strong></td>' + drvCell(c.activeDrivers) + hmCell(c.hotelModePct) + '</tr>';
     });
+    if (hmSum) {
+      const top = 'border-top:2px solid #E2E8F0;';
+      html += '<tr><td style="' + td + top + '"><strong>Total LATAM</strong></td>' + drvCell(hmSum.activeDrivers, top) + hmCell(hmSum.hotelModePct, top) + '</tr>';
+    }
     html += '</tbody></table>';
+    html += '<p style="font-size:11px;color:#64748B;margin:0 0 20px;">Fonte: aba DASHBOARD da Mastersheet, bloco mensal' + (period ? ' (' + period + ')' : '') +
+            '. O card "Em hotel mode" lá em cima é outra conta: quem tem base tipo Hotel no app hoje.</p>';
   }
 
   // CTS
@@ -12927,7 +13019,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v5.94';
+const P27_V_ = 'v5.97';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -12947,7 +13039,7 @@ const P27_SLOT_HEADERS_ = ['Region', 'Country', 'Slot', 'Hiring Status', 'Order 
 const P27_DECISION_HEADERS_ = ['Driver Key', 'Driver Name', 'Country', 'Decision', 'Target Location', 'Note', 'Updated At', 'Updated By'];
 const P27_MAP_HEADERS_ = ['Uploaded At', 'Region', 'Label', 'Filename', 'File Id', 'Features', 'Uploaded By'];
 const P27_IMPORT_HEADERS_ = ['Imported At', 'Region', 'Countries', 'Source File', 'Locations', 'Slots', 'By'];
-const P27_DECISIONS_ = { keep: 1, release: 1, relocate: 1, undecided: 1 };
+const P27_DECISIONS_ = { keep: 1, release: 1, relocate: 1, undecided: 1, rehire: 1 };   // v5.97: rehire = chamar inativo de volta
 
 /** Roteia os POST *Plan2027 (despachado no doPost ANTES do ensureSheetsExist). */
 function plan2027Dispatch_(data) {
@@ -13199,6 +13291,7 @@ function p27Drivers_() {
       lat: ok ? lat : null, lng: ok ? lng : null, badGeo: !ok && (p27Str_(rawLat) !== '' || p27Str_(rawLng) !== ''),
       email: corp || pers, rate: p27Num_(g(r, 'Per Hour Salary (USD)')),
       since: hrgDate_(g(r, 'First Joining Date')) || hrgDate_(g(r, 'Joining Date/Renovation Date')),
+      end: hrgDate_(g(r, 'End Date')), src: p27Str_(g(r, 'Source')),   // v5.97: pros inativos (saiu quando / turma 2023)
     });
   }
   return out;
@@ -13599,7 +13692,8 @@ function hrgGeocodeRowIfMissing_(sheet, col, rowNum, force) {
 }
 
 /**
- * Preenche Home Lat/Lng de quem não tem (pula Inactive). opts: { regions:['NA'], max, budgetMs }.
+ * Preenche Home Lat/Lng de quem não tem (pula Inactive, a não ser com opts.includeInactive — v5.97).
+ * opts: { regions:['NA'], includeInactive, max, budgetMs }.
  * Retorna { done, notFound, remaining, errors }. Não loga endereço (só nº da linha).
  */
 function hrgGeocodeHomes_(ss, opts) {
@@ -13616,7 +13710,7 @@ function hrgGeocodeHomes_(ss, opts) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '') continue;
-    if (kSit != null && /inactiv|inativ/i.test(String(r[kSit] || ''))) continue;
+    if (!opts.includeInactive && kSit != null && /inactiv|inativ/i.test(String(r[kSit] || ''))) continue;
     if (opts.regions && opts.regions.indexOf(String(r[kReg] || '').trim()) < 0) continue;
     const q = hrgHomeQuery_(r, col);
     if (!q) continue;
@@ -13658,18 +13752,8 @@ function hrgImportUsMaster_(ss) {
     links = src.getRange(1, S.link + 1, nRows, 1).getRichTextValues().map(function (r) { return hrgRichUrl_(r[0]) || ''; });
   }
   const us = hrgCountry_('US');
-
-  const all = hrgEnsureAll_(ss);
-  const sheet = all.sheet, H = all.headers, nC = H.length, col = hrgColMap_(H);
-  const tz = ss.getSpreadsheetTimeZone();
-  const nowTxt = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
-  const last = sheet.getLastRow();
-  const data = last > 1 ? sheet.getRange(2, 1, last - 1, nC).getValues() : [];
-  const idx = hrgIndex_(data, col);
-  const kLink = col[hrgKey_('FILE LINK')], kSrc = col['source'], kUpd = col[hrgKey_('Last Updated')];
-
-  const newRows = [], newLinks = [], fills = [], linkFills = [];
-  let skipped = 0, same = 0, inactive = 0;
+  const items = [];
+  let skipped = 0, inactive = 0;
   for (let r = 1; r < vals.length; r++) {
     const row = vals[r];
     const s = function (j) { return j < 0 ? '' : String(row[j] == null ? '' : row[j]).replace(/\r\n?/g, '\n').trim(); };
@@ -13688,7 +13772,7 @@ function hrgImportUsMaster_(ss) {
                    s(S.vid) ? 'VID ' + s(S.vid) : '', s(S.mapping) ? 'mapping ' + s(S.mapping) : '',
                    s(S.dlState) ? 'DL ' + s(S.dlState) : ''].filter(String).join(' · ');
     const joined = S.join >= 0 ? hrgUsDate_(row[S.join], srcTz) : '';
-    const v = {
+    items.push({ url: links ? links[r] : '', v: {
       'Driver Full Name': name, 'Region': us.region, 'Country': us.name, 'Country Code': us.code,
       'Situation': isOff ? 'Inactive' : 'Active', 'Type': 'Driver', 'Program': HR_GLOBAL.program,
       'Corporate E-mail': corp, 'Personal E-mail': pers, 'Phone Number': s(S.phone),
@@ -13701,19 +13785,50 @@ function hrgImportUsMaster_(ss) {
       'First Joining Date': joined, 'Joining Date/Renovation Date': joined,
       'End Date': S.offDate >= 0 ? hrgUsDate_(row[S.offDate], srcTz) : '',
       'FILE LINK': s(S.link),
-    };
+    } });
+  }
+  const res = hrgMergeUsRows_(ss, items, HRG_US_MASTER_.source, {});
+  res.skipped = skipped; res.inactive = inactive;
+  Logger.log('[HR Global] EUA (' + HRG_US_MASTER_.tab + '): ' + JSON.stringify(res));
+  return res;
+}
+
+/**
+ * Mescla pessoas dos EUA (já no formato de Todos: { v: {cabeçalho: valor}, url }) na aba Todos.
+ * Acha a pessoa por e-mail → nome+país → nome+nascimento (v5.96); se já existe, só COMPLETA célula vazia.
+ * opts.keepCols: cabeçalhos que nunca são completados em quem já existe (ex.: 'Situation' da lista de
+ * ex-motoristas não pode marcar como Inactive quem voltou e respondeu o formulário). Retorna { added, filled, same }.
+ */
+function hrgMergeUsRows_(ss, items, source, opts) {
+  opts = opts || {};
+  const all = hrgEnsureAll_(ss);
+  const sheet = all.sheet, H = all.headers, nC = H.length, col = hrgColMap_(H);
+  const tz = ss.getSpreadsheetTimeZone();
+  const nowTxt = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
+  const last = sheet.getLastRow();
+  const data = last > 1 ? sheet.getRange(2, 1, last - 1, nC).getValues() : [];
+  const idx = hrgIndex_(data, col);
+  const kLink = col[hrgKey_('FILE LINK')], kSrc = col['source'], kUpd = col[hrgKey_('Last Updated')];
+  const keep = {};
+  (opts.keepCols || []).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null) keep[k] = true; });
+
+  const newRows = [], newLinks = [], fills = [], linkFills = [];
+  let same = 0;
+  items.forEach(function (it) {
+    const v = it.v, url = it.url || '';
+    const name = String(v['Driver Full Name'] || ''), country = String(v['Country'] || '');
+    const corp = String(v['Corporate E-mail'] || ''), pers = String(v['Personal E-mail'] || '');
     const out = new Array(nC).fill('');
     Object.keys(v).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null && v[h] !== '' && v[h] != null) out[k] = hrgCell_(v[h]); });
-    const url = links ? links[r] : '';
 
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
-    if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(us.name); if (idx.byName[key] != null) hit = idx.byName[key]; }
+    if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(country); if (idx.byName[key] != null) hit = idx.byName[key]; }
     // v5.96: quem já respondeu o formulário com outro e-mail/nome do meio → nome + nascimento (não duplica ao rodar de novo)
-    if (hit == null && name) hit = hrgFindPerson_(data, col, { name: name, country: us.name, dob: v['Date of Birth'] }, tz);
+    if (hit == null && name) hit = hrgFindPerson_(data, col, { name: name, country: country, dob: v['Date of Birth'] }, tz);
 
     if (hit == null) {
-      out[kSrc] = HRG_US_MASTER_.source;
+      out[kSrc] = source;
       out[kUpd] = hrgCell_(nowTxt);
       newRows.push(out);
       newLinks.push(url);
@@ -13726,7 +13841,7 @@ function hrgImportUsMaster_(ss) {
       const cur = data[hit];
       let changed = false;
       for (let k = 0; k < nC; k++) {
-        if (k === kUpd || k === kSrc || k === kLink) continue;
+        if (k === kUpd || k === kSrc || k === kLink || keep[k]) continue;
         if ((cur[k] === '' || cur[k] == null) && out[k] !== '') { fills.push([hit + 2, k + 1, out[k]]); cur[k] = out[k]; changed = true; }
       }
       if (kLink != null && (cur[kLink] === '' || cur[kLink] == null) && out[kLink] !== '') {
@@ -13734,11 +13849,11 @@ function hrgImportUsMaster_(ss) {
       }
       if (changed) {
         const src0 = String(cur[kSrc] || '');
-        if (src0.indexOf(HRG_US_MASTER_.source) < 0) fills.push([hit + 2, kSrc + 1, src0 ? src0 + ' + ' + HRG_US_MASTER_.source : HRG_US_MASTER_.source]);
+        if (src0.indexOf(source) < 0) fills.push([hit + 2, kSrc + 1, src0 ? src0 + ' + ' + source : source]);
         fills.push([hit + 2, kUpd + 1, hrgCell_(nowTxt)]);
       } else same++;
     }
-  }
+  });
 
   const iN = col[hrgKey_('Driver Full Name')];
   const order = newRows.map(function (r, i) { return i; }).sort(function (a, b) { return String(newRows[a][iN]).localeCompare(String(newRows[b][iN])); });
@@ -13762,8 +13877,58 @@ function hrgImportUsMaster_(ss) {
   const filledRows = {};
   fills.forEach(function (f) { filledRows[f[0]] = true; });
   linkFills.forEach(function (f) { filledRows[f[0]] = true; });
-  const res = { added: newRows.length, filled: Object.keys(filledRows).length, same: same, skipped: skipped, inactive: inactive };
-  Logger.log('[HR Global] EUA (' + HRG_US_MASTER_.tab + '): ' + JSON.stringify(res));
+  return { added: newRows.length, filled: Object.keys(filledRows).length, same: same };
+}
+
+// v5.97: ex-motoristas dos EUA pro Plano 2027 ("Inativos" no mapa: vale chamar de volta?).
+// Mesma planilha privada; a aba (hoje "Sheet95", turma de 2023, ninguém dela está na Drivers Master
+// Sheet) não tem nome fixo e é achada pelo cabeçalho. Lista FECHADA de colunas: SSN, nº da carteira,
+// bill code etc. NUNCA são lidos. Só "Driving Field Operator" (Ops Lead fica de fora). Entram como Inactive.
+const HRG_US_ROSTER_ = { source: 'NA roster 2023', need: ['first name', 'last name', 'start date'] };
+
+/** Lê a lista de ex-motoristas dos EUA e mescla em Todos como Inactive. Retorna { added, filled, same, skipped, tab }. */
+function hrgImportUsRoster_(ss) {
+  const srcSs = SpreadsheetApp.openById(HRG_US_MASTER_.id);
+  const srcTz = srcSs.getSpreadsheetTimeZone();
+  const nk = function (h) { return String(h == null ? '' : h).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  let src = null, sh = null;
+  srcSs.getSheets().some(function (t) {
+    if (t.getName() === HRG_US_MASTER_.tab || t.getLastRow() < 2 || t.getLastColumn() < 3) return false;
+    const h = t.getRange(1, 1, 1, t.getLastColumn()).getValues()[0].map(nk);
+    if (HRG_US_ROSTER_.need.every(function (n) { return h.indexOf(n) >= 0; })) { src = t; sh = h; return true; }
+    return false;
+  });
+  if (!src) throw new Error('lista de ex-motoristas (cabeçalho FIRST NAME / LAST NAME / START DATE) não encontrada na planilha dos EUA');
+  const fr = function (re) { for (let j = 0; j < sh.length; j++) if (re.test(sh[j])) return j; return -1; };
+  const S = {
+    first: fr(/^first name$/), middle: fr(/^middle name$/), last: fr(/^last name$/), suffix: fr(/^suffix$/),
+    email: fr(/^email address$/), state: fr(/^license state$/), zip: fr(/^license zip( code)?$/),
+    dob: fr(/^date of birth$/), job: fr(/^job title$/), start: fr(/^start date$/),
+  };
+  const vals = src.getRange(2, 1, src.getLastRow() - 1, src.getLastColumn()).getValues();
+  const us = hrgCountry_('US');
+  const items = [];
+  let skipped = 0;
+  vals.forEach(function (row) {
+    const s = function (j) { return j < 0 ? '' : String(row[j] == null ? '' : row[j]).trim(); };
+    const name = [s(S.first), s(S.middle), s(S.last), s(S.suffix)].filter(String).join(' ').replace(/\s+/g, ' ');
+    const email = s(S.email).toLowerCase();
+    if ((!name && !email) || (S.job >= 0 && s(S.job) && !/driv|field operator/i.test(s(S.job)))) { skipped++; return; }
+    let zip = s(S.zip).replace(/\.0$/, '');
+    if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+    const start = S.start >= 0 ? hrgUsDate_(row[S.start], srcTz) : '';
+    items.push({ url: '', v: {
+      'Driver Full Name': name, 'Region': us.region, 'Country': us.name, 'Country Code': us.code,
+      'Situation': 'Inactive', 'Type': 'Driver', 'Program': HR_GLOBAL.program,
+      'Corporate E-mail': email, 'State / Province': s(S.state), 'Zip Code': zip,
+      'Date of Birth': S.dob >= 0 ? hrgUsDate_(row[S.dob], srcTz) : '', 'Preferred Language': 'en',
+      'Driver Notes': [HRG_US_ROSTER_.source, s(S.job), s(S.state) ? 'DL ' + s(S.state) : ''].filter(String).join(' · '),
+      'First Joining Date': start, 'Joining Date/Renovation Date': start,
+    } });
+  });
+  const res = hrgMergeUsRows_(ss, items, HRG_US_ROSTER_.source, { keepCols: ['Situation'] });
+  res.skipped = skipped; res.tab = src.getName();
+  Logger.log('[HR Global] EUA ex-motoristas (' + src.getName() + '): ' + JSON.stringify(res));
   return res;
 }
 
@@ -13778,6 +13943,26 @@ function importHrGlobalUsMaster() {
     const g = hrgGeocodeHomes_(ss, {});
     const msg = '[HR Global] EUA: ' + r.added + ' novo(s), ' + r.filled + ' completado(s), ' + r.same + ' já iguais · casas geocodificadas: ' +
                 g.done + (g.notFound ? ', ' + g.notFound + ' não achada(s)' : '') + (g.remaining ? ', faltam ' + g.remaining + ' (rode geocodeHrGlobalHomes())' : '');
+    Logger.log(msg);
+    return msg;
+  } finally { lock.releaseLock(); }
+}
+/**
+ * ▶ Rodar no editor (v5.97): traz os ex-motoristas dos EUA (lista de 2023 da planilha dos EUA) como
+ * Inactive e geocodifica a casa deles pelo CEP/estado da carteira. É o que aparece no Plano 2027 em
+ * "Inativos" (mapa) e "Só inativos" (Motoristas). Pode rodar de novo: não duplica, só completa vazio.
+ */
+function importHrGlobalUsRoster() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = hrGlobalSs_(false);
+    const r = hrgImportUsRoster_(ss);
+    if (r.added) hrgRebuildViews_(ss);
+    const g = hrgGeocodeHomes_(ss, { regions: ['NA'], includeInactive: true });
+    const msg = '[HR Global] EUA ex-motoristas (aba ' + r.tab + '): ' + r.added + ' novo(s), ' + r.filled + ' completado(s), ' + r.same +
+                ' já iguais, ' + r.skipped + ' pulado(s) (Ops Lead/vazio) · casas geocodificadas: ' + g.done +
+                (g.notFound ? ', ' + g.notFound + ' não achada(s)' : '') + (g.remaining ? ', faltam ' + g.remaining + ' (rode de novo)' : '');
     Logger.log(msg);
     return msg;
   } finally { lock.releaseLock(); }
