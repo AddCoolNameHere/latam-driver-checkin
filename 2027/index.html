@@ -19,8 +19,10 @@
   navegador com SheetJS e gravado na planilha "Plano 2027 — Street View" pelo backend v5.95).
   NUNCA guarda dado do cliente no repo (é público): tudo vem do backend.
   Aba Mapa: o que está no My Maps (KML/KMZ subido na própria aba → GeoJSON no Drive pelo
-  savePlan2027Map; vale pro ano inteiro, com a cor e a pasta de cada forma) + nossos motoristas;
-  embaixo, a demanda mês a mês da planilha (país → locais; clicar no local acha no mapa).
+  savePlan2027Map, com a cor e a pasta de cada forma) + nossos motoristas. Cada mapa tem um período
+  (mês de/até; sem período = ano todo — v5.98) e o seletor "Ano todo / Jan…Dez" mostra só o que vale
+  no mês; embaixo, a demanda mês a mês da planilha (país → locais; clicar no local acha no mapa —
+  a forma do My Maps com o mesmo nome, se tiver; clicar no mês da tabela = escolher o mês no mapa).
   Aba Financeiro: projeção 2027 a partir da MBR (Financial Reports/*.json, os mesmos snapshots do
   financial-report*.html) — receita = km do escopo × receita/km 2026, custo = motoristas-mês × custo
   por motorista-mês 2026 + estrutura. Só leitura; premissas ficam nas preferências do navegador.
@@ -203,6 +205,23 @@
   .place-row { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; padding: 3px 0; border-top: 1px solid var(--c-border); }
   .place-hint { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 600; }
   .leaflet-tooltip.p27tip { font-size: 12px; }
+  /* mês no mapa (ano todo / jan…dez) + período de cada mapa do My Maps */
+  .mm-bar { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 0 16px 12px; font-size: 13px; }
+  .mm-bar .seg button { padding: 4px 9px; }
+  .lchip .per { border: 0; background: var(--c-bg-tint); color: var(--c-text-muted); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .lchip .per:hover { color: var(--c-primary); }
+  .lchip.out { opacity: .55; border-style: dashed; }
+  .lchip.editing { opacity: 1; }
+  .per-pick, .per-edit { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--c-text-muted); }
+  .per-to { display: inline-flex; gap: 6px; align-items: center; }
+  select.sel.sm { padding: 3px 6px; font-size: 12.5px; }
+  .per-note { flex-basis: 100%; font-size: 12.5px; color: var(--c-warn); }
+  .tbl th.pick { cursor: pointer; }
+  .tbl th.pick:hover { color: var(--c-primary); }
+  .tbl th.msel { color: var(--c-primary); font-weight: 650; }
+  /* coluna do mês escolhido: gradiente por cima do fundo da linha (país, total, selecionada…) */
+  .tbl td.msel, .tbl th.msel { background-image: linear-gradient(color-mix(in srgb, var(--c-primary) 12%, transparent), color-mix(in srgb, var(--c-primary) 12%, transparent)); }
+  .tbl tr.m0 td:first-child { color: var(--c-text-dim); }
 
   /* ---------- gaveta ---------- */
   .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); background: var(--c-surface); border-left: 1px solid var(--c-border); box-shadow: var(--shadow-lg); z-index: 2000; display: flex; flex-direction: column; }
@@ -309,8 +328,9 @@
     <div id="banners"></div>
     <section class="view" id="v-overview"></section>
     <section class="view" id="v-map">
-      <!-- Mapa = o que está no My Maps (2027 inteiro) + nossos motoristas. Embaixo, a demanda mês a mês
-           da planilha. O #map é estático (Leaflet); só cabeçalho, legenda e tabela são redesenhados. -->
+      <!-- Mapa = o que está no My Maps (cada mapa no período dele; filtro por mês) + nossos motoristas.
+           Embaixo, a demanda mês a mês da planilha. O #map é estático (Leaflet); só cabeçalho, legenda e
+           tabela são redesenhados. -->
       <div class="card map-card">
         <div id="map-head"></div>
         <div class="up-panel" id="map-up" hidden></div>
@@ -397,11 +417,18 @@ const I18N = {
     dKeep: 'Fica', dRelocate: 'Realocar', dRelease: 'Sai', dUndecided: 'A decidir', dRehire: 'Chamar de volta',
     sgKeep: 'Sugestão: fica', sgExcess: 'Excedente no local', sgFar: 'Longe do escopo', sgNoscope: 'Sem escopo no país', sgNogeo: 'Sem coordenada', sgInactive: 'Inativo', sgNear: 'Perto do escopo', sgRecall: 'Perto de vaga aberta',
     lgDecided: 'Decidido', lgUndecided: 'A decidir (contorno = sugestão)',
-    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'As áreas do My Maps valem pro ano inteiro de 2027. A demanda mês a mês da planilha está embaixo do mapa.',
-    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em',
+    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'Cada mapa do My Maps vale no período dele (ano todo ou alguns meses). Escolha o mês pra ver só o que vale nele; a demanda mês a mês da planilha está embaixo do mapa.',
+    perLabel: 'Período', perAll: 'Ano todo', perTo: 'até', perOut: 'fora de {m}', perEditT: 'Trocar o período deste mapa (meses de 2027 em que ele vale)', perSave: 'Salvar',
+    perSaved: 'Período salvo: {p}', perFolders: 'pastas por mês', perNone: 'Nenhum mapa do My Maps vale em {m}.',
+    perNeedDeploy: 'O período dos mapas precisa da v5.98 do Apps Script (Implantar → Gerenciar implantações → Editar → Nova versão). Até lá todo mapa vale o ano todo.',
+    perOldSaved: 'Mapa salvo, mas valendo o ano todo: o backend no ar ainda não guarda o período (falta a v5.98 do Apps Script). Depois de implantar, troque o período no mapa.',
+    upGuess: 'Período deduzido {s}: {p} — confira.', upNoGuess: 'Não achei o período no nome nem nas pastas — escolha (ou deixe o ano todo).',
+    srcLabel: 'do nome do mapa', srcFile: 'do nome do arquivo', srcDoc: 'do nome do documento', srcFolders: 'das pastas (camadas)',
+    mmMonthSum: '{m}: {n} motoristas em {k} locais', mmMonthHint: 'Clique pra ver só esse mês no mapa (de novo = ano todo)', focusShape: 'No My Maps: {n}',
+    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em', whyLeft: 'Motivo da saída', hrNotes: 'Notas (HR Global)',
     recallN: '{n} inativo(s) perto de vaga aberta', mInactiveHint: 'Ex-motoristas: verde-água = perto de um local 2027 que ainda tem vaga', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
     upStep1: 'No <b>My Maps</b>, abra o mapa de 2027 → menu <b>⋮</b> → <b>Fazer o download do KML</b> (KML ou KMZ, tanto faz).',
-    upStep2: 'Escolha o arquivo aqui e clique em <b>Subir</b>. Fica salvo pra todo mundo que abre o plano.',
+    upStep2: 'Escolha o arquivo aqui, confira o <b>período</b> (meses de 2027 em que o mapa vale) e clique em <b>Subir</b>. Fica salvo pra todo mundo que abre o plano.',
     upFile: 'Arquivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Escolha o arquivo primeiro.', upReading: 'Lendo o arquivo…', upSaving: 'Salvando…',
     upDone: '“{l}” no mapa · {n} formas', upNoShapes: 'O arquivo não tem nenhuma forma (ponto, linha ou área).',
     mapEmptyT: 'Nenhum mapa do My Maps ainda', mapEmptyB: 'Suba o KML do My Maps de 2027 e as áreas aparecem aqui pra todo mundo. Os pontos azuis são os nossos motoristas.',
@@ -501,11 +528,18 @@ const I18N = {
     dKeep: 'Se queda', dRelocate: 'Reubicar', dRelease: 'Sale', dUndecided: 'Por decidir', dRehire: 'Llamar de vuelta',
     sgKeep: 'Sugerencia: se queda', sgExcess: 'Excedente en el lugar', sgFar: 'Lejos del alcance', sgNoscope: 'Sin alcance en el país', sgNogeo: 'Sin coordenada', sgInactive: 'Inactivo', sgNear: 'Cerca del alcance', sgRecall: 'Cerca de vacante abierta',
     lgDecided: 'Decidido', lgUndecided: 'Por decidir (borde = sugerencia)',
-    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'Las áreas de My Maps valen para todo 2027. La demanda mes a mes de la planilla está debajo del mapa.',
-    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el',
+    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'Cada mapa de My Maps vale en su período (todo el año o algunos meses). Elige el mes para ver solo lo que vale en él; la demanda mes a mes de la planilla está debajo del mapa.',
+    perLabel: 'Período', perAll: 'Todo el año', perTo: 'a', perOut: 'fuera de {m}', perEditT: 'Cambiar el período de este mapa (meses de 2027 en que vale)', perSave: 'Guardar',
+    perSaved: 'Período guardado: {p}', perFolders: 'carpetas por mes', perNone: 'Ningún mapa de My Maps vale en {m}.',
+    perNeedDeploy: 'El período de los mapas necesita la v5.98 del Apps Script (Implementar → Gestionar implementaciones → Editar → Nueva versión). Hasta entonces todo mapa vale todo el año.',
+    perOldSaved: 'Mapa guardado, pero para todo el año: el backend en producción todavía no guarda el período (falta la v5.98 del Apps Script). Después de implementar, cambia el período en el mapa.',
+    upGuess: 'Período deducido {s}: {p} — revísalo.', upNoGuess: 'No encontré el período en el nombre ni en las carpetas — elígelo (o deja todo el año).',
+    srcLabel: 'del nombre del mapa', srcFile: 'del nombre del archivo', srcDoc: 'del nombre del documento', srcFolders: 'de las carpetas (capas)',
+    mmMonthSum: '{m}: {n} conductores en {k} lugares', mmMonthHint: 'Haz clic para ver solo este mes en el mapa (otra vez = todo el año)', focusShape: 'En My Maps: {n}',
+    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el', whyLeft: 'Motivo de salida', hrNotes: 'Notas (HR Global)',
     recallN: '{n} inactivo(s) cerca de vacante abierta', mInactiveHint: 'Ex conductores: verde agua = cerca de un lugar 2027 que todavía tiene vacante', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
     upStep1: 'En <b>My Maps</b>, abre el mapa de 2027 → menú <b>⋮</b> → <b>Descargar KML</b> (KML o KMZ, da igual).',
-    upStep2: 'Elige el archivo aquí y haz clic en <b>Subir</b>. Queda guardado para todos los que abren el plan.',
+    upStep2: 'Elige el archivo aquí, revisa el <b>período</b> (meses de 2027 en que vale el mapa) y haz clic en <b>Subir</b>. Queda guardado para todos los que abren el plan.',
     upFile: 'Archivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Elige el archivo primero.', upReading: 'Leyendo el archivo…', upSaving: 'Guardando…',
     upDone: '“{l}” en el mapa · {n} formas', upNoShapes: 'El archivo no tiene ninguna forma (punto, línea o área).',
     mapEmptyT: 'Todavía no hay mapas de My Maps', mapEmptyB: 'Sube el KML de My Maps de 2027 y las áreas aparecen aquí para todos. Los puntos azules son nuestros conductores.',
@@ -605,11 +639,18 @@ const I18N = {
     dKeep: 'Stays', dRelocate: 'Relocate', dRelease: 'Leaves', dUndecided: 'Undecided', dRehire: 'Call back',
     sgKeep: 'Suggest: stays', sgExcess: 'Extra at location', sgFar: 'Far from scope', sgNoscope: 'No scope in country', sgNogeo: 'No coordinates', sgInactive: 'Inactive', sgNear: 'Near scope', sgRecall: 'Near open seat',
     lgDecided: 'Decided', lgUndecided: 'Undecided (outline = suggestion)',
-    mapTitle: '2027 map · My Maps', mapSub: 'The My Maps areas cover all of 2027. The month-by-month demand from the sheet is below the map.',
-    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Inactive near open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on',
+    mapTitle: '2027 map · My Maps', mapSub: 'Each My Maps file covers its own period (whole year or some months). Pick a month to see only what applies; the month-by-month demand from the sheet is below the map.',
+    perLabel: 'Period', perAll: 'Whole year', perTo: 'to', perOut: 'not in {m}', perEditT: 'Change this map’s period (2027 months it covers)', perSave: 'Save',
+    perSaved: 'Period saved: {p}', perFolders: 'folders by month', perNone: 'No My Maps file covers {m}.',
+    perNeedDeploy: 'Map periods need v5.98 of the Apps Script (Deploy → Manage deployments → Edit → New version). Until then every map covers the whole year.',
+    perOldSaved: 'Map saved, but for the whole year: the live backend does not store the period yet (needs v5.98 of the Apps Script). After deploying, change the period on the map.',
+    upGuess: 'Period deduced {s}: {p} — please check.', upNoGuess: 'No period found in the name or folders — pick one (or keep the whole year).',
+    srcLabel: 'from the map name', srcFile: 'from the file name', srcDoc: 'from the document name', srcFolders: 'from the folders (layers)',
+    mmMonthSum: '{m}: {n} drivers at {k} locations', mmMonthHint: 'Click to show only this month on the map (again = whole year)', focusShape: 'In My Maps: {n}',
+    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Inactive near open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on', whyLeft: 'Exit reason', hrNotes: 'Notes (HR Global)',
     recallN: '{n} inactive near an open seat', mInactiveHint: 'Former drivers: teal = near a 2027 location that still has an open seat', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
     upStep1: 'In <b>My Maps</b>, open the 2027 map → <b>⋮</b> menu → <b>Download KML</b> (KML or KMZ, either works).',
-    upStep2: 'Pick the file here and click <b>Upload</b>. It is saved for everyone who opens the plan.',
+    upStep2: 'Pick the file here, check the <b>period</b> (2027 months the map covers) and click <b>Upload</b>. It is saved for everyone who opens the plan.',
     upFile: 'File (.kml / .kmz)', upGo: 'Upload', upPick: 'Pick the file first.', upReading: 'Reading the file…', upSaving: 'Saving…',
     upDone: '“{l}” on the map · {n} shapes', upNoShapes: 'The file has no shapes (point, line or area).',
     mapEmptyT: 'No My Maps file yet', mapEmptyB: 'Upload the 2027 My Maps KML and the areas show up here for everyone. The blue dots are our drivers.',
@@ -685,7 +726,7 @@ const I18N = {
 
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
-  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, showInactive: false, hiddenMaps: {},
+  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, showInactive: false, hiddenMaps: {}, mapMonth: 0,
                 dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '',
                 fin: { rev: 0, var: 0, fix: 0, base: {} } };
   let p = def;
@@ -694,6 +735,8 @@ function loadPrefs() {
   if (!p.fin.base || typeof p.fin.base !== 'object') p.fin.base = {};
   if (!p.hiddenMaps || typeof p.hiddenMaps !== 'object') p.hiddenMaps = {};   // mapa do My Maps aparece por padrão
   delete p.layers; delete p.month; delete p.showRings;   // prefs da versão antiga do mapa
+  p.mapMonth = Math.round(Number(p.mapMonth)) || 0;   // mês no mapa: 0 = ano todo, 1–12
+  if (p.mapMonth < 0 || p.mapMonth > 12) p.mapMonth = 0;
   if (TABS.indexOf(p.tab) < 0) p.tab = 'overview';
   return p;
 }
@@ -807,6 +850,9 @@ const firm = d => d.decision === 'keep' || d.decision === 'relocate' || d.decisi
 const stays = d => firm(d) || (decOf(d) === 'undecided' && d.sugg === 'keep');
 
 /** Modelo derivado: casa vaga↔local, motorista↔local mais perto, sugestão fica/excedente/longe e cobertura. */
+/** Texto curto com reticências (motivo da saída no tooltip/tabela). */
+function clip(v, n) { const x = String(v || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; }
+
 function buildModel() {
   const d = DATA || {};
   const radius = Number(P.radius) || 150;
@@ -1117,10 +1163,12 @@ function countryTable(locs, drs, slots) {
 }
 
 // ---------- mapa ----------
-// O mapa mostra o que está no My Maps (KML/KMZ que o Lucas sobe — vale pro ano inteiro de 2027) +
-// os nossos motoristas. Os locais da planilha ficam num liga/desliga (desligado por padrão); a
-// demanda mês a mês da planilha vai na tabela embaixo do mapa (renderMonths).
-const MAP = { map: null, layer: null, kmlRenderer: null, kml: {}, kmlData: {}, loading: {}, failed: {}, placing: '', dragMarker: null, fitted: '', focus: null, focusKey: '', open: null, up: { busy: false } };
+// O mapa mostra o que está no My Maps (KML/KMZ que o Lucas sobe — cada um com o período dele em 2027,
+// sem período = ano todo) + os nossos motoristas. O seletor "Ano todo / Jan…Dez" (P.mapMonth) mostra só
+// os mapas que valem no mês e anda junto com a tabela mês a mês da planilha embaixo (renderMonths).
+// Os locais da planilha ficam num liga/desliga (desligado por padrão).
+const MAP = { map: null, layer: null, kmlRenderer: null, kml: {}, kmlData: {}, loading: {}, failed: {}, placing: '', dragMarker: null, fitted: '', focus: null, focusKey: '', open: null,
+  up: { busy: false, parsed: null, perTouched: false }, kmlMonth: {}, fper: {}, perEdit: '', periodOld: false };
 const DRIVER_COLOR = '#2563EB', FOCUS_COLOR = '#F59E0B';
 // país escolhido → só os mapas da região dele (ex.: Brasil não mostra o mapa da NA)
 function regionOfCc(cc) {
@@ -1133,7 +1181,142 @@ const mapsInFilter = () => {
   const r = (P.country && regionOfCc(P.country)) || P.region;
   return ((DATA && DATA.maps) || []).filter(m => r === 'ALL' || m.region === r);
 };
-const wantedMaps = () => mapsInFilter().filter(m => !P.hiddenMaps[m.fileId]).map(m => m.fileId);
+// ---------- período de cada mapa (meses de 2027) ----------
+// DATA.maps[].from/to = 1–12 (v5.98). Sem os dois (mapa antigo / backend velho) ou jan–dez = ano todo → null.
+function normPer(p) {
+  const a = Math.round(Number(p && p.from)) || 0, b = Math.round(Number(p && p.to)) || 0;
+  if (!a && !b) return null;
+  const f = Math.min(12, Math.max(1, a || b)), e = Math.min(12, Math.max(1, b || a));
+  if (f > e || (f === 1 && e === 12)) return null;
+  return { from: f, to: e };
+}
+const mapPer = m => normPer(m);
+const perText = per => (!per ? t('perAll') : per.from === per.to ? monthLabel(per.from - 1) : monthLabel(per.from - 1) + '–' + monthLabel(per.to - 1));
+const perCovers = (per, month) => !month || !per || (per.from <= month && month <= per.to);
+const mapsInMonth = () => mapsInFilter().filter(m => perCovers(mapPer(m), P.mapMonth));
+const wantedMaps = () => mapsInMonth().filter(m => !P.hiddenMaps[m.fileId]).map(m => m.fileId);
+/** Backend no ar ainda sem a v5.98 (não guarda período)? O novo devolve from/to (mesmo null) em todo mapa. */
+function perBackendOld() {
+  const ms = (DATA && DATA.maps) || [];
+  if (ms.some(m => 'from' in m)) return false;
+  return MAP.periodOld || (ms.length > 0 && !!STATE.at);
+}
+
+// Dedução do período pelo nome (arquivo, documento, pastas): "Jan-Jun", "H1", "1º semestre", "Q3",
+// "Julho a Dezembro", "jul–dez"… Meses em pt/es/en; o período = do menor ao maior mês achado.
+// Abreviação que também é palavra comum (mar, mai, may, ago, set, out, marco) só conta junto de outro
+// mês, de um número/ano do lado ou sozinha no nome.
+const PER_MONTHS = { jan: 1, janeiro: 1, ene: 1, enero: 1, january: 1, fev: 2, fevereiro: 2, feb: 2, febrero: 2, february: 2,
+  mar: 3, marco: 3, marzo: 3, march: 3, abr: 4, abril: 4, apr: 4, april: 4, mai: 5, maio: 5, may: 5, mayo: 5,
+  jun: 6, junho: 6, junio: 6, june: 6, jul: 7, julho: 7, julio: 7, july: 7, ago: 8, agosto: 8, aug: 8, august: 8,
+  set: 9, setembro: 9, sep: 9, sept: 9, septiembre: 9, setiembre: 9, september: 9, out: 10, outubro: 10, oct: 10, octubre: 10, october: 10,
+  nov: 11, novembro: 11, noviembre: 11, november: 11, dez: 12, dezembro: 12, dic: 12, diciembre: 12, dec: 12, december: 12 };
+const PER_WEAK = { mar: 1, marco: 1, mai: 1, may: 1, ago: 1, set: 1, out: 1 };
+const PER_ORD = { 1: 1, primeiro: 1, primeira: 1, primer: 1, primero: 1, first: 1, 2: 2, segundo: 2, segunda: 2, second: 2,
+  3: 3, terceiro: 3, tercer: 3, tercero: 3, third: 3, 4: 4, quarto: 4, cuarto: 4, fourth: 4 };
+const PER_SUFFIX = { o: 1, a: 1, er: 1, ro: 1, do: 1, to: 1, st: 1, nd: 1, rd: 1, th: 1 };
+const PER_QUARTER = /^(trimestre|tri|quarter|qtr)$/, PER_HALF = /^(semestre|sem|semester|half)$/;
+// o que pode sobrar num nome que é SÓ período (pasta "Jan 2027", "1º semestre", "Q2 – abr a jun")
+const PER_FILL = /^(\d{1,4}|a|ao|as|ate|al|hasta|to|through|thru|till|until|e|y|and|de|del|of|da|do|o|er|ro|st|nd|rd|th|mes|meses|month|months|q|h|trimestre|tri|quarter|qtr|semestre|sem|semester|half|primeiro|primeira|primer|primero|first|segundo|segunda|second|terceiro|tercer|tercero|third|quarto|cuarto|fourth)$/;
+function perTokens(s) {
+  return String(s == null ? '' : s).replace(/([a-z])([A-Z])/g, '$1 $2')   // JanJun → Jan Jun
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[º°ª]/g, 'o')
+    .replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2')    // q1 → q 1 · 1º → 1 o · jun2027 → jun 2027
+    .split(/[^a-z0-9]+/).filter(Boolean);
+}
+/** Período { from, to } achado no texto (ou null). strict = o texto tem que ser só período (nome de pasta). */
+function guessPeriod(text, strict) {
+  const tk = perTokens(text);
+  if (!tk.length) return null;
+  const spans = [], months = [];
+  const ordBefore = (i, max) => {   // "2 o trimestre", "segundo semestre", "2nd half"
+    let j = i - 1;
+    if (j >= 0 && PER_SUFFIX[tk[j]] && j - 1 >= 0 && /^\d$/.test(tk[j - 1])) j--;
+    const n = j >= 0 ? PER_ORD[tk[j]] || 0 : 0;
+    return n && n <= max ? n : 0;
+  };
+  tk.forEach((w, i) => {
+    let q = 0, h = 0;
+    if (w === 'q' && /^[1-4]$/.test(tk[i + 1] || '')) q = +tk[i + 1];
+    else if (/^[1-4]$/.test(w) && tk[i + 1] === 'q') q = +w;
+    else if (PER_QUARTER.test(w)) q = ordBefore(i, 4);
+    if (w === 'h' && /^[12]$/.test(tk[i + 1] || '')) h = +tk[i + 1];
+    else if (/^[12]$/.test(w) && tk[i + 1] === 'h') h = +w;
+    else if (PER_HALF.test(w)) h = ordBefore(i, 2);
+    if (q) spans.push([q * 3 - 2, q * 3]);
+    if (h) spans.push([h * 6 - 5, h * 6]);
+    if (PER_MONTHS[w]) months.push({ m: PER_MONTHS[w], weak: !!PER_WEAK[w], i });
+  });
+  months.forEach(x => {
+    const nearNum = /^\d+$/.test(tk[x.i - 1] || '') || /^\d+$/.test(tk[x.i + 1] || '');
+    if (!x.weak || months.length > 1 || nearNum || tk.length === 1) spans.push([x.m, x.m]);
+  });
+  if (!spans.length) return null;
+  if (strict && !tk.every(w => PER_MONTHS[w] || PER_FILL.test(w))) return null;
+  return { from: Math.min(...spans.map(s => s[0])), to: Math.max(...spans.map(s => s[1])) };
+}
+/** Nomes distintos das pastas (camadas) do GeoJSON — antes do slimGeo é __folder, depois folder. */
+const folderNames = gj => [...new Set(((gj && gj.features) || []).map(f => { const p = f.properties || {}; return String(p.folder || p.__folder || '').trim(); }))];
+/** Período do arquivo: 1º texto que tiver período (nome do mapa, arquivo, documento); senão as pastas, se TODAS forem período. */
+function guessMapPeriod(srcs, gj) {
+  for (const x of srcs) { const g = x.v && guessPeriod(x.v); if (g) return Object.assign(g, { src: x.s }); }
+  const names = folderNames(gj);
+  if (names.length && names.every(Boolean)) {
+    const gs = names.map(n => guessPeriod(n, true));
+    if (gs.every(Boolean)) return { from: Math.min(...gs.map(g => g.from)), to: Math.max(...gs.map(g => g.to)), src: 'folders' };
+  }
+  return null;
+}
+/** Pastas do mapa nomeadas por mês ("Jan", "Fevereiro", "Q2"…): { pasta: {from,to} } ou null.
+ *  Só quando são 2+ pastas e TODAS são período — aí o mês escolhido também esconde as pastas de outros meses. */
+function folderPeriods(id) {
+  if (MAP.fper[id] !== undefined) return MAP.fper[id];
+  const gj = MAP.kmlData[id];
+  if (!gj) return null;
+  const names = folderNames(gj);
+  let out = null;
+  if (names.length >= 2 && names.every(Boolean)) {
+    const per = {};
+    if (names.every(n => (per[n] = guessPeriod(n, true)))) out = per;
+  }
+  MAP.fper[id] = out;
+  return out;
+}
+/** A forma aparece no mês escolhido? (só filtra por pasta nos mapas com pastas por mês) */
+function featOn(id, f) {
+  if (!P.mapMonth) return true;
+  const fp = folderPeriods(id);
+  if (!fp) return true;
+  const p = fp[String((f && f.properties && f.properties.folder) || '').trim()];
+  return !p || perCovers(p, P.mapMonth);
+}
+/** Seletor de período (mês de / até) — prefix 'up' (subir) ou 'pe' (trocar de um mapa salvo). */
+function perPicker(prefix, per) {
+  const a = per ? per.from : 0, b = per ? per.to : 12;
+  const opts = (sel, withAll) => (withAll ? `<option value="">${esc(t('perAll'))}</option>` : '')
+    + [...Array(12)].map((_, i) => `<option value="${i + 1}" ${sel === i + 1 ? 'selected' : ''}>${esc(monthLabel(i))}</option>`).join('');
+  return `<span class="per-pick"><select class="sel sm" id="${prefix}-from" data-act="perSel" data-p="${prefix}" aria-label="${esc(t('perLabel'))}">${opts(a, true)}</select>
+    <span class="per-to" ${a ? '' : 'hidden'}>${esc(t('perTo'))} <select class="sel sm" id="${prefix}-to" data-act="perSel" data-p="${prefix}" aria-label="${esc(t('perTo'))}">${opts(b, false)}</select></span></span>`;
+}
+function readPer(prefix) {
+  const fs = document.getElementById(prefix + '-from'), ts = document.getElementById(prefix + '-to');
+  const a = Number(fs && fs.value) || 0;
+  if (!a) return null;
+  return normPer({ from: a, to: Math.max(a, Number(ts && ts.value) || a) });
+}
+function setPer(prefix, per) {
+  const fs = document.getElementById(prefix + '-from'), ts = document.getElementById(prefix + '-to');
+  if (!fs || !ts) return;
+  per = normPer(per);
+  fs.value = per ? String(per.from) : '';
+  ts.value = String(per ? per.to : 12);
+  ts.closest('.per-to').hidden = !per;
+}
+function setMapMonth(n) {
+  P.mapMonth = Math.min(12, Math.max(0, Math.round(Number(n)) || 0));
+  savePrefs();
+  if (P.tab === 'map') renderMap();
+}
 
 // cache dos GeoJSON no navegador (IndexedDB): o arquivo de um fileId nunca muda, então abre na hora
 const GEO_DB = {};
@@ -1163,15 +1346,19 @@ function renderMap() {
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
   const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo), ina = fDrivers().filter(d => d.inactive && d.hasGeo);
-  const maps = mapsInFilter();
+  const maps = mapsInFilter(), mm = P.mapMonth || 0;
+  const inMonth = l => !mm || l.m[mm - 1] > 0;   // mês escolhido: só os locais com demanda nele
   document.getElementById('map-head').innerHTML = `<div class="card-h">
       <div><div class="card-t">${esc(t('mapTitle'))}</div><div class="card-s">${esc(t('mapSub'))}</div></div>
       <div class="map-tools">
         <label class="tgl"><input type="checkbox" data-act="showDrivers" ${P.showDrivers ? 'checked' : ''}><span class="sw dot" style="background:${DRIVER_COLOR}"></span>${esc(t('mOurs'))}<span class="n">${drs.length}</span></label>
-        <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="sw dot" style="background:var(--c-text-muted)"></span>${esc(t('mLocs'))}<span class="n">${locs.length}</span></label>
+        <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="sw dot" style="background:var(--c-text-muted)"></span>${esc(t('mLocs'))}<span class="n">${locs.filter(inMonth).length}</span></label>
         <label class="tgl" title="${esc(t('mInactiveHint'))}"><input type="checkbox" data-act="showInactive" ${P.showInactive ? 'checked' : ''}><span class="sw dot" style="background:transparent;box-shadow:inset 0 0 0 2px ${RECALL_COLOR}"></span>${esc(t('mInactive'))}<span class="n">${ina.length}</span></label>
         <button class="btn primary" type="button" data-act="upOpen">⬆ ${esc(t('mapUp'))}</button>
-      </div></div>`;
+      </div></div>
+    <div class="mm-bar"><span class="muted">${esc(t('mMonth'))}</span><div class="seg" role="group" aria-label="${esc(t('mMonth'))}">
+      ${[0].concat([...Array(12)].map((_, i) => i + 1)).map(n => `<button type="button" data-act="mapMonth" data-v="${n}" class="${mm === n ? 'on' : ''}" aria-pressed="${mm === n}">${esc(n ? monthLabel(n - 1) : t('perAll'))}</button>`).join('')}
+    </div></div>`;
   renderMapLayersOnly();
   const empty = document.getElementById('map-empty');
   empty.hidden = maps.length > 0 || !document.getElementById('map-up').hidden;
@@ -1185,8 +1372,8 @@ function renderMap() {
   const pts = [];
   locs.filter(l => l.hasGeo).forEach(l => {
     pts.push([l.lat, l.lng]);
-    if (!P.showLocs) return;
-    L.circleMarker([l.lat, l.lng], { radius: 4 + 1.6 * Math.sqrt(l.peak || 0), color: css('--c-surface'), weight: 1.5, fillColor: css('--c-text-muted'), fillOpacity: 0.8 })
+    if (!P.showLocs || !inMonth(l)) return;
+    L.circleMarker([l.lat, l.lng], { radius: 4 + 1.6 * Math.sqrt((mm ? l.m[mm - 1] : l.peak) || 0), color: css('--c-surface'), weight: 1.5, fillColor: css('--c-text-muted'), fillOpacity: 0.8 })
       .bindTooltip(locTip(l), { className: 'p27tip', direction: 'top', offset: [0, -4] })
       .on('click', () => openLoc(l.key)).addTo(MAP.layer);
   });
@@ -1195,7 +1382,7 @@ function renderMap() {
     pts.push([d.lat, d.lng]);
     const n = d.nearest, rc = d.sugg === 'recall';
     L.circleMarker([d.lat, d.lng], { radius: 5, weight: 2.5, color: rc ? RECALL_COLOR : css('--c-text-muted'), fillColor: css('--c-surface'), fillOpacity: 1 })
-      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(t(rc ? 'lgRecall' : 'sgInactive'))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : d.since ? ' · ' + esc(t('since')) + ' ' + esc(d.since) : ''}${n ? `<br>${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`, { className: 'p27tip', direction: 'top' })
+      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(t(rc ? 'lgRecall' : 'sgInactive'))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : d.since ? ' · ' + esc(t('since')) + ' ' + esc(d.since) : ''}${d.why ? `<br><i>${esc(t('whyLeft'))}: ${esc(clip(d.why, 110))}</i>` : ''}${n ? `<br>${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`, { className: 'p27tip', direction: 'top' })
       .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
   drs.forEach(d => {
@@ -1206,11 +1393,13 @@ function renderMap() {
       .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', '))}${dec !== 'undecided' ? '<br>' + esc(t('d' + dec[0].toUpperCase() + dec.slice(1))) : ''}`, { className: 'p27tip', direction: 'top' })
       .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
-  if (MAP.focusKey && MAP.focus) MAP.focus.bringToFront();
-  // camadas do My Maps
+  // camadas do My Maps: só as que valem no mês; mapa com pastas por mês é refeito quando o mês muda
   const want = wantedMaps();
-  Object.keys(MAP.kml).forEach(id => { if (want.indexOf(id) < 0) { MAP.map.removeLayer(MAP.kml[id]); delete MAP.kml[id]; } });
+  Object.keys(MAP.kml).forEach(id => {
+    if (want.indexOf(id) < 0 || (folderPeriods(id) && MAP.kmlMonth[id] !== mm)) { MAP.map.removeLayer(MAP.kml[id]); delete MAP.kml[id]; }
+  });
   want.forEach(id => { if (!MAP.kml[id] && !MAP.loading[id] && !MAP.failed[id]) showKml(id); });
+  drawFocus(MAP.focusKey);   // por cima dos pontos; some a forma se o mês escondeu ela
   MAP.pts = pts;
   renderMapLegend();
   fitMap();
@@ -1248,6 +1437,7 @@ function renderMapLegend() {
     if (!gj) return;
     const folders = {};
     (gj.features || []).forEach(f => {
+      if (!featOn(m.fileId, f)) return;   // pasta de outro mês
       const p = f.properties || {}, k = p.folder || m.label;
       if (!folders[k]) folders[k] = { c: p.fill || p.stroke || p.icon || mapColor(m.fileId), n: 0 };
       folders[k].n++;
@@ -1256,10 +1446,11 @@ function renderMapLegend() {
   });
   document.getElementById('map-legend').innerHTML = rows.length ? `<div class="mbox">${rows.join('')}</div>` : '';
 }
-/** Enquadra quando muda o filtro ou as camadas visíveis: país → os pontos dele; senão áreas do My Maps + pontos. */
+/** Enquadra quando muda o filtro ou as camadas ligadas: país → os pontos dele; senão áreas do My Maps + pontos.
+ *  Trocar o mês NÃO reenquadra (a chave ignora o mês): dá pra comparar meses no mesmo zoom. */
 function fitMap() {
   const want = wantedMaps();
-  const key = P.region + '|' + P.country + '|' + want.join(',');
+  const key = P.region + '|' + P.country + '|' + mapsInFilter().filter(m => !P.hiddenMaps[m.fileId]).map(m => m.fileId).join(',');
   if (MAP.fitted === key) return;
   let b = MAP.pts && MAP.pts.length ? L.latLngBounds(MAP.pts) : null;
   if (!P.country) {
@@ -1286,8 +1477,11 @@ async function showKml(id) {
     delete MAP.loading[id];
     if (MAP.kml[id] || wantedMaps().indexOf(id) < 0) return;
     const fb = mapColor(id), meta = (DATA.maps || []).find(m => m.fileId === id) || {};
+    const per = mapPer(meta), tipLabel = esc(meta.label || '') + (per ? ' · ' + esc(perText(per)) : '');
+    MAP.kmlMonth[id] = P.mapMonth || 0;
     MAP.kml[id] = L.geoJSON(MAP.kmlData[id], {
       pane: 'kml',
+      filter: f => featOn(id, f),
       style: f => {
         const p = f.properties || {}, line = f.geometry && /Line/.test(f.geometry.type);
         return { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(5, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.9,
@@ -1297,27 +1491,62 @@ async function showKml(id) {
       onEachFeature: (f, layer) => {
         const p = f.properties || {};
         const extra = Object.keys(p.x || {}).slice(0, 4).map(k => `${esc(k)}: ${esc(p.x[k])}`).join('<br>');
-        layer.bindTooltip(`<b>${esc(p.name || '—')}</b>${p.folder ? `<br><span style="opacity:.75">${esc(p.folder)}</span>` : ''}${extra ? '<br>' + extra : ''}<br><span style="opacity:.6">${esc(meta.label || '')}</span>`, { className: 'p27tip', sticky: true });
+        layer.bindTooltip(`<b>${esc(p.name || '—')}</b>${p.folder ? `<br><span style="opacity:.75">${esc(p.folder)}</span>` : ''}${extra ? '<br>' + extra : ''}<br><span style="opacity:.6">${tipLabel}</span>`, { className: 'p27tip', sticky: true });
       },
     }).addTo(MAP.map);
   } catch (e) {
     console.warn('[Plano 2027] mapa ' + id, e);
     delete MAP.loading[id]; MAP.failed[id] = e.message || 'erro';
   }
-  if (P.tab === 'map') { renderMapLayersOnly(); renderMapLegend(); fitMap(); }
+  if (P.tab === 'map') { renderMapLayersOnly(); renderMapLegend(); fitMap(); if (MAP.focusKey) drawFocus(MAP.focusKey); }
 }
 /** Redesenha só os chips das camadas (sem mexer nos pontos nem na tabela). */
 function renderMapLayersOnly() {
   if (!MAP.map) return;
   const host = document.getElementById('map-layers');
   if (!host) return;
-  host.innerHTML = mapsInFilter().map(m => {
-    const on = !P.hiddenMaps[m.fileId], err = MAP.failed[m.fileId];
-    return `<span class="lchip ${on ? '' : 'off'} ${err ? 'err' : ''}" title="${esc(m.filename)} · ${esc(timeLabel(m.at))}${m.by ? ' · ' + esc(t('by', { u: m.by })) : ''}">
-      <label><input type="checkbox" data-act="layer" data-v="${esc(m.fileId)}" ${on ? 'checked' : ''}><span class="sw" style="background:${mapColor(m.fileId)}"></span>${esc(m.label)}
-        <span class="n">${P.region === 'ALL' ? esc(m.region) + ' · ' : ''}${MAP.loading[m.fileId] ? esc(t('mapLoading')) : err ? esc(t('mapFail')) : esc(t('features', { n: fmt(m.features) }))}</span></label>
-      <button class="x" type="button" data-act="mapDel" data-v="${esc(m.fileId)}" title="${esc(t('del'))}">✕</button></span>`;
-  }).join('');
+  const maps = mapsInFilter(), mm = P.mapMonth || 0;
+  // todo mapa da região aparece aqui (mesmo fora do mês, apagadinho) — dá pra trocar o período dele
+  host.innerHTML = maps.map(m => {
+    const on = !P.hiddenMaps[m.fileId], err = MAP.failed[m.fileId], per = mapPer(m), inM = perCovers(per, mm);
+    const id = esc(m.fileId), byMonth = folderPeriods(m.fileId);
+    const tail = MAP.perEdit === m.fileId
+      ? `<span class="per-edit">${perPicker('pe', per)}<button class="btn sm primary" type="button" data-act="perSave" data-v="${id}">${esc(t('perSave'))}</button>
+          <button class="x" type="button" data-act="perCancel" title="${esc(t('cancel'))}">✕</button></span>`
+      : `<button class="per" type="button" data-act="perEdit" data-v="${id}" title="${esc(t('perEditT'))}">${esc(perText(per))}${inM ? '' : ' · ' + esc(t('perOut', { m: monthLabel(mm - 1) }))}</button>
+        <button class="x" type="button" data-act="mapDel" data-v="${id}" title="${esc(t('del'))}">✕</button>`;
+    return `<span class="lchip ${on ? '' : 'off'} ${inM ? '' : 'out'} ${err ? 'err' : ''} ${MAP.perEdit === m.fileId ? 'editing' : ''}" title="${esc(m.filename)} · ${esc(timeLabel(m.at))}${m.by ? ' · ' + esc(t('by', { u: m.by })) : ''}">
+      <label><input type="checkbox" data-act="layer" data-v="${id}" ${on ? 'checked' : ''}><span class="sw" style="background:${mapColor(m.fileId)}"></span>${esc(m.label)}
+        <span class="n">${P.region === 'ALL' ? esc(m.region) + ' · ' : ''}${MAP.loading[m.fileId] ? esc(t('mapLoading')) : err ? esc(t('mapFail')) : esc(t('features', { n: fmt(m.features) }))}${byMonth ? ' · ' + esc(t('perFolders')) : ''}</span></label>
+      ${tail}</span>`;
+  }).join('')
+    + (mm && maps.length && !maps.some(m => perCovers(mapPer(m), mm)) ? `<span class="dim">${esc(t('perNone', { m: monthLabel(mm - 1) }))}</span>` : '')
+    + ((MAP.perEdit || MAP.periodOld) && perBackendOld() ? `<span class="per-note">⚠ ${esc(t('perNeedDeploy'))}</span>` : '');
+}
+/** Salva o período de um mapa já subido (updatePlan2027Map, v5.98). Backend velho → avisa e não muda nada. */
+async function savePeriod(id, btn) {
+  const m = ((DATA && DATA.maps) || []).find(x => x.fileId === id);
+  if (!m) return;
+  const per = readPer('pe');
+  if (btn) { btn.disabled = true; btn.textContent = t('saving'); }
+  try {
+    const r = await call({ type: 'updatePlan2027Map', fileId: id, from: per ? per.from : '', to: per ? per.to : '' });
+    if (!('from' in r)) throw Object.assign(new Error(t('perNeedDeploy')), { old: true });
+    const saved = normPer(r);
+    m.from = saved ? saved.from : null; m.to = saved ? saved.to : null;
+    MAP.perEdit = ''; MAP.periodOld = false;
+    saveCache();
+    renderMap();
+    toast(t('perSaved', { p: perText(saved) }));
+  } catch (e) {
+    // backend sem a v5.98: "tipo desconhecido" (despacho do Plano 2027) ou resposta sem versão (call → needDeploy)
+    const old = e.old || e.needDeploy || /tipo desconhecido|unknown type/i.test(e.message || '');
+    console.warn('[Plano 2027] período do mapa ' + id, e);
+    if (old) MAP.periodOld = true;
+    toast(old ? t('perNeedDeploy') : t('saveErr', { e: e.message }), true);
+    renderMapLayersOnly();
+    if (MAP.perEdit === id) setPer('pe', per);   // o redesenho volta o seletor pro salvo: mantém o que ele escolheu
+  }
 }
 async function onMapClick(e) {
   if (!MAP.placing) return;
@@ -1351,40 +1580,99 @@ function renderMonths() {
   const maxCc = Math.max(1, ...ccs.map(cc => Math.max(0, ...monthlyNeed(locs.filter(l => l.cc === cc)))));
   const heat = (v, max) => v ? `<span class="heat" style="background:color-mix(in srgb, var(--c-primary) ${Math.round(12 + 60 * v / max)}%, transparent);color:${v / max > .55 ? '#fff' : 'var(--c-text)'}">${fmt(v)}</span>` : '<span class="dim">·</span>';
   const sum = a => a.reduce((x, y) => x + y, 0);
+  // mês escolhido no mapa (P.mapMonth): coluna marcada e locais sem demanda nele apagadinhos
+  const mm = P.mapMonth || 0, mc = i => (i === mm - 1 ? ' msel' : '');
   let body = `<tr class="tot"><td>${esc(t('mmTotal'))}<span class="sub" style="font-weight:400">${esc(t('mmLocs', { n: fmt(locs.length) }))}</span></td>
-    <td class="r">${fmt(sum(locs.map(l => l.km)))}</td>${tot.map(v => `<td class="m">${v ? fmt(v) : '<span class="dim">·</span>'}</td>`).join('')}<td class="r">${fmt(peak)}</td><td class="r">${fmt(dm)}</td></tr>`;
+    <td class="r">${fmt(sum(locs.map(l => l.km)))}</td>${tot.map((v, i) => `<td class="m${mc(i)}">${v ? fmt(v) : '<span class="dim">·</span>'}</td>`).join('')}<td class="r">${fmt(peak)}</td><td class="r">${fmt(dm)}</td></tr>`;
   ccs.forEach(cc => {
     const L = locs.filter(l => l.cc === cc).sort((a, b) => b.peak - a.peak || a.location.localeCompare(b.location));
     const n = monthlyNeed(L), open = isOpen(cc);
     body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}<span class="sub" style="font-weight:400;padding-left:16px">${esc(t('mmLocs', { n: L.length }))}</span></td>
-      <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map(v => `<td class="m">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
+      <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
     if (open) L.forEach(l => {
-      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}</td>
-        <td class="r">${fmt(l.km)}</td>${l.m.map(v => `<td class="m">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
+      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''} ${mm && !l.m[mm - 1] ? 'm0' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}</td>
+        <td class="r">${fmt(l.km)}</td>${l.m.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
     });
   });
   const allOpen = ccs.every(isOpen);
   el.innerHTML = `<div class="card"><div class="card-h">
       <div><div class="card-t">${esc(t('mmTitle'))}</div><div class="card-s">${esc(t('mmSub'))}</div></div>
-      <div class="row"><span class="muted" style="font-size:13px">${esc(t('mmPeak', { n: fmt(peak), m: peak ? monthLabel(tot.indexOf(peak)) : '—', dm: fmt(dm) }))}</span>
+      <div class="row">${mm ? `<span style="font-size:13px"><b>${esc(t('mmMonthSum', { m: monthLabel(mm - 1), n: fmt(tot[mm - 1]), k: fmt(locs.filter(l => l.m[mm - 1] > 0).length) }))}</b></span>` : ''}
+        <span class="muted" style="font-size:13px">${esc(t('mmPeak', { n: fmt(peak), m: peak ? monthLabel(tot.indexOf(peak)) : '—', dm: fmt(dm) }))}</span>
         ${ccs.length > 1 ? `<button class="btn sm" type="button" data-act="mAll" data-v="${allOpen ? 'close' : 'open'}">${esc(allOpen ? t('mmCloseAll') : t('mmOpenAll'))}</button>` : ''}</div></div>
     <div class="card-b tbl-wrap"><table class="tbl"><thead><tr><th>${esc(t('cLocation'))}</th><th class="r">${esc(t('cKm'))}</th>
-      ${[...Array(12)].map((_, i) => `<th class="m">${esc(monthLabel(i))}</th>`).join('')}<th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cDm'))}</th></tr></thead>
+      ${[...Array(12)].map((_, i) => `<th class="m pick${mc(i)}" data-act="mapMonth" data-v="${i + 1}" data-toggle="1" title="${esc(t('mmMonthHint'))}">${esc(monthLabel(i))}</th>`).join('')}<th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cDm'))}</th></tr></thead>
       <tbody>${body}</tbody></table></div></div>`;
 }
-/** Clique num local da tabela: sobe até o mapa e marca o local. */
+/** Formas do My Maps visíveis agora com o nome do local da planilha: sem acento/caixa, cidade antes da
+ *  vírgula (cada uma, se for "Cody/Worland"), igual ou contida. Homônimo longe do pino (>250 km) não vale. */
+function kmlMatches(l) {
+  const full = locNorm(l.location);
+  const cities = String(l.location).split(',')[0].split('/').map(locNorm).filter(c => c.length >= 3);
+  if (!full) return [];
+  const score = txt => {
+    const n = locNorm(txt);
+    if (!n) return 0;
+    if (n === full) return 5;
+    if (cities.indexOf(n) >= 0 || cities.indexOf(locNorm(String(txt).split(/[,/]/)[0])) >= 0) return 4;
+    if (cities.some(c => (' ' + n + ' ').indexOf(' ' + c + ' ') >= 0)) return 3;   // forma "Huntsville Norte" ↔ local "Huntsville, Alabama"
+    if (n.length >= 4 && cities.some(c => (' ' + c + ' ').indexOf(' ' + n + ' ') >= 0)) return 2;   // forma "Rosario" ↔ local "Rosario Centro"
+    return 0;
+  };
+  const hits = [];
+  Object.keys(MAP.kml).forEach(id => MAP.kml[id].eachLayer(ly => {
+    const p = (ly.feature && ly.feature.properties) || {};
+    let s = score(p.name);
+    // colunas da tabela do My Maps (ex.: collection_area_name): só nome igual
+    if (!s) Object.keys(p.x || {}).forEach(k => { const v = score(p.x[k]); if (v >= 4) s = Math.max(s, v - 1); });
+    if (!s) return;
+    const b = typeof ly.getBounds === 'function' ? ly.getBounds() : L.latLngBounds([ly.getLatLng(), ly.getLatLng()]);
+    if (!b.isValid()) return;
+    if (l.hasGeo && !b.pad(0.1).contains([l.lat, l.lng])) { const c = b.getCenter(); if (hav(l.lat, l.lng, c.lat, c.lng) > 250) return; }
+    hits.push({ ly, s, b, name: p.name || '' });
+  }));
+  const best = Math.max(0, ...hits.map(h => h.s));
+  return hits.filter(h => h.s === best).slice(0, 20);
+}
+/** Desenha o foco do local: contorno laranja nas formas do My Maps com o mesmo nome + anel no pino. */
+function drawFocus(key) {
+  if (MAP.focus) { MAP.map.removeLayer(MAP.focus); MAP.focus = null; }
+  const l = key && M && M.byKey[key];
+  if (!l || !MAP.map) return null;
+  const g = L.featureGroup(), hits = kmlMatches(l);
+  let b = null;
+  hits.forEach(h => {
+    L.geoJSON(h.ly.feature || h.ly.toGeoJSON(), { interactive: false, style: { color: FOCUS_COLOR, weight: 4, opacity: 1, fillColor: FOCUS_COLOR, fillOpacity: 0.12 },
+      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 9, color: FOCUS_COLOR, weight: 3, fill: false, interactive: false }) }).addTo(g);
+    b = b ? b.extend(h.b) : L.latLngBounds(h.b.getSouthWest(), h.b.getNorthEast());
+  });
+  const names = [...new Set(hits.map(h => h.name).filter(Boolean))].slice(0, 3).join(', ');
+  const tip = locTip(l) + (names ? `<br><span style="color:${FOCUS_COLOR}">◆</span> ${esc(t('focusShape', { n: names }))}` : '');
+  if (l.hasGeo) {
+    L.circleMarker([l.lat, l.lng], { radius: 12, color: FOCUS_COLOR, weight: 3, fill: false, interactive: false })
+      .bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -10], className: 'p27tip' }).addTo(g);
+    if (b) b.extend([l.lat, l.lng]);
+  } else if (b) {
+    // local sem coordenada, mas a forma do My Maps acha ele: a etiqueta vai no meio da forma
+    L.circleMarker(b.getCenter(), { radius: 1, opacity: 0, fillOpacity: 0, interactive: false })
+      .bindTooltip(tip, { permanent: true, direction: 'top', className: 'p27tip' }).addTo(g);
+  }
+  if (!g.getLayers().length) return null;
+  MAP.focus = g.addTo(MAP.map);
+  return { b, hits: hits.length };
+}
+/** Clique num local da tabela: sobe até o mapa e marca o local (e a forma do My Maps com o mesmo nome). */
 function focusLoc(key) {
   const l = M.byKey[key];
   if (!l) return;
-  if (!l.hasGeo) { toast(t('noGeoShort'), true); return; }
+  const f = drawFocus(key);
+  if (!f) { drawFocus(MAP.focusKey); toast(t('noGeoShort'), true); return; }   // sem pino nem forma: volta o foco anterior
   MAP.focusKey = key;
-  if (MAP.focus) MAP.map.removeLayer(MAP.focus);
-  MAP.focus = L.circleMarker([l.lat, l.lng], { radius: 12, color: FOCUS_COLOR, weight: 3, fill: false })
-    .bindTooltip(locTip(l), { permanent: true, direction: 'top', offset: [0, -10], className: 'p27tip' }).addTo(MAP.map);
   const top = document.querySelector('.top');
   const off = top && getComputedStyle(top).position === 'sticky' ? top.offsetHeight + 10 : 10;
   window.scrollTo({ top: document.querySelector('.map-card .map-wrap').getBoundingClientRect().top + scrollY - off, behavior: 'smooth' });
-  MAP.map.setView([l.lat, l.lng], Math.max(MAP.map.getZoom(), 8));
+  if (f.b) MAP.map.fitBounds(f.b.pad(0.15), { maxZoom: 11 });
+  else MAP.map.setView([l.lat, l.lng], Math.max(MAP.map.getZoom(), 8));
   renderMonths();
 }
 
@@ -1398,28 +1686,62 @@ function openUpload() {
       <label class="field">${esc(t('region'))}<select class="sel" id="up-region">${REGIONS.map(r => `<option ${r === reg ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
       <label class="field">${esc(t('upFile'))}<input type="file" id="up-file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"></label>
       <label class="field">${esc(t('mapLabel'))}<input type="text" id="up-label" maxlength="80"></label>
+      <div class="field">${esc(t('perLabel'))}${perPicker('up', null)}</div>
       <button class="btn primary" type="button" data-act="upGo" id="up-go">${esc(t('upGo'))}</button>
       <button class="btn" type="button" data-act="upClose">${esc(t('cancel'))}</button>
-    </div><p id="up-msg" style="margin-top:8px" hidden></p>`;
+    </div><p id="up-per-hint" class="muted" style="margin-top:8px;font-size:12.5px" hidden></p>
+    ${perBackendOld() ? `<p class="per-note" style="margin-top:6px">⚠ ${esc(t('perNeedDeploy'))}</p>` : ''}
+    <p id="up-msg" style="margin-top:8px" hidden></p>`;
   el.hidden = false;
+  MAP.up.parsed = null; MAP.up.perTouched = false;
   document.getElementById('map-empty').hidden = true;
   const f = document.getElementById('up-file');
-  f.addEventListener('change', () => {
-    const lb = document.getElementById('up-label');
-    if (f.files[0] && !lb.value) lb.value = f.files[0].name.replace(/\.[^.]+$/, '');
+  f.addEventListener('change', async () => {
+    const lb = document.getElementById('up-label'), file = f.files[0];
+    // nome do mapa = nome do arquivo, a não ser que ele tenha digitado outro
+    if (file && (!lb.value || lb.value === MAP.up.autoLabel)) lb.value = MAP.up.autoLabel = file.name.replace(/\.[^.]+$/, '');
+    MAP.up.parsed = null; MAP.up.perTouched = false;
+    if (!file) { upGuess(); return; }
+    // lê já na escolha: o período pode estar no nome do documento ou nas pastas (camadas) do KML
+    MAP.up.reading = true; upGuess();
+    try {
+      const gj = await fileToGeoJSON(file);
+      if (f.files[0] === file) MAP.up.parsed = { file, gj };
+    } catch (e) {
+      console.warn('[Plano 2027] lendo ' + file.name, e);   // o erro aparece de novo (e na tela) ao clicar em Subir
+    }
+    if (f.files[0] !== file) return;   // trocou de arquivo no meio
+    MAP.up.reading = false; upGuess();
   });
+  document.getElementById('up-label').addEventListener('input', () => upGuess());
   el.scrollIntoView({ block: 'nearest' });
+}
+/** Pré-preenche o período do upload com o que deu pra deduzir (até ele mexer no seletor). */
+function upGuess() {
+  const f = document.getElementById('up-file'), hint = document.getElementById('up-per-hint');
+  const file = f && f.files[0];
+  if (!hint || MAP.up.perTouched) return;
+  if (!file) { hint.hidden = true; setPer('up', null); return; }
+  const base = file.name.replace(/\.[^.]+$/, ''), lb = document.getElementById('up-label').value.trim();
+  const gj = MAP.up.parsed && MAP.up.parsed.file === file ? MAP.up.parsed.gj : null;
+  const g = guessMapPeriod([lb && lb !== base ? { s: 'label', v: lb } : null, { s: 'file', v: base }, gj && gj.docName ? { s: 'doc', v: gj.docName } : null].filter(Boolean), gj);
+  setPer('up', g);
+  hint.hidden = false;
+  hint.textContent = g ? t('upGuess', { s: t('src' + g.src[0].toUpperCase() + g.src.slice(1)), p: perText(normPer(g)) }) : MAP.up.reading ? t('upReading') : t('upNoGuess');
+  if (g) console.log('[Plano 2027 Map] período deduzido', g, file.name);
 }
 function upMsg(html) { const m = document.getElementById('up-msg'); if (m) { m.hidden = !html; m.innerHTML = html || ''; } }
 async function uploadKml() {
   if (MAP.up.busy) return;
   const file = document.getElementById('up-file').files[0];
   if (!file) { upMsg(`<span class="bad-c">${esc(t('upPick'))}</span>`); return; }
-  const region = document.getElementById('up-region').value;
+  const region = document.getElementById('up-region').value, per = readPer('up');
   const btn = document.getElementById('up-go');
   MAP.up.busy = true; btn.disabled = true; btn.textContent = t('upReading'); upMsg('');
   try {
-    const gj = await fileToGeoJSON(file);
+    // usa o que já foi lido na escolha do arquivo; o slimGeo mexe no objeto, então tentar de novo relê o arquivo
+    const gj = MAP.up.parsed && MAP.up.parsed.file === file ? MAP.up.parsed.gj : await fileToGeoJSON(file);
+    MAP.up.parsed = null;
     const label = document.getElementById('up-label').value.trim() || gj.docName || file.name.replace(/\.[^.]+$/, '');
     slimGeo(gj);
     const n = (gj.features || []).length;
@@ -1427,16 +1749,24 @@ async function uploadKml() {
     const text = JSON.stringify({ type: 'FeatureCollection', features: gj.features }), mb = text.length / 1048576;
     if (mb > 25) throw new Error(t('mapTooBig', { mb: mb.toFixed(1) }));
     btn.textContent = t('upSaving');
-    const r = await call({ type: 'savePlan2027Map', region, label, filename: file.name, geojson: text, features: n, by: USER && USER.username });
+    const r = await call({ type: 'savePlan2027Map', region, label, filename: file.name, geojson: text, features: n, by: USER && USER.username,
+      from: per ? per.from : '', to: per ? per.to : '' });
     MAP.kmlData[r.fileId] = JSON.parse(text); geoPut(r.fileId, MAP.kmlData[r.fileId]);
-    delete P.hiddenMaps[r.fileId]; savePrefs();
+    delete P.hiddenMaps[r.fileId];
+    // backend sem a v5.98 ignora from/to (e não devolve): o mapa fica valendo o ano todo — avisa
+    const known = 'from' in r || 'to' in r, saved = known ? normPer(r) : null, lost = !!per && !known;
+    if (lost) MAP.periodOld = true;
     // aparece na hora (sem esperar o reload do plano) e enquadra nele
-    DATA.maps = [{ at: new Date().toISOString(), region, label, filename: file.name, fileId: r.fileId, features: n, by: USER && USER.username }].concat(DATA.maps || []);
-    if (P.region !== 'ALL' && P.region !== region) { P.region = region; P.country = ''; savePrefs(); }
+    const entry = { at: new Date().toISOString(), region, label, filename: file.name, fileId: r.fileId, features: n, by: USER && USER.username };
+    if (known) { entry.from = saved ? saved.from : null; entry.to = saved ? saved.to : null; }
+    DATA.maps = [entry].concat(DATA.maps || []);
+    if (P.mapMonth && !perCovers(saved, P.mapMonth)) P.mapMonth = 0;   // senão o mapa recém-subido some
+    if (P.region !== 'ALL' && P.region !== region) { P.region = region; P.country = ''; }
+    savePrefs();
     document.getElementById('map-up').hidden = true;
     MAP.fitted = '';
     renderAll();
-    toast(t('upDone', { l: label, n: fmt(n) }));
+    toast(lost ? t('perOldSaved') : t('upDone', { l: label, n: fmt(n) }) + (saved ? ' · ' + perText(saved) : ''), lost);
     load();
   } catch (e) {
     upMsg(`<span class="bad-c">${esc(e.message)}</span>`);
@@ -1491,7 +1821,7 @@ function renderDrivers() {
     ${rows.slice(0, 600).map(d => `<tr class="click" data-act="openDriver" data-key="${esc(d.key)}">
       <td><b>${esc(d.name)}</b><span class="sub">${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}${d.note ? ' · ✎' : ''}</span></td>
       <td>${esc(ccName(d.cc))}</td>
-      <td>${esc(d.sit || '—')}${d.wasInactive && d.end ? `<span class="sub">${esc(t('endDate'))} ${esc(d.end)}</span>` : ''}</td>
+      <td>${esc(d.sit || '—')}${d.wasInactive && d.end ? `<span class="sub">${esc(t('endDate'))} ${esc(d.end)}</span>` : ''}${d.wasInactive && d.why ? `<span class="sub" title="${esc(d.why)}">${esc(clip(d.why, 60))}</span>` : ''}</td>
       <td>${d.assigned ? `${d.nearest && d.assigned !== d.nearest.loc ? '→ ' : ''}${esc(d.assigned.location)}${d.assignedDist != null ? `<span class="sub">${esc(t('km', { d: fmt(d.assignedDist) }))}</span>` : ''}` : d.nearest ? `<span class="muted">${esc(d.nearest.loc.location)}</span><span class="sub">${esc(t('km', { d: fmt(d.nearest.dist) }))}</span>` : '<span class="dim">—</span>'}</td>
       <td>${suggBadge(d)}</td>
       <td>${decButtons(d)}</td></tr>`).join('')}
@@ -1900,6 +2230,8 @@ function driverDrawer(d) {
       <dl class="kv"><dt>${esc(t('cSit'))}</dt><dd>${esc(d.sit || '—')}</dd><dt>${esc(t('since'))}</dt><dd>${esc(d.since || '—')}</dd>
         <dt>${esc(t('rate'))}</dt><dd class="num">${d.rate != null ? esc(d.rate) : '—'}</dd><dt>${esc(t('email'))}</dt><dd style="word-break:break-all">${esc(d.email || '—')}</dd>
         ${d.wasInactive && d.end ? `<dt>${esc(t('endDate'))}</dt><dd>${esc(d.end)}</dd>` : ''}
+        ${d.wasInactive && d.why ? `<dt>${esc(t('whyLeft'))}</dt><dd>${esc(d.why)}</dd>` : ''}
+        ${d.wasInactive && d.notes ? `<dt>${esc(t('hrNotes'))}</dt><dd class="muted">${esc(d.notes)}</dd>` : ''}
         <dt>${esc(t('cSugg'))}</dt><dd>${suggBadge(d) || '—'}</dd></dl>
       ${d.slot ? `<p style="margin-top:10px"><span class="badge ok">${esc(t('inSlot', { s: (d.slot.city || '') + (d.slot.month ? ' · ' + d.slot.month : '') }))}</span></p>` : ''}
       ${`<div class="dr-sec"><h3>${esc(t('cDecision'))}</h3>${decButtons(d)}
@@ -1965,7 +2297,7 @@ function renderImport() {
     </div>
     <div class="card"><div class="card-h"><div><div class="card-t">My Maps</div><div class="card-s">${esc(t('mapsMoved'))}</div></div></div>
       <div class="card-b">
-        ${maps.length ? `<ul class="plain" style="margin-bottom:10px">${maps.map(m => `<li><b>${esc(m.label)}</b> <span class="dim">· ${esc(m.region)} · ${esc(t('features', { n: fmt(m.features) }))} · ${esc(timeLabel(m.at))}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin-bottom:10px">${esc(t('noMaps'))}</p>`}
+        ${maps.length ? `<ul class="plain" style="margin-bottom:10px">${maps.map(m => `<li><b>${esc(m.label)}</b> <span class="dim">· ${esc(m.region)} · ${esc(perText(mapPer(m)))} · ${esc(t('features', { n: fmt(m.features) }))} · ${esc(timeLabel(m.at))}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin-bottom:10px">${esc(t('noMaps'))}</p>`}
         <button class="btn primary" type="button" data-act="tab" data-v="map">${esc(t('goMap'))}</button>
       </div></div>
     </div>`;
@@ -2309,6 +2641,10 @@ document.addEventListener('click', async e => {
   else if (act === 'mOpen') { if (!MAP.open) MAP.open = new Set(); MAP.open.has(v) ? MAP.open.delete(v) : MAP.open.add(v); renderMonths(); }
   else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); renderMonths(); }
   else if (act === 'mFocus') focusLoc(a.dataset.key);
+  else if (act === 'mapMonth') { const n = Number(v) || 0; setMapMonth(a.dataset.toggle && P.mapMonth === n ? 0 : n); }   // mês da tabela de novo = ano todo
+  else if (act === 'perEdit') { MAP.perEdit = v; renderMapLayersOnly(); const s = document.getElementById('pe-from'); if (s) s.focus(); }
+  else if (act === 'perCancel') { MAP.perEdit = ''; renderMapLayersOnly(); }
+  else if (act === 'perSave') savePeriod(v, a);
   else if (act === 'mapDel') {
     if (CONFIRM.map !== v) { CONFIRM.map = v; a.textContent = t('delQ'); clearTimeout(CONFIRM.mt); CONFIRM.mt = setTimeout(() => { CONFIRM.map = ''; renderView(); }, 4000); return; }
     CONFIRM.map = '';
@@ -2316,7 +2652,8 @@ document.addEventListener('click', async e => {
       await call({ type: 'deletePlan2027Map', fileId: v });
       delete P.hiddenMaps[v]; savePrefs();
       if (MAP.kml[v]) { MAP.map.removeLayer(MAP.kml[v]); delete MAP.kml[v]; }
-      delete MAP.kmlData[v]; delete MAP.failed[v];
+      delete MAP.kmlData[v]; delete MAP.failed[v]; delete MAP.fper[v]; delete MAP.kmlMonth[v];
+      if (MAP.perEdit === v) MAP.perEdit = '';
       DATA.maps = (DATA.maps || []).filter(m => m.fileId !== v); saveCache();
       renderView(); load();
     }
@@ -2338,6 +2675,14 @@ document.addEventListener('change', e => {
     savePrefs(); renderMap();
   }
   else if (act === 'radius') { P.radius = Number(a.value); savePrefs(); renderAll(); }
+  else if (act === 'perSel') {
+    // período de/até: "ano todo" esconde o "até"; o "até" nunca fica antes do "de"
+    const p = a.dataset.p, fs = document.getElementById(p + '-from'), ts = document.getElementById(p + '-to');
+    const f = Number(fs.value) || 0;
+    ts.closest('.per-to').hidden = !f;
+    if (f && Number(ts.value) < f) { if (a === fs) ts.value = String(f); else fs.value = ts.value; }
+    if (p === 'up') { MAP.up.perTouched = true; const h = document.getElementById('up-per-hint'); if (h) h.hidden = true; }
+  }
   else if (act === 'finBase') {
     const v = Number(String(a.value).replace(',', '.'));
     if (a.value === '' || !(v > 0)) delete P.fin.base[a.dataset.id]; else P.fin.base[a.dataset.id] = Math.min(v, 5000);

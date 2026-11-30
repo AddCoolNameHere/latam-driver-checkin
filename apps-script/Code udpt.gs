@@ -321,7 +321,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.98',   // v5.98: motoristas da América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + inativos NA na HR Global
+        version: 'v5.98',   // v5.98: América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + NA nos relatórios/folha/payroll + inativos NA na HR Global + rota POST do Plano 2027 (mapas/decisões)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -691,7 +691,9 @@ function doPost(e) {
       return jsonResponse(getHrGlobal_());
     }
     // v5.94: Plano 2027 (latamace.com/2027/) — planilha própria; só LÊ HR Global e VID Status
-    if (/Plan2027$/.test(String(data.type || ''))) {
+    // v5.98: era /Plan2027$/ — savePlan2027Map/Decision/Geo, get/delete/updatePlan2027Map NÃO terminam em "Plan2027"
+    // e caíam no "Unknown type" (salvar mapa/decisão nunca funcionou no ar). Agora: qualquer tipo com Plan2027 no nome.
+    if (/^[a-z]+Plan2027[A-Za-z]*$/.test(String(data.type || ''))) {
       return jsonResponse(plan2027Dispatch_(data));
     }
 
@@ -3394,11 +3396,15 @@ function getTimesheet(startDate, endDate) {
     let checkinTimeStr = '';
     let checkoutTimeStr = '';
 
+    // v5.98: EUA/Canadá em horário LOCAL (fuso pela longitude da área do check-in, col K) + sigla.
+    // LATAM continua em horário de Brasília, como sempre. Horas trabalhadas não dependem do fuso.
+    const tzi = isNaCountry_(country) ? naTimeZone_(country, row[9], row[10]) : null;
+    const hm = function (d) { return tzi ? Utilities.formatDate(d, tzi.tz, 'HH:mm') + ' ' + tzi.abbr : Utilities.formatDate(d, 'America/Sao_Paulo', 'HH:mm'); };
     if (ts instanceof Date) {
-      checkinTimeStr = Utilities.formatDate(ts, 'America/Sao_Paulo', 'HH:mm');
+      checkinTimeStr = hm(ts);
     }
     if (checkoutTs instanceof Date) {
-      checkoutTimeStr = Utilities.formatDate(checkoutTs, 'America/Sao_Paulo', 'HH:mm');
+      checkoutTimeStr = hm(checkoutTs);
       const diffMs = checkoutTs.getTime() - ts.getTime();
       if (diffMs > 0) {
         hoursWorked = Math.round((diffMs / 3600000) * 100) / 100; // 2 casas decimais
@@ -3766,7 +3772,6 @@ function getPayrollCheckin_(startParam, endParam) {
   const usedKeys = {};
   roster.forEach(r => {
     if (!isPayableSituation_(r.situation)) return;
-    if (isNaCountry_(r.country)) return;   // v5.98: folha LATAM — EUA/Canadá ficam fora
     const kE = r.email ? 'e:' + r.email.toLowerCase() : '';
     const kN = r.name ? 'n:' + nkey(r.name) : '';
     const ci = (kE && byDriver[kE]) ? { k: kE, v: byDriver[kE] } : ((kN && byDriver[kN]) ? { k: kN, v: byDriver[kN] } : null);
@@ -3784,7 +3789,6 @@ function getPayrollCheckin_(startParam, endParam) {
     const d = byDriver[key];
     const hr = (d.email && hrByEmail[d.email.toLowerCase()]) || (d.name && hrByName[nkey(d.name)]) || null;
     const country = (hr && hr.country) || d.country || '';
-    if (isNaCountry_(country)) return;   // v5.98: folha LATAM — check-in dos EUA/Canadá fica fora
     const rate = hr ? hr.rate : 0;
     const c = computeDriver(country, d.days, false);
     drivers.push({
@@ -5235,8 +5239,8 @@ function sendDailyReport() {
 
   // Drivers ativos (só pros ativos, não PMO)
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.98: relatório LATAM — EUA/Canadá (teste NA) ficam fora
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) && !isNaCountry_(d.country));
+  // v5.98: EUA/Canadá entram (pedido do Lucas 30/11) — o relatório é por check-in/base, vale pra todos
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
 
   // Drivers sem check-in há mais de X horas (threshold configurável)
   const missingDrivers = [];
@@ -5414,8 +5418,8 @@ function buildWeeklyReport_() {
   const bases = data.bases;
   const checkins = data.lastCheckins;
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.98: relatório LATAM — EUA/Canadá (teste NA) ficam fora
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) && !isNaCountry_(d.country));
+  // v5.98: EUA/Canadá entram (pedido do Lucas 30/11) — o relatório é por check-in/base, vale pra todos
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
 
   // Métricas
   const now = Date.now();
@@ -5660,8 +5664,7 @@ function sendBiweeklyTimesheet() {
   Logger.log('Gerando timesheet de ' + startStr + ' a ' + endStr);
 
   // Pega os dados via mesma função do endpoint
-  // v5.98: folha de ponto LATAM — EUA/Canadá ficam fora do e-mail
-  const rows = getTimesheet(startStr, endStr).filter(function (r) { return !isNaCountry_(r.country); });
+  const rows = getTimesheet(startStr, endStr);   // v5.98: EUA/Canadá entram (horário local no lugar de BRT)
 
   if (rows.length === 0) {
     Logger.log('Nenhum check-in no período. Pulando email.');
@@ -5915,7 +5918,7 @@ function testBiweeklyTimesheet() {
   const startStr = Utilities.formatDate(start, 'America/Sao_Paulo', 'yyyy-MM-dd');
   const endStr = Utilities.formatDate(now, 'America/Sao_Paulo', 'yyyy-MM-dd');
 
-  const rows = getTimesheet(startStr, endStr).filter(function (r) { return !isNaCountry_(r.country); });   // v5.98: só LATAM
+  const rows = getTimesheet(startStr, endStr);
 
   if (rows.length === 0) {
     Logger.log('Sem check-ins nos últimos 15 dias. Email não enviado.');
@@ -7907,7 +7910,6 @@ function getVidStatusCountsByCountry_() {
 function getHrDriverCountsByCountry_(includeOffboarding) {
   const out = {};
   getActiveDrivers(!!includeOffboarding).forEach(function (d) {
-    if (isNaCountry_(d.country)) return;   // v5.98: portal do cliente é LATAM
     const k = normCountry_(clientCountryName_(d.country));
     if (!k) return;
     out[k] = (out[k] || 0) + 1;
@@ -8113,7 +8115,7 @@ function getClientMetrics_(month, year, country) {
         vidsCurated.inactive += v.inactive;
         vidsCurated.cancelled += v.cancelled;
       };
-      if (wantAll) { for (const k in vidCounts) if (!isNaCountry_(k)) pick(k); }   // v5.98: portal do cliente é LATAM (VID dos EUA curado no ops-map fica fora)
+      if (wantAll) { for (const k in vidCounts) pick(k); }
       else pick(normCountry_(clientCountryName_(country)));
     } catch (e) {
       Logger.log('getClientMetrics_: curadoria de VID falhou, caindo pro calendário: ' + e);
@@ -14104,6 +14106,41 @@ const NA_COUNTRY_KEYS_ = { 'united states': 1, 'united states of america': 1, 'u
 function isNaCountry_(c) { return !!NA_COUNTRY_KEYS_[normCountry_(c)]; }
 /** VID como texto limpo (número da planilha vem "18158" ou 18158 ou "18158.0"). */
 function portalVid_(v) { return String(v == null ? '' : v).replace(/^'/, '').replace(/\.0$/, '').trim(); }
+/**
+ * Fuso aproximado nos EUA/Canadá pela coordenada (área do check-in): { tz, abbr }. Sem coordenada → ET.
+ * Regras simples que acertam as cidades do projeto (TX inteiro CT menos El Paso, Arizona sem horário de
+ * verão, Boise MT, panhandle da Flórida CT, Nashville CT / Indianápolis ET…). Só serve pra MOSTRAR hora.
+ */
+function naTimeZone_(country, lat, lng) {
+  const num = function (v) { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) ? n : null; };
+  const x = num(lng), y = num(lat);
+  if (/canad/.test(normCountry_(country))) {
+    if (x == null || x > -90) return { tz: 'America/Toronto', abbr: 'ET' };
+    if (x > -102) return { tz: 'America/Winnipeg', abbr: 'CT' };
+    if (x > -120) return { tz: 'America/Edmonton', abbr: 'MT' };
+    return { tz: 'America/Vancouver', abbr: 'PT' };
+  }
+  if (x == null) return { tz: 'America/New_York', abbr: 'ET' };
+  if (x < -140) return (y != null && y > 50) ? { tz: 'America/Anchorage', abbr: 'AKT' } : { tz: 'Pacific/Honolulu', abbr: 'HT' };
+  if (y != null && y > 31 && y < 37 && x <= -109.05 && x >= -114.8) return { tz: 'America/Phoenix', abbr: 'MST' };   // Arizona
+  if (y != null && y >= 42 && y < 49 && x > -117.2 && x <= -111) return { tz: 'America/Denver', abbr: 'MT' };       // Idaho sul (Boise)
+  const etCt = (y != null && y < 35) ? -85.0 : -86.5;                    // sul: AL/panhandle FL são CT
+  const ctMt = (y != null && y < 36.5 && x > -105) ? -105 : -101.5;       // Texas: só El Paso é MT
+  if (x > etCt) return { tz: 'America/New_York', abbr: 'ET' };
+  if (x > ctMt) return { tz: 'America/Chicago', abbr: 'CT' };
+  if (x > -114.05) return { tz: 'America/Denver', abbr: 'MT' };
+  return { tz: 'America/Los_Angeles', abbr: 'PT' };
+}
+/** Valor/hora da coluna "Pay" da planilha dos EUA ("$20/h", "18", "20 USD/hr") → número; semanal/anual/estranho → ''. */
+function naHourlyRate_(v) {
+  if (typeof v === 'number') return v >= 5 && v <= 150 ? v : '';
+  const s = String(v == null ? '' : v).trim();
+  if (!s || /week|wk|month|year|annual|yr|salary|semana|mes|ano/i.test(s)) return '';
+  const m = s.match(/(\d+(?:[.,]\d{1,2})?)/);
+  if (!m) return '';
+  const n = Number(m[1].replace(',', '.'));
+  return n >= 5 && n <= 150 ? n : '';
+}
 
 // ---------- leitura (usada pelos 13 leitores do RH) ----------
 let _hrValuesMemo = null;
@@ -14198,6 +14235,7 @@ const NA_SRC_COLS_ = [
   ['Job Title', /^job title$/],
   ['Offboarded Date', /^date offboarded$/],
   ['Exit Reason', /^(offboarded reasons\/comments|remark|exit reason)$/],
+  ['Pay', /^(pay|pay rate|hourly rate|hourly pay|rate|per hour salary.*)$/],   // v5.98: valor/hora (payroll) — só ativos
 ];
 const NA_DATE_COLS_ = ['Joining Date', 'Training Date', 'Date of Birth', 'Offboarded Date'];
 // inativos (Offboard/Resigned/Descoped/Backup): só o necessário pra decidir e contatar (chamar de volta)
@@ -14370,6 +14408,7 @@ function naToRhRows_(naActive, H, prevGeo, log, latamEmails) {
     set('Zip Code', zip);
     set('Full Adress', addr);
     set('Phone Number', v['Phone'] || '');
+    set('Per Hour Salary (USD)', naHourlyRate_(v['Pay']));   // payroll do check-in (vazio = sem coluna Pay na fonte)
     set('Joining Date/Renovation Date', join);
     set('First Joining Date', join);
     set('Hire Date', join);
