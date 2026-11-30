@@ -18,6 +18,9 @@
   "[LATAM] GSV New Hires 2027" — o Lucas baixa .xlsx e sobe na aba Importar (lido aqui no
   navegador com SheetJS e gravado na planilha "Plano 2027 — Street View" pelo backend v5.95).
   NUNCA guarda dado do cliente no repo (é público): tudo vem do backend.
+  Aba Mapa: o que está no My Maps (KML/KMZ subido na própria aba → GeoJSON no Drive pelo
+  savePlan2027Map; vale pro ano inteiro, com a cor e a pasta de cada forma) + nossos motoristas;
+  embaixo, a demanda mês a mês da planilha (país → locais; clicar no local acha no mapa).
   Aba Financeiro: projeção 2027 a partir da MBR (Financial Reports/*.json, os mesmos snapshots do
   financial-report*.html) — receita = km do escopo × receita/km 2026, custo = motoristas-mês × custo
   por motorista-mês 2026 + estrutura. Só leitura; premissas ficam nas preferências do navegador.
@@ -154,8 +157,38 @@
   .map-wrap { position: relative; height: calc(100vh - 190px); min-height: 460px; border: 1px solid var(--c-border); border-radius: 14px; overflow: hidden; background: var(--c-surface); }
   #map { position: absolute; inset: 0; }
   #map.placing { cursor: crosshair; }
-  .map-ctrl { position: absolute; top: 10px; left: 54px; right: 10px; z-index: 500; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
-  .map-ctrl > * { pointer-events: auto; }
+  .map-card { overflow: hidden; }
+  .map-card .card-h { padding-bottom: 12px; align-items: center; }
+  .map-card .map-wrap { border: 0; border-top: 1px solid var(--c-border); border-radius: 0; height: min(64vh, 680px); min-height: 420px; }
+  .map-tools { display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; }
+  .tgl { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--c-text-muted); }
+  .tgl input { accent-color: var(--c-primary); }
+  .tgl .n, .lchip .n { font-size: 11.5px; color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
+  .layers { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 0 16px 12px; font-size: 12.5px; }
+  .layers:empty { display: none; }
+  .lchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--c-border); border-radius: 999px; padding: 3px 4px 3px 10px; background: var(--c-surface); }
+  .lchip.off { opacity: .55; }
+  .lchip.err { border-color: var(--c-danger); }
+  .lchip label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .lchip input { accent-color: var(--c-primary); }
+  .lchip .x { border: 0; background: none; cursor: pointer; color: var(--c-text-dim); font-size: 12px; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+  .lchip .x:hover { background: var(--c-bg-tint); color: var(--c-danger); }
+  .sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .sw.dot { border-radius: 50%; }
+  .up-panel { margin: 0 16px 14px; border: 1px dashed var(--c-border-strong); border-radius: 12px; padding: 12px 14px; background: var(--c-bg); }
+  .up-panel ol { margin: 0 0 12px 18px; font-size: 13px; color: var(--c-text-muted); line-height: 1.6; }
+  .up-panel ol b { color: var(--c-text); font-weight: 600; }
+  .map-empty { position: absolute; z-index: 600; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100% - 32px)); }
+  .map-empty .mbox { flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 18px; font-size: 13px; line-height: 1.5; }
+  .map-empty .mbox b { font-size: 15px; }
+  .tbl tr.cty td { background: color-mix(in srgb, var(--c-primary) 4%, var(--c-surface)); font-weight: 600; cursor: pointer; }
+  .tbl tr.cty:hover td { background: var(--c-bg-tint); }
+  .tbl .car { display: inline-block; width: 16px; color: var(--c-text-muted); font-weight: 400; }
+  .tbl tr.tot td { font-weight: 700; border-bottom: 2px solid var(--c-border-strong); }
+  .tbl tr.loc td:first-child { padding-left: 32px; }
+  .tbl tr.sel td { background: color-mix(in srgb, #F59E0B 15%, var(--c-surface)); }
+  .rad { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--c-text-muted); white-space: nowrap; }
+  .rad input { width: 110px; accent-color: var(--c-primary); }
   .mbox { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 10px; box-shadow: var(--shadow-md); padding: 6px 10px; font-size: 12.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .mbox label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; white-space: nowrap; }
   .mbox input[type="range"] { width: 110px; }
@@ -245,8 +278,8 @@
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .top-side { margin-left: 0; width: 100%; }
     .map-side { display: none; }
-    .map-ctrl { left: 10px; top: 56px; }
-    .map-wrap { height: calc(100vh - 240px); }
+    .map-card .map-wrap { height: 62vh; min-height: 360px; }
+    .map-legend { bottom: 18px; max-width: calc(100% - 20px); }
   }
 </style>
 </head>
@@ -274,13 +307,21 @@
     <div id="banners"></div>
     <section class="view" id="v-overview"></section>
     <section class="view" id="v-map">
-      <div class="map-wrap">
-        <div id="map"></div>
-        <div class="map-ctrl" id="map-ctrl"></div>
-        <div class="map-side" id="map-side"></div>
-        <div class="map-legend" id="map-legend"></div>
-        <div class="place-hint" id="place-hint" hidden></div>
+      <!-- Mapa = o que está no My Maps (2027 inteiro) + nossos motoristas. Embaixo, a demanda mês a mês
+           da planilha. O #map é estático (Leaflet); só cabeçalho, legenda e tabela são redesenhados. -->
+      <div class="card map-card">
+        <div id="map-head"></div>
+        <div class="up-panel" id="map-up" hidden></div>
+        <div class="layers" id="map-layers"></div>
+        <div class="map-wrap">
+          <div id="map"></div>
+          <div class="map-side" id="map-side"></div>
+          <div class="map-legend" id="map-legend"></div>
+          <div class="map-empty" id="map-empty" hidden></div>
+          <div class="place-hint" id="place-hint" hidden></div>
+        </div>
       </div>
+      <div id="map-months"></div>
     </section>
     <section class="view" id="v-drivers"></section>
     <section class="view" id="v-locations"></section>
@@ -320,7 +361,6 @@ const TABS = ['overview', 'map', 'drivers', 'locations', 'cars', 'finance', 'imp
 const DECISIONS = ['keep', 'relocate', 'release', 'undecided'];
 const DEC_COLOR = { keep: '#2563EB', relocate: '#7C3AED', release: '#64748B' };
 const SUGG_COLOR = { keep: '#2563EB', excess: '#D97706', far: '#DC2626', noscope: '#DC2626', nogeo: '#94A3B8', inactive: '#94A3B8', near: '#64748B' };
-const STATUS_COLOR = { ok: 'var(--c-success)', partial: 'var(--c-warn)', empty: 'var(--c-danger)', off: 'var(--c-text-dim)' };
 // Leaflet não lê var(): cores resolvidas na hora de desenhar
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || '#888';
 
@@ -353,6 +393,17 @@ const I18N = {
     dKeep: 'Fica', dRelocate: 'Realocar', dRelease: 'Sai', dUndecided: 'A decidir',
     sgKeep: 'Sugestão: fica', sgExcess: 'Excedente no local', sgFar: 'Longe do escopo', sgNoscope: 'Sem escopo no país', sgNogeo: 'Sem coordenada', sgInactive: 'Inativo', sgNear: 'Perto do escopo',
     lgDecided: 'Decidido', lgUndecided: 'A decidir (contorno = sugestão)',
+    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'As áreas do My Maps valem pro ano inteiro de 2027. A demanda mês a mês da planilha está embaixo do mapa.',
+    mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mapLoading: 'carregando…', mapFail: 'não carregou — clique pra tentar de novo',
+    upStep1: 'No <b>My Maps</b>, abra o mapa de 2027 → menu <b>⋮</b> → <b>Fazer o download do KML</b> (KML ou KMZ, tanto faz).',
+    upStep2: 'Escolha o arquivo aqui e clique em <b>Subir</b>. Fica salvo pra todo mundo que abre o plano.',
+    upFile: 'Arquivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Escolha o arquivo primeiro.', upReading: 'Lendo o arquivo…', upSaving: 'Salvando…',
+    upDone: '“{l}” no mapa · {n} formas', upNoShapes: 'O arquivo não tem nenhuma forma (ponto, linha ou área).',
+    mapEmptyT: 'Nenhum mapa do My Maps ainda', mapEmptyB: 'Suba o KML do My Maps de 2027 e as áreas aparecem aqui pra todo mundo. Os pontos azuis são os nossos motoristas.',
+    mapsMoved: 'Os mapas do My Maps agora ficam na aba Mapa.', goMap: 'Ir pro Mapa',
+    mmTitle: 'Por mês (planilha)', mmSub: 'Motoristas que a Google pede em cada local, mês a mês. Clique no país pra abrir os locais e no local pra achar no mapa.',
+    mmPeak: 'Pico: {n} motoristas em {m} · {dm} motoristas-mês', mmOpenAll: 'Abrir todos', mmCloseAll: 'Fechar todos', mmTotal: 'Total', mmLocs: '{n} locais',
+    noGeoShort: 'Esse local não tem coordenada', radiusHint: 'Raio usado pra ligar cada motorista ao local 2027 mais perto',
     placeTitle: 'Locais sem coordenada', place: 'Posicionar', placing: 'Clique no mapa pra posicionar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pino', dragHint: 'Arraste o pino até o lugar certo e solte.', clearPin: 'Limpar posição',
     saved: 'Salvo', saving: 'Salvando…', saveErr: 'Não salvou: {e}',
@@ -445,6 +496,17 @@ const I18N = {
     dKeep: 'Se queda', dRelocate: 'Reubicar', dRelease: 'Sale', dUndecided: 'Por decidir',
     sgKeep: 'Sugerencia: se queda', sgExcess: 'Excedente en el lugar', sgFar: 'Lejos del alcance', sgNoscope: 'Sin alcance en el país', sgNogeo: 'Sin coordenada', sgInactive: 'Inactivo', sgNear: 'Cerca del alcance',
     lgDecided: 'Decidido', lgUndecided: 'Por decidir (borde = sugerencia)',
+    mapTitle: 'Mapa 2027 · My Maps', mapSub: 'Las áreas de My Maps valen para todo 2027. La demanda mes a mes de la planilla está debajo del mapa.',
+    mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mapLoading: 'cargando…', mapFail: 'no cargó — haz clic para reintentar',
+    upStep1: 'En <b>My Maps</b>, abre el mapa de 2027 → menú <b>⋮</b> → <b>Descargar KML</b> (KML o KMZ, da igual).',
+    upStep2: 'Elige el archivo aquí y haz clic en <b>Subir</b>. Queda guardado para todos los que abren el plan.',
+    upFile: 'Archivo (.kml / .kmz)', upGo: 'Subir', upPick: 'Elige el archivo primero.', upReading: 'Leyendo el archivo…', upSaving: 'Guardando…',
+    upDone: '“{l}” en el mapa · {n} formas', upNoShapes: 'El archivo no tiene ninguna forma (punto, línea o área).',
+    mapEmptyT: 'Todavía no hay mapas de My Maps', mapEmptyB: 'Sube el KML de My Maps de 2027 y las áreas aparecen aquí para todos. Los puntos azules son nuestros conductores.',
+    mapsMoved: 'Los mapas de My Maps ahora están en la pestaña Mapa.', goMap: 'Ir al Mapa',
+    mmTitle: 'Por mes (planilla)', mmSub: 'Conductores que Google pide en cada lugar, mes a mes. Haz clic en el país para abrir los lugares y en el lugar para verlo en el mapa.',
+    mmPeak: 'Pico: {n} conductores en {m} · {dm} conductores-mes', mmOpenAll: 'Abrir todos', mmCloseAll: 'Cerrar todos', mmTotal: 'Total', mmLocs: '{n} lugares',
+    noGeoShort: 'Este lugar no tiene coordenada', radiusHint: 'Radio usado para ligar cada conductor al lugar 2027 más cercano',
     placeTitle: 'Lugares sin coordenada', place: 'Ubicar', placing: 'Haz clic en el mapa para ubicar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pin', dragHint: 'Arrastra el pin al lugar correcto y suéltalo.', clearPin: 'Borrar posición',
     saved: 'Guardado', saving: 'Guardando…', saveErr: 'No se guardó: {e}',
@@ -537,6 +599,17 @@ const I18N = {
     dKeep: 'Stays', dRelocate: 'Relocate', dRelease: 'Leaves', dUndecided: 'Undecided',
     sgKeep: 'Suggest: stays', sgExcess: 'Extra at location', sgFar: 'Far from scope', sgNoscope: 'No scope in country', sgNogeo: 'No coordinates', sgInactive: 'Inactive', sgNear: 'Near scope',
     lgDecided: 'Decided', lgUndecided: 'Undecided (outline = suggestion)',
+    mapTitle: '2027 map · My Maps', mapSub: 'The My Maps areas cover all of 2027. The month-by-month demand from the sheet is below the map.',
+    mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mapLoading: 'loading…', mapFail: 'did not load — click to retry',
+    upStep1: 'In <b>My Maps</b>, open the 2027 map → <b>⋮</b> menu → <b>Download KML</b> (KML or KMZ, either works).',
+    upStep2: 'Pick the file here and click <b>Upload</b>. It is saved for everyone who opens the plan.',
+    upFile: 'File (.kml / .kmz)', upGo: 'Upload', upPick: 'Pick the file first.', upReading: 'Reading the file…', upSaving: 'Saving…',
+    upDone: '“{l}” on the map · {n} shapes', upNoShapes: 'The file has no shapes (point, line or area).',
+    mapEmptyT: 'No My Maps file yet', mapEmptyB: 'Upload the 2027 My Maps KML and the areas show up here for everyone. The blue dots are our drivers.',
+    mapsMoved: 'My Maps files now live in the Map tab.', goMap: 'Go to Map',
+    mmTitle: 'By month (sheet)', mmSub: 'Drivers Google asks for at each location, month by month. Click a country to open its locations and a location to find it on the map.',
+    mmPeak: 'Peak: {n} drivers in {m} · {dm} driver-months', mmOpenAll: 'Expand all', mmCloseAll: 'Collapse all', mmTotal: 'Total', mmLocs: '{n} locations',
+    noGeoShort: 'This location has no coordinates', radiusHint: 'Radius used to link each driver to the nearest 2027 location',
     placeTitle: 'Locations without coordinates', place: 'Place', placing: 'Click the map to place “{n}”', cancel: 'Cancel',
     movePin: 'Move pin', dragHint: 'Drag the pin to the right spot and drop it.', clearPin: 'Clear position',
     saved: 'Saved', saving: 'Saving…', saveErr: 'Not saved: {e}',
@@ -605,13 +678,15 @@ const I18N = {
 
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
-  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, month: -1, showDrivers: true, showRings: false, layers: {},
+  const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: false, hiddenMaps: {},
                 dq: '', dDec: '', dSugg: '', dSit: 'notInactive', lq: '', lSt: '',
                 fin: { rev: 0, var: 0, fix: 0, base: {} } };
   let p = def;
   try { p = Object.assign(def, JSON.parse(localStorage.getItem(CONFIG.prefsStore) || '{}')); } catch (e) {}
   if (!p.fin || typeof p.fin !== 'object') p.fin = { rev: 0, var: 0, fix: 0, base: {} };
   if (!p.fin.base || typeof p.fin.base !== 'object') p.fin.base = {};
+  if (!p.hiddenMaps || typeof p.hiddenMaps !== 'object') p.hiddenMaps = {};   // mapa do My Maps aparece por padrão
+  delete p.layers; delete p.month; delete p.showRings;   // prefs da versão antiga do mapa
   if (TABS.indexOf(p.tab) < 0) p.tab = 'overview';
   return p;
 }
@@ -1031,66 +1106,94 @@ function countryTable(locs, drs, slots) {
 }
 
 // ---------- mapa ----------
-const MAP = { map: null, layer: null, rings: null, kml: {}, kmlData: {}, placing: '', dragMarker: null, fitted: '' };
-function locColor(l, val) { return css({ ok: '--c-success', partial: '--c-warn', empty: '--c-danger', off: '--c-text-dim' }[val === 0 ? 'off' : l.status]); }
+// O mapa mostra o que está no My Maps (KML/KMZ que o Lucas sobe — vale pro ano inteiro de 2027) +
+// os nossos motoristas. Os locais da planilha ficam num liga/desliga (desligado por padrão); a
+// demanda mês a mês da planilha vai na tabela embaixo do mapa (renderMonths).
+const MAP = { map: null, layer: null, kmlRenderer: null, kml: {}, kmlData: {}, loading: {}, failed: {}, placing: '', dragMarker: null, fitted: '', focus: null, focusKey: '', open: null, up: { busy: false } };
+const DRIVER_COLOR = '#2563EB', FOCUS_COLOR = '#F59E0B';
+// país escolhido → só os mapas da região dele (ex.: Brasil não mostra o mapa da NA)
+function regionOfCc(cc) {
+  const l = M && M.scope.find(x => x.cc === cc);
+  if (l) return l.region;
+  const d = M && M.drivers.find(x => x.cc === cc);
+  return d ? d.region : '';
+}
+const mapsInFilter = () => {
+  const r = (P.country && regionOfCc(P.country)) || P.region;
+  return ((DATA && DATA.maps) || []).filter(m => r === 'ALL' || m.region === r);
+};
+const wantedMaps = () => mapsInFilter().filter(m => !P.hiddenMaps[m.fileId]).map(m => m.fileId);
+
+// cache dos GeoJSON no navegador (IndexedDB): o arquivo de um fileId nunca muda, então abre na hora
+const GEO_DB = {};
+function geoDb() {
+  if (!GEO_DB.p) GEO_DB.p = new Promise((ok, ko) => {
+    const r = indexedDB.open('p27-maps', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('g');
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  });
+  return GEO_DB.p;
+}
+async function geoGet(id) {
+  try { const db = await geoDb(); return await new Promise(ok => { const q = db.transaction('g').objectStore('g').get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); }
+  catch (e) { return null; }
+}
+async function geoPut(id, v) { try { const db = await geoDb(); db.transaction('g', 'readwrite').objectStore('g').put(v, id); } catch (e) {} }
+
 function renderMap() {
   if (!window.L) return;
   if (!MAP.map) {
     MAP.map = L.map('map', { zoomControl: true, worldCopyJump: true }).setView([20, -80], 3);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(MAP.map);
+    MAP.map.createPane('kml').style.zIndex = 390;   // áreas do My Maps por baixo dos motoristas
+    MAP.kmlRenderer = L.canvas({ pane: 'kml', padding: 0.5 });
     MAP.layer = L.layerGroup().addTo(MAP.map);
-    MAP.rings = L.layerGroup().addTo(MAP.map);
     MAP.map.on('click', onMapClick);
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
   const locs = fLocs(), drs = fDrivers().filter(d => !d.inactive && d.hasGeo);
-  const month = Number(P.month);
-  // controles
-  document.getElementById('map-ctrl').innerHTML = `
-    <div class="mbox"><label>${esc(t('mMonth'))} <select class="sel" data-act="mapMonth">
-      <option value="-1" ${month < 0 ? 'selected' : ''}>${esc(t('mPeak'))}</option>${[...Array(12)].map((_, i) => `<option value="${i}" ${month === i ? 'selected' : ''}>${esc(monthLabel(i))}</option>`).join('')}</select></label></div>
-    <div class="mbox"><label>${esc(t('mRadius'))} <input type="range" min="25" max="500" step="25" value="${M.radius}" data-act="radius"> <b class="num" id="radius-v">${fmt(M.radius)} km</b></label></div>
-    <div class="mbox"><label><input type="checkbox" data-act="showDrivers" ${P.showDrivers ? 'checked' : ''}> ${esc(t('mDrivers'))}</label>
-      <label><input type="checkbox" data-act="showRings" ${P.showRings ? 'checked' : ''}> ${esc(t('mRings'))}</label></div>
-    ${(DATA.maps || []).filter(m => P.region === 'ALL' || m.region === P.region).length ? `<div class="mbox">${esc(t('mLayers'))}: ${(DATA.maps || []).filter(m => P.region === 'ALL' || m.region === P.region)
-      .map(m => `<label><input type="checkbox" data-act="layer" data-v="${esc(m.fileId)}" ${P.layers[m.fileId] ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}</div>` : ''}`;
-  document.getElementById('map-legend').innerHTML = `<div class="mbox">
-    ${['ok', 'partial', 'empty', 'off'].map(s => `<span class="lg"><i style="background:${STATUS_COLOR[s]}"></i>${esc(t('st' + s[0].toUpperCase() + s.slice(1)))}</span>`).join('')}
-    ${P.showDrivers ? `<span class="lg dim" style="margin-top:4px">${esc(t('lgDecided'))}:</span>
-      ${['keep', 'relocate', 'release'].map(k => `<span class="lg"><i style="background:${DEC_COLOR[k]};width:9px;height:9px"></i>${esc(t('d' + k[0].toUpperCase() + k.slice(1)))}</span>`).join('')}
-      <span class="lg dim" style="margin-top:4px">${esc(t('lgUndecided'))}:</span>
-      ${['keep', 'excess', 'far'].map(k => `<span class="lg"><i style="background:var(--c-surface);border-color:${SUGG_COLOR[k]};width:9px;height:9px"></i>${esc(t('sg' + k[0].toUpperCase() + k.slice(1)))}</span>`).join('')}` : ''}
-  </div>`;
+  const maps = mapsInFilter();
+  document.getElementById('map-head').innerHTML = `<div class="card-h">
+      <div><div class="card-t">${esc(t('mapTitle'))}</div><div class="card-s">${esc(t('mapSub'))}</div></div>
+      <div class="map-tools">
+        <label class="tgl"><input type="checkbox" data-act="showDrivers" ${P.showDrivers ? 'checked' : ''}><span class="sw dot" style="background:${DRIVER_COLOR}"></span>${esc(t('mOurs'))}<span class="n">${drs.length}</span></label>
+        <label class="tgl"><input type="checkbox" data-act="showLocs" ${P.showLocs ? 'checked' : ''}><span class="sw dot" style="background:var(--c-text-muted)"></span>${esc(t('mLocs'))}<span class="n">${locs.length}</span></label>
+        <button class="btn primary" type="button" data-act="upOpen">⬆ ${esc(t('mapUp'))}</button>
+      </div></div>`;
+  renderMapLayersOnly();
+  const empty = document.getElementById('map-empty');
+  empty.hidden = maps.length > 0 || !document.getElementById('map-up').hidden;
+  if (!empty.hidden) empty.innerHTML = `<div class="mbox"><b>${esc(t('mapEmptyT'))}</b><span class="muted">${esc(t('mapEmptyB'))}</span>
+    <button class="btn primary" type="button" data-act="upOpen">⬆ ${esc(t('mapUp'))}</button></div>`;
   const noGeo = locs.filter(l => !l.hasGeo);
-  document.getElementById('map-side').innerHTML = noGeo.length ? `<div class="mbox"><b>${esc(t('placeTitle'))} (${noGeo.length})</b>
+  document.getElementById('map-side').innerHTML = noGeo.length && P.showLocs ? `<div class="mbox"><b>${esc(t('placeTitle'))} (${noGeo.length})</b>
     ${noGeo.slice(0, 60).map(l => `<div class="place-row"><span>${esc(l.location)} <span class="dim">${esc(l.cc)}</span></span><button class="btn sm" type="button" data-act="place" data-v="${esc(l.key)}">${esc(t('place'))}</button></div>`).join('')}</div>` : '';
-  // camadas
-  MAP.layer.clearLayers(); MAP.rings.clearLayers();
+  // pontos: locais da planilha (opcional) e motoristas por cima
+  MAP.layer.clearLayers();
   const pts = [];
   locs.filter(l => l.hasGeo).forEach(l => {
-    const val = month < 0 ? l.peak : l.m[month];
-    const col = locColor(l, val);
-    if (P.showRings) L.circle([l.lat, l.lng], { radius: M.radius * 1000, color: col, weight: 1, dashArray: '4 4', fill: false, interactive: false }).addTo(MAP.rings);
-    const mk = L.circleMarker([l.lat, l.lng], { radius: 6 + 3 * Math.sqrt(val || 0), color: css('--c-surface'), weight: 2, fillColor: col, fillOpacity: val ? 0.85 : 0.35 })
-      .bindTooltip(`<b>${esc(l.location)}</b><br>${esc(t('peak'))}: ${l.peak}${month >= 0 ? ` · ${esc(monthLabel(month))}: ${val}` : ''} · ${esc(t('covered'))}: ${l.covered}${l.gap ? ` · ${esc(t('gap'))}: ${l.gap}` : ''}`, { className: 'p27tip', direction: 'top', offset: [0, -6] })
-      .on('click', () => openLoc(l.key));
-    mk.addTo(MAP.layer);
     pts.push([l.lat, l.lng]);
+    if (!P.showLocs) return;
+    L.circleMarker([l.lat, l.lng], { radius: 4 + 1.6 * Math.sqrt(l.peak || 0), color: css('--c-surface'), weight: 1.5, fillColor: css('--c-text-muted'), fillOpacity: 0.8 })
+      .bindTooltip(locTip(l), { className: 'p27tip', direction: 'top', offset: [0, -4] })
+      .on('click', () => openLoc(l.key)).addTo(MAP.layer);
   });
-  if (P.showDrivers) drs.forEach(d => {
-    const dec = decOf(d);
-    const decided = dec !== 'undecided';
-    L.circleMarker([d.lat, d.lng], { radius: 4.5, weight: 2, color: decided ? css('--c-surface') : (SUGG_COLOR[d.sugg] || '#94A3B8'), fillColor: decided ? DEC_COLOR[dec] : css('--c-surface'), fillOpacity: 1 })
-      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc(d.city || '')}${d.nearest ? ' · ' + esc(d.nearest.loc.location) + ' ' + t('km', { d: fmt(d.nearest.dist) }) : ''}<br>${esc(decided ? t('d' + dec[0].toUpperCase() + dec.slice(1)) : t('sg' + (d.sugg || 'far')[0].toUpperCase() + (d.sugg || 'far').slice(1)))}`, { className: 'p27tip', direction: 'top' })
-      .on('click', () => openDriver(d.key)).addTo(MAP.layer);
+  drs.forEach(d => {
     pts.push([d.lat, d.lng]);
+    if (!P.showDrivers) return;
+    const dec = decOf(d);
+    L.circleMarker([d.lat, d.lng], { radius: 5, weight: 2, color: '#fff', fillColor: DRIVER_COLOR, fillOpacity: 1 })
+      .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', '))}${dec !== 'undecided' ? '<br>' + esc(t('d' + dec[0].toUpperCase() + dec.slice(1))) : ''}`, { className: 'p27tip', direction: 'top' })
+      .on('click', () => openDriver(d.key)).addTo(MAP.layer);
   });
-  // KML
-  Object.keys(MAP.kml).forEach(id => { if (!P.layers[id]) { MAP.map.removeLayer(MAP.kml[id]); delete MAP.kml[id]; } });
-  Object.keys(P.layers).forEach(id => { if (P.layers[id] && !MAP.kml[id] && (DATA.maps || []).some(m => m.fileId === id)) showKml(id); });
-  // enquadra quando o filtro muda
-  const fk = P.region + '|' + P.country + '|' + locs.length;
-  if (pts.length && MAP.fitted !== fk) { MAP.fitted = fk; MAP.map.fitBounds(L.latLngBounds(pts).pad(0.08), { maxZoom: 9 }); }
+  if (MAP.focusKey && MAP.focus) MAP.focus.bringToFront();
+  // camadas do My Maps
+  const want = wantedMaps();
+  Object.keys(MAP.kml).forEach(id => { if (want.indexOf(id) < 0) { MAP.map.removeLayer(MAP.kml[id]); delete MAP.kml[id]; } });
+  want.forEach(id => { if (!MAP.kml[id] && !MAP.loading[id] && !MAP.failed[id]) showKml(id); });
+  MAP.pts = pts;
+  renderMapLegend();
+  fitMap();
   const hint = document.getElementById('place-hint');
   hint.hidden = !MAP.placing;
   if (MAP.placing) {
@@ -1098,19 +1201,101 @@ function renderMap() {
     hint.innerHTML = `<div class="mbox">${esc(t('placing', { n: l ? l.location : '' }))} <button class="btn sm" type="button" data-act="placeCancel">${esc(t('cancel'))}</button></div>`;
   }
   document.getElementById('map').classList.toggle('placing', !!MAP.placing);
+  renderMonths();
+}
+function locTip(l) {
+  return `<b>${esc(l.location)}</b> <span style="opacity:.7">${esc(l.cc)}</span><br>${esc(t('peak'))}: ${l.peak} · ${l.m.map((v, i) => v ? esc(monthLabel(i)) + ' ' + v : '').filter(Boolean).join(', ') || '—'}`;
+}
+
+// cor de cada camada/pasta do My Maps: a do próprio KML; sem estilo, uma cor fixa por arquivo
+const LAYER_FALLBACK = ['#7C3AED', '#0891B2', '#DB2777', '#65A30D', '#EA580C', '#4F46E5'];
+function mapColor(id) {
+  const gj = MAP.kmlData[id];
+  const f = gj && (gj.features || []).find(x => x.properties && (x.properties.fill || x.properties.stroke || x.properties.icon));
+  if (f) return f.properties.fill || f.properties.stroke || f.properties.icon;
+  const ids = ((DATA && DATA.maps) || []).map(m => m.fileId);
+  return LAYER_FALLBACK[Math.max(0, ids.indexOf(id)) % LAYER_FALLBACK.length];
+}
+/** Legenda: nossos motoristas + as pastas (camadas) de cada mapa do My Maps com a cor delas. */
+function renderMapLegend() {
+  const rows = [];
+  if (P.showDrivers) rows.push(`<span class="lg"><i style="background:${DRIVER_COLOR}"></i>${esc(t('mOurs'))}</span>`);
+  if (P.showLocs) rows.push(`<span class="lg"><i style="background:${css('--c-text-muted')}"></i>${esc(t('mLocs'))}</span>`);
+  mapsInFilter().forEach(m => {
+    const gj = MAP.kml[m.fileId] && MAP.kmlData[m.fileId];
+    if (!gj) return;
+    const folders = {};
+    (gj.features || []).forEach(f => {
+      const p = f.properties || {}, k = p.folder || m.label;
+      if (!folders[k]) folders[k] = { c: p.fill || p.stroke || p.icon || mapColor(m.fileId), n: 0 };
+      folders[k].n++;
+    });
+    Object.keys(folders).slice(0, 12).forEach(k => rows.push(`<span class="lg"><i style="background:${folders[k].c};border-radius:3px"></i>${esc(k)} <span class="dim">${fmt(folders[k].n)}</span></span>`));
+  });
+  document.getElementById('map-legend').innerHTML = rows.length ? `<div class="mbox">${rows.join('')}</div>` : '';
+}
+/** Enquadra quando muda o filtro ou as camadas visíveis: país → os pontos dele; senão áreas do My Maps + pontos. */
+function fitMap() {
+  const want = wantedMaps();
+  const key = P.region + '|' + P.country + '|' + want.join(',');
+  if (MAP.fitted === key) return;
+  let b = MAP.pts && MAP.pts.length ? L.latLngBounds(MAP.pts) : null;
+  if (!P.country) {
+    if (want.some(id => MAP.loading[id] || (!MAP.kml[id] && !MAP.failed[id]))) return;   // espera as camadas
+    want.forEach(id => {
+      const lb = MAP.kml[id] && MAP.kml[id].getBounds();
+      if (lb && lb.isValid()) b = b ? b.extend(lb) : L.latLngBounds(lb.getSouthWest(), lb.getNorthEast());
+    });
+  }
+  if (!b) return;
+  MAP.fitted = key;
+  MAP.map.fitBounds(b.pad(0.05), { maxZoom: 9 });
 }
 async function showKml(id) {
+  MAP.loading[id] = true; delete MAP.failed[id];
+  if (P.tab === 'map') renderMapLayersOnly();
   try {
-    if (!MAP.kmlData[id]) { const r = await call({ type: 'getPlan2027Map', fileId: id }); MAP.kmlData[id] = JSON.parse(r.geojson); }
-    if (!P.layers[id] || MAP.kml[id]) return;
-    const accent = css('--c-accent');
+    if (!MAP.kmlData[id]) MAP.kmlData[id] = await geoGet(id);
+    if (!MAP.kmlData[id]) {
+      const r = await call({ type: 'getPlan2027Map', fileId: id });
+      MAP.kmlData[id] = JSON.parse(r.geojson);
+      geoPut(id, MAP.kmlData[id]);
+    }
+    delete MAP.loading[id];
+    if (MAP.kml[id] || wantedMaps().indexOf(id) < 0) return;
+    const fb = mapColor(id), meta = (DATA.maps || []).find(m => m.fileId === id) || {};
     MAP.kml[id] = L.geoJSON(MAP.kmlData[id], {
-      style: () => ({ color: accent, weight: 1.5, fillColor: accent, fillOpacity: 0.12 }),
-      pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 4, color: accent, weight: 1, fillOpacity: 0.6 }),
-      onEachFeature: (f, layer) => { const n = f.properties && (f.properties.name || f.properties.Name); if (n) layer.bindTooltip(esc(n), { className: 'p27tip' }); },
+      pane: 'kml',
+      style: f => {
+        const p = f.properties || {}, line = f.geometry && /Line/.test(f.geometry.type);
+        return { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(5, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.9,
+          fillColor: p.fill || p.stroke || fb, fillOpacity: p.fo != null ? Math.max(0.08, Math.min(0.45, Number(p.fo))) : 0.22 };
+      },
+      pointToLayer: (f, ll) => L.circleMarker(ll, { pane: 'kml', renderer: MAP.kmlRenderer, radius: 5, color: '#fff', weight: 1.5, fillColor: (f.properties || {}).icon || fb, fillOpacity: 0.95 }),
+      onEachFeature: (f, layer) => {
+        const p = f.properties || {};
+        const extra = Object.keys(p.x || {}).slice(0, 4).map(k => `${esc(k)}: ${esc(p.x[k])}`).join('<br>');
+        layer.bindTooltip(`<b>${esc(p.name || '—')}</b>${p.folder ? `<br><span style="opacity:.75">${esc(p.folder)}</span>` : ''}${extra ? '<br>' + extra : ''}<br><span style="opacity:.6">${esc(meta.label || '')}</span>`, { className: 'p27tip', sticky: true });
+      },
     }).addTo(MAP.map);
-    MAP.kml[id].bringToBack();
-  } catch (e) { toast(e.message, true); delete P.layers[id]; savePrefs(); }
+  } catch (e) {
+    console.warn('[Plano 2027] mapa ' + id, e);
+    delete MAP.loading[id]; MAP.failed[id] = e.message || 'erro';
+  }
+  if (P.tab === 'map') { renderMapLayersOnly(); renderMapLegend(); fitMap(); }
+}
+/** Redesenha só os chips das camadas (sem mexer nos pontos nem na tabela). */
+function renderMapLayersOnly() {
+  if (!MAP.map) return;
+  const host = document.getElementById('map-layers');
+  if (!host) return;
+  host.innerHTML = mapsInFilter().map(m => {
+    const on = !P.hiddenMaps[m.fileId], err = MAP.failed[m.fileId];
+    return `<span class="lchip ${on ? '' : 'off'} ${err ? 'err' : ''}" title="${esc(m.filename)} · ${esc(timeLabel(m.at))}${m.by ? ' · ' + esc(t('by', { u: m.by })) : ''}">
+      <label><input type="checkbox" data-act="layer" data-v="${esc(m.fileId)}" ${on ? 'checked' : ''}><span class="sw" style="background:${mapColor(m.fileId)}"></span>${esc(m.label)}
+        <span class="n">${P.region === 'ALL' ? esc(m.region) + ' · ' : ''}${MAP.loading[m.fileId] ? esc(t('mapLoading')) : err ? esc(t('mapFail')) : esc(t('features', { n: fmt(m.features) }))}</span></label>
+      <button class="x" type="button" data-act="mapDel" data-v="${esc(m.fileId)}" title="${esc(t('del'))}">✕</button></span>`;
+  }).join('');
 }
 async function onMapClick(e) {
   if (!MAP.placing) return;
@@ -1125,6 +1310,119 @@ async function saveGeo(key, lat, lng) {
   renderAll();
   try { await call({ type: 'savePlan2027Geo', key, lat: l.lat, lng: l.lng, by: USER && USER.username }); saveCache(); toast(t('saved')); }
   catch (e) { Object.assign(l, prev); renderAll(); toast(t('saveErr', { e: e.message }), true); }
+}
+
+// ---------- mapa: demanda mês a mês da planilha (embaixo do mapa) ----------
+function renderMonths() {
+  const el = document.getElementById('map-months');
+  const locs = fLocs();
+  if (!locs.length) {
+    el.innerHTML = `<div class="card"><div class="state"><div class="card-t">${esc(t('emptyTitle'))}</div><p class="muted">${esc(t('emptyText'))}</p>
+      <button class="btn primary" type="button" data-act="tab" data-v="import">${esc(t('goImport'))}</button></div></div>`;
+    return;
+  }
+  const ccs = [...new Set(locs.map(l => l.cc))].sort((a, b) => ccName(a).localeCompare(ccName(b), LOCALE()));
+  if (!MAP.open) MAP.open = new Set();
+  const isOpen = cc => ccs.length === 1 || MAP.open.has(cc);
+  const tot = monthlyNeed(locs), peak = Math.max(0, ...tot), dm = tot.reduce((a, b) => a + b, 0);
+  const maxLoc = Math.max(1, ...locs.map(l => l.peak));
+  const maxCc = Math.max(1, ...ccs.map(cc => Math.max(0, ...monthlyNeed(locs.filter(l => l.cc === cc)))));
+  const heat = (v, max) => v ? `<span class="heat" style="background:color-mix(in srgb, var(--c-primary) ${Math.round(12 + 60 * v / max)}%, transparent);color:${v / max > .55 ? '#fff' : 'var(--c-text)'}">${fmt(v)}</span>` : '<span class="dim">·</span>';
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  let body = `<tr class="tot"><td>${esc(t('mmTotal'))}<span class="sub" style="font-weight:400">${esc(t('mmLocs', { n: fmt(locs.length) }))}</span></td>
+    <td class="r">${fmt(sum(locs.map(l => l.km)))}</td>${tot.map(v => `<td class="m">${v ? fmt(v) : '<span class="dim">·</span>'}</td>`).join('')}<td class="r">${fmt(peak)}</td><td class="r">${fmt(dm)}</td></tr>`;
+  ccs.forEach(cc => {
+    const L = locs.filter(l => l.cc === cc).sort((a, b) => b.peak - a.peak || a.location.localeCompare(b.location));
+    const n = monthlyNeed(L), open = isOpen(cc);
+    body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}<span class="sub" style="font-weight:400;padding-left:16px">${esc(t('mmLocs', { n: L.length }))}</span></td>
+      <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map(v => `<td class="m">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
+    if (open) L.forEach(l => {
+      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}</td>
+        <td class="r">${fmt(l.km)}</td>${l.m.map(v => `<td class="m">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
+    });
+  });
+  const allOpen = ccs.every(isOpen);
+  el.innerHTML = `<div class="card"><div class="card-h">
+      <div><div class="card-t">${esc(t('mmTitle'))}</div><div class="card-s">${esc(t('mmSub'))}</div></div>
+      <div class="row"><span class="muted" style="font-size:13px">${esc(t('mmPeak', { n: fmt(peak), m: peak ? monthLabel(tot.indexOf(peak)) : '—', dm: fmt(dm) }))}</span>
+        ${ccs.length > 1 ? `<button class="btn sm" type="button" data-act="mAll" data-v="${allOpen ? 'close' : 'open'}">${esc(allOpen ? t('mmCloseAll') : t('mmOpenAll'))}</button>` : ''}</div></div>
+    <div class="card-b tbl-wrap"><table class="tbl"><thead><tr><th>${esc(t('cLocation'))}</th><th class="r">${esc(t('cKm'))}</th>
+      ${[...Array(12)].map((_, i) => `<th class="m">${esc(monthLabel(i))}</th>`).join('')}<th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cDm'))}</th></tr></thead>
+      <tbody>${body}</tbody></table></div></div>`;
+}
+/** Clique num local da tabela: sobe até o mapa e marca o local. */
+function focusLoc(key) {
+  const l = M.byKey[key];
+  if (!l) return;
+  if (!l.hasGeo) { toast(t('noGeoShort'), true); return; }
+  MAP.focusKey = key;
+  if (MAP.focus) MAP.map.removeLayer(MAP.focus);
+  MAP.focus = L.circleMarker([l.lat, l.lng], { radius: 12, color: FOCUS_COLOR, weight: 3, fill: false })
+    .bindTooltip(locTip(l), { permanent: true, direction: 'top', offset: [0, -10], className: 'p27tip' }).addTo(MAP.map);
+  const top = document.querySelector('.top');
+  const off = top && getComputedStyle(top).position === 'sticky' ? top.offsetHeight + 10 : 10;
+  window.scrollTo({ top: document.querySelector('.map-card .map-wrap').getBoundingClientRect().top + scrollY - off, behavior: 'smooth' });
+  MAP.map.setView([l.lat, l.lng], Math.max(MAP.map.getZoom(), 8));
+  renderMonths();
+}
+
+// ---------- mapa: subir KML/KMZ do My Maps ----------
+function openUpload() {
+  const el = document.getElementById('map-up');
+  if (!el.hidden) { el.querySelector('input[type="file"]').click(); return; }
+  const reg = P.region !== 'ALL' ? P.region : 'NA';
+  el.innerHTML = `<ol><li>${t('upStep1')}</li><li>${t('upStep2')}</li></ol>
+    <div class="row" style="align-items:flex-end">
+      <label class="field">${esc(t('region'))}<select class="sel" id="up-region">${REGIONS.map(r => `<option ${r === reg ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
+      <label class="field">${esc(t('upFile'))}<input type="file" id="up-file" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"></label>
+      <label class="field">${esc(t('mapLabel'))}<input type="text" id="up-label" maxlength="80"></label>
+      <button class="btn primary" type="button" data-act="upGo" id="up-go">${esc(t('upGo'))}</button>
+      <button class="btn" type="button" data-act="upClose">${esc(t('cancel'))}</button>
+    </div><p id="up-msg" style="margin-top:8px" hidden></p>`;
+  el.hidden = false;
+  document.getElementById('map-empty').hidden = true;
+  const f = document.getElementById('up-file');
+  f.addEventListener('change', () => {
+    const lb = document.getElementById('up-label');
+    if (f.files[0] && !lb.value) lb.value = f.files[0].name.replace(/\.[^.]+$/, '');
+  });
+  el.scrollIntoView({ block: 'nearest' });
+}
+function upMsg(html) { const m = document.getElementById('up-msg'); if (m) { m.hidden = !html; m.innerHTML = html || ''; } }
+async function uploadKml() {
+  if (MAP.up.busy) return;
+  const file = document.getElementById('up-file').files[0];
+  if (!file) { upMsg(`<span class="bad-c">${esc(t('upPick'))}</span>`); return; }
+  const region = document.getElementById('up-region').value;
+  const btn = document.getElementById('up-go');
+  MAP.up.busy = true; btn.disabled = true; btn.textContent = t('upReading'); upMsg('');
+  try {
+    const gj = await fileToGeoJSON(file);
+    const label = document.getElementById('up-label').value.trim() || gj.docName || file.name.replace(/\.[^.]+$/, '');
+    slimGeo(gj);
+    const n = (gj.features || []).length;
+    if (!n) throw new Error(t('upNoShapes'));
+    const text = JSON.stringify({ type: 'FeatureCollection', features: gj.features }), mb = text.length / 1048576;
+    if (mb > 25) throw new Error(t('mapTooBig', { mb: mb.toFixed(1) }));
+    btn.textContent = t('upSaving');
+    const r = await call({ type: 'savePlan2027Map', region, label, filename: file.name, geojson: text, features: n, by: USER && USER.username });
+    MAP.kmlData[r.fileId] = JSON.parse(text); geoPut(r.fileId, MAP.kmlData[r.fileId]);
+    delete P.hiddenMaps[r.fileId]; savePrefs();
+    // aparece na hora (sem esperar o reload do plano) e enquadra nele
+    DATA.maps = [{ at: new Date().toISOString(), region, label, filename: file.name, fileId: r.fileId, features: n, by: USER && USER.username }].concat(DATA.maps || []);
+    if (P.region !== 'ALL' && P.region !== region) { P.region = region; P.country = ''; savePrefs(); }
+    document.getElementById('map-up').hidden = true;
+    MAP.fitted = '';
+    renderAll();
+    toast(t('upDone', { l: label, n: fmt(n) }));
+    load();
+  } catch (e) {
+    upMsg(`<span class="bad-c">${esc(e.message)}</span>`);
+  } finally {
+    MAP.up.busy = false;
+    const b = document.getElementById('up-go');
+    if (b) { b.disabled = false; b.textContent = t('upGo'); }
+  }
 }
 
 // ---------- motoristas ----------
@@ -1156,6 +1454,7 @@ function renderDrivers() {
     <div class="filters">
       <input class="search" type="search" data-act="dq" placeholder="${esc(t('search'))}" value="${esc(P.dq)}">
       ${decChips} ${suggOpts} ${sitOpts}
+      <label class="rad" title="${esc(t('radiusHint'))}">${esc(t('mRadius'))} <input type="range" min="25" max="500" step="25" value="${M.radius}" data-act="radius"> <b class="num" id="radius-v">${fmt(M.radius)} km</b></label>
       <span class="spacer"></span>
       ${bulkKeep.length ? `<button class="btn" type="button" data-act="bulk" data-v="keep" data-n="${bulkKeep.length}">${esc(t('bulkKeep', { n: bulkKeep.length }))}</button>` : ''}
       ${bulkFar.length ? `<button class="btn" type="button" data-act="bulk" data-v="release" data-n="${bulkFar.length}">${esc(t('bulkFar', { n: bulkFar.length }))}</button>` : ''}
@@ -1618,7 +1917,7 @@ async function setDecision(keys, decision, extra) {
 }
 
 // ---------- importar ----------
-const IMP = { parsed: null, file: '', busy: '', msg: '', progress: 0, geoLeft: 0, mapMsg: '', mapBusy: false };
+const IMP = { parsed: null, file: '', busy: '', msg: '', progress: 0, geoLeft: 0 };
 function renderImport() {
   const el = document.getElementById('v-import');
   const p = IMP.parsed;
@@ -1639,18 +1938,10 @@ function renderImport() {
       ${imps.length ? `<ul class="plain">${imps.map(i => `<li><b>${esc(i.region)}</b> ${esc(i.countries)} · ${esc(i.file)} · ${i.locations} ${esc(t('cLocs').toLowerCase())}, ${i.slots} ${esc(t('cSlots').toLowerCase())} <span class="dim">· ${esc(timeLabel(i.at))}${i.by ? ' · ' + esc(t('by', { u: i.by })) : ''}</span></li>`).join('')}</ul>` : `<p class="muted">${esc(t('noImports'))}</p>`}
     </div></div>
     </div>
-    <div class="card"><div class="card-h"><div><div class="card-t">${esc(t('mapsTitle'))}</div><div class="card-s">${esc(t('mapsHow'))}</div></div></div>
+    <div class="card"><div class="card-h"><div><div class="card-t">My Maps</div><div class="card-s">${esc(t('mapsMoved'))}</div></div></div>
       <div class="card-b">
-        <div class="row" style="align-items:flex-end">
-          <label class="field">${esc(t('region'))}<select class="sel" id="map-region">${REGIONS.map(r => `<option ${r === (P.region === 'ALL' ? 'NA' : P.region) ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-          <label class="field">${esc(t('mapLabel'))}<input type="text" id="map-label" maxlength="80"></label>
-          <label class="field">${esc(t('mapFile'))}<input type="file" id="map-file" accept=".kml,.kmz,.geojson,.json"></label>
-          <button class="btn primary" type="button" data-act="mapUpload" ${IMP.mapBusy ? 'disabled' : ''}>${esc(IMP.mapBusy ? t('mapUploading') : t('mapUpload'))}</button>
-        </div>
-        ${IMP.mapMsg ? `<p style="margin-top:8px">${IMP.mapMsg}</p>` : ''}
-        <div style="margin-top:12px">${maps.length ? maps.map(m => `<div class="li"><div class="nm"><b style="cursor:default">${esc(m.label)}</b>
-          <span class="dim" style="font-size:12px">${esc(m.region)} · ${esc(m.filename)} · ${esc(t('features', { n: m.features }))} · ${esc(timeLabel(m.at))}</span></div>
-          <button class="btn sm danger" type="button" data-act="mapDel" data-v="${esc(m.fileId)}">${esc(t('del'))}</button></div>`).join('') : `<p class="muted">${esc(t('noMaps'))}</p>`}</div>
+        ${maps.length ? `<ul class="plain" style="margin-bottom:10px">${maps.map(m => `<li><b>${esc(m.label)}</b> <span class="dim">· ${esc(m.region)} · ${esc(t('features', { n: fmt(m.features) }))} · ${esc(timeLabel(m.at))}</span></li>`).join('')}</ul>` : `<p class="muted" style="margin-bottom:10px">${esc(t('noMaps'))}</p>`}
+        <button class="btn primary" type="button" data-act="tab" data-v="map">${esc(t('goMap'))}</button>
       </div></div>
     </div>`;
   const drop = document.getElementById('drop'), inp = document.getElementById('xlsx-in');
@@ -1842,33 +2133,92 @@ async function fileToGeoJSON(file) {
     kml = await f.async('text');
   } else kml = await file.text();
   await loadScript(CONFIG.libs.togeojson);
-  return toGeoJSON.kml(new DOMParser().parseFromString(kml, 'text/xml'));
-}
-function slimGeo(gj) {
-  const round = c => Array.isArray(c[0]) ? c.map(round) : [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
-  (gj.features || []).forEach(f => {
-    if (f.geometry && f.geometry.coordinates) f.geometry.coordinates = round(f.geometry.coordinates);
-    if (f.geometry && f.geometry.geometries) f.geometry.geometries.forEach(g => { if (g.coordinates) g.coordinates = round(g.coordinates); });
-    const p = f.properties || {};
-    f.properties = { name: p.name || p.Name || '', description: String(p.description || '').replace(/<[^>]*>/g, ' ').slice(0, 300) };
-  });
+  const dom = new DOMParser().parseFromString(kml, 'text/xml');
+  if (dom.getElementsByTagName('parsererror').length) throw new Error('KML inválido');
+  annotateKml(dom);
+  const gj = toGeoJSON.kml(dom);
+  const doc = dom.getElementsByTagName('Document')[0];
+  gj.docName = doc ? childText(doc, 'name') : '';
   return gj;
 }
-async function uploadMap() {
-  const file = document.getElementById('map-file').files[0];
-  if (!file) return;
-  const region = document.getElementById('map-region').value, label = document.getElementById('map-label').value.trim() || file.name.replace(/\.[^.]+$/, '');
-  IMP.mapBusy = true; IMP.mapMsg = ''; renderImport();
-  try {
-    const gj = slimGeo(await fileToGeoJSON(file));
-    const text = JSON.stringify(gj), mb = text.length / 1048576;
-    if (mb > 25) throw new Error(t('mapTooBig', { mb: mb.toFixed(1) }));
-    const r = await call({ type: 'savePlan2027Map', region, label, filename: file.name, geojson: text, features: (gj.features || []).length, by: USER && USER.username });
-    MAP.kmlData[r.fileId] = gj; P.layers[r.fileId] = true; savePrefs();
-    IMP.mapMsg = esc(t('saved')) + ' · ' + esc(t('features', { n: (gj.features || []).length }));
-    await load();
-  } catch (e) { IMP.mapMsg = `<span class="bad-c">${esc(e.message)}</span>`; }
-  finally { IMP.mapBusy = false; renderImport(); }
+// --- KML do My Maps: pasta (camada) e cor de cada forma ---
+// O togeojson não guarda a pasta e lê pouco do estilo (StyleMap normal/highlight do My Maps), então
+// antes de converter cada Placemark ganha ExtendedData com __folder/__stroke/__fill… resolvidos aqui.
+function childText(el, tag) {
+  for (let n = el.firstElementChild; n; n = n.nextElementSibling) if (n.localName === tag) return (n.textContent || '').trim();
+  return '';
+}
+/** KML usa aabbggrr → { c: '#rrggbb', a: 0..1 } */
+function kmlColor(v) {
+  const s = String(v || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{8}$/i.test(s)) return null;
+  return { c: '#' + s.slice(6, 8) + s.slice(4, 6) + s.slice(2, 4), a: Math.round(parseInt(s.slice(0, 2), 16) / 255 * 100) / 100 };
+}
+function annotateKml(dom) {
+  const byId = {}, mapsTo = {};
+  Array.from(dom.getElementsByTagName('Style')).forEach(s => { const id = s.getAttribute('id'); if (id) byId[id] = s; });
+  Array.from(dom.getElementsByTagName('StyleMap')).forEach(sm => {
+    const id = sm.getAttribute('id'); if (!id) return;
+    const pairs = Array.from(sm.getElementsByTagName('Pair'));
+    const pair = pairs.find(p => childText(p, 'key') === 'normal') || pairs[0];
+    if (pair) mapsTo[id] = childText(pair, 'styleUrl').split('#').pop();
+  });
+  const styleFor = pm => {
+    for (let n = pm.firstElementChild; n; n = n.nextElementSibling) if (n.localName === 'Style') return n;
+    let id = childText(pm, 'styleUrl').split('#').pop();
+    if (mapsTo[id]) id = mapsTo[id];
+    return byId[id] || null;
+  };
+  const ns = dom.documentElement.namespaceURI;
+  const mk = tag => ns ? dom.createElementNS(ns, tag) : dom.createElement(tag);
+  Array.from(dom.getElementsByTagName('Placemark')).forEach(pm => {
+    const add = {};
+    for (let p = pm.parentNode; p && p.nodeType === 1; p = p.parentNode) if (p.localName === 'Folder') { add.__folder = childText(p, 'name'); break; }
+    const st = styleFor(pm);
+    if (st) {
+      const sub = tag => st.getElementsByTagName(tag)[0];
+      const ls = sub('LineStyle'), ps = sub('PolyStyle'), is = sub('IconStyle');
+      const lc = ls && kmlColor(childText(ls, 'color')), pc = ps && kmlColor(childText(ps, 'color')), ic = is && kmlColor(childText(is, 'color'));
+      if (lc) add.__stroke = lc.c;
+      if (ls && childText(ls, 'width')) add.__sw = childText(ls, 'width');
+      if (pc) { add.__fill = pc.c; add.__fo = String(ps && childText(ps, 'fill') === '0' ? 0 : pc.a); }
+      if (ic) add.__icon = ic.c;
+    }
+    if (!Object.keys(add).length) return;
+    let ed = null;
+    for (let n = pm.firstElementChild; n; n = n.nextElementSibling) if (n.localName === 'ExtendedData') ed = n;
+    if (!ed) { ed = mk('ExtendedData'); pm.appendChild(ed); }
+    Object.keys(add).forEach(k => { const d = mk('Data'); d.setAttribute('name', k); const v = mk('value'); v.textContent = add[k]; d.appendChild(v); ed.appendChild(d); });
+  });
+}
+/** Enxuga pra caber no Drive/backend: coordenada com 5 casas (~1 m), sem altitude, e só as propriedades úteis. */
+const GEO_SKIP = /^(name|description|styleUrl|styleHash|styleMapHash|stroke|stroke-opacity|stroke-width|fill|fill-opacity|icon|gx_media_links|__.*)$/i;
+function slimGeo(gj) {
+  const round = c => Array.isArray(c[0]) ? c.map(round) : [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
+  gj.features = (gj.features || []).filter(f => f && f.geometry);
+  gj.features.forEach(f => {
+    if (f.geometry.coordinates) f.geometry.coordinates = round(f.geometry.coordinates);
+    if (f.geometry.geometries) f.geometry.geometries.forEach(g => { if (g.coordinates) g.coordinates = round(g.coordinates); });
+    const p = f.properties || {}, o = { name: String(p.name || p.Name || '').slice(0, 120) };
+    const desc = String(p.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (desc) o.description = desc;
+    if (p.__folder) o.folder = String(p.__folder).slice(0, 80);
+    const stroke = p.__stroke || p.stroke, fill = p.__fill || p.fill;
+    if (stroke) o.stroke = stroke;
+    if (fill) o.fill = fill;
+    const sw = Number(p.__sw || p['stroke-width']); if (sw > 0) o.sw = sw;
+    const fo = Number(p.__fo != null ? p.__fo : p['fill-opacity']); if (isFinite(fo) && (p.__fo != null || p['fill-opacity'] != null)) o.fo = fo;
+    if (p.__icon) o.icon = p.__icon;
+    // colunas da tabela do My Maps (ex.: collection_area_name) — só texto curto, pro tooltip
+    const x = {};
+    Object.keys(p).filter(k => !GEO_SKIP.test(k)).forEach(k => {
+      const v = String(p[k] == null ? '' : p[k]).trim();
+      if (v && v.length <= 80 && Object.keys(x).length < 6) x[k] = v;
+    });
+    if (Object.keys(x).length) o.x = x;
+    f.properties = o;
+  });
+  return gj;
 }
 
 // ---------- eventos ----------
@@ -1927,11 +2277,23 @@ document.addEventListener('click', async e => {
     const n = M ? M.scope.filter(l => !l.hasGeo && l.geo !== 'not found' && l.geo !== 'manual').length : 0;
     try { IMP.msg = ''; await geocodeLoop(n); } catch (err) { IMP.busy = ''; IMP.msg = `<span class="bad-c">${esc(err.message)}</span>`; renderImport(); }
   }
-  else if (act === 'mapUpload') uploadMap();
+  else if (act === 'upOpen') openUpload();
+  else if (act === 'upClose') { document.getElementById('map-up').hidden = true; renderMap(); }
+  else if (act === 'upGo') uploadKml();
+  else if (act === 'mOpen') { if (!MAP.open) MAP.open = new Set(); MAP.open.has(v) ? MAP.open.delete(v) : MAP.open.add(v); renderMonths(); }
+  else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); renderMonths(); }
+  else if (act === 'mFocus') focusLoc(a.dataset.key);
   else if (act === 'mapDel') {
-    if (CONFIRM.map !== v) { CONFIRM.map = v; a.textContent = t('delQ'); clearTimeout(CONFIRM.mt); CONFIRM.mt = setTimeout(() => { CONFIRM.map = ''; renderImport(); }, 4000); return; }
+    if (CONFIRM.map !== v) { CONFIRM.map = v; a.textContent = t('delQ'); clearTimeout(CONFIRM.mt); CONFIRM.mt = setTimeout(() => { CONFIRM.map = ''; renderView(); }, 4000); return; }
     CONFIRM.map = '';
-    try { await call({ type: 'deletePlan2027Map', fileId: v }); delete P.layers[v]; savePrefs(); if (MAP.kml[v]) { MAP.map.removeLayer(MAP.kml[v]); delete MAP.kml[v]; } await load(); }
+    try {
+      await call({ type: 'deletePlan2027Map', fileId: v });
+      delete P.hiddenMaps[v]; savePrefs();
+      if (MAP.kml[v]) { MAP.map.removeLayer(MAP.kml[v]); delete MAP.kml[v]; }
+      delete MAP.kmlData[v]; delete MAP.failed[v];
+      DATA.maps = (DATA.maps || []).filter(m => m.fileId !== v); saveCache();
+      renderView(); load();
+    }
     catch (err) { toast(err.message, true); }
   }
 });
@@ -1940,10 +2302,14 @@ document.addEventListener('change', e => {
   const act = a.dataset.act;
   if (act === 'dSit') { P.dSit = a.value; savePrefs(); renderDrivers(); }
   else if (act === 'dSugg') { P.dSugg = a.value; savePrefs(); renderDrivers(); }
-  else if (act === 'mapMonth') { P.month = Number(a.value); savePrefs(); renderMap(); }
   else if (act === 'showDrivers') { P.showDrivers = a.checked; savePrefs(); renderMap(); }
-  else if (act === 'showRings') { P.showRings = a.checked; savePrefs(); renderMap(); }
-  else if (act === 'layer') { P.layers[a.dataset.v] = a.checked; savePrefs(); renderMap(); }
+  else if (act === 'showLocs') { P.showLocs = a.checked; savePrefs(); renderMap(); }
+  else if (act === 'layer') {
+    const id = a.dataset.v;
+    if (MAP.failed[id]) { delete MAP.failed[id]; delete P.hiddenMaps[id]; }   // não carregou: clicar = tentar de novo
+    else if (a.checked) delete P.hiddenMaps[id]; else P.hiddenMaps[id] = true;
+    savePrefs(); renderMap();
+  }
   else if (act === 'radius') { P.radius = Number(a.value); savePrefs(); renderAll(); }
   else if (act === 'finBase') {
     const v = Number(String(a.value).replace(',', '.'));
