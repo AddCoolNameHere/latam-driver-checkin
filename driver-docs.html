@@ -712,6 +712,9 @@
     </div>
   </div>
 
+  <!-- EUA/Canadá: nunca pedir SSN/SIN aqui (texto vem de refreshDocLabels) -->
+  <div id="ssn-warn" class="alert" role="note" style="display:none;"></div>
+
   <div class="field">
     <label id="doc-number-label">CPF</label>
     <input type="text" id="doc-number-input" inputmode="numeric" autocomplete="off" placeholder="">
@@ -835,6 +838,10 @@ const I18N = {
     errFileTooBig: 'Arquivo muito grande (máx. {mb} MB)',
     errFileRead: 'Não deu para ler essa foto. Tente outra.',
     processing: 'Processando foto...',
+    // EUA / Canadá
+    noSsnHint: 'Não digite seu SSN (Social Security Number) aqui. Use o número da sua State ID ou do passaporte.',
+    noSinHint: 'Não digite seu SIN (Social Insurance Number) aqui. Use o número do seu documento provincial ou do passaporte.',
+    errLooksLikeSsn: 'Isso parece um SSN. Não envie o SSN — use o número da State ID ou do passaporte.',
   },
   es: {
     brandSub: 'Documentos',
@@ -879,6 +886,9 @@ const I18N = {
     errFileTooBig: 'Archivo muy grande (máx. {mb} MB)',
     errFileRead: 'No se pudo leer esa foto. Probá con otra.',
     processing: 'Procesando foto...',
+    noSsnHint: 'No escribas tu SSN (Social Security Number) acá. Usá el número de tu State ID o de tu pasaporte.',
+    noSinHint: 'No escribas tu SIN (Social Insurance Number) acá. Usá el número de tu documento provincial o de tu pasaporte.',
+    errLooksLikeSsn: 'Esto parece un SSN. No envíes el SSN — usá el número de tu State ID o de tu pasaporte.',
   },
   en: {
     brandSub: 'Documents',
@@ -923,6 +933,9 @@ const I18N = {
     errFileTooBig: 'File too big (max {mb} MB)',
     errFileRead: 'Could not read that photo. Try another one.',
     processing: 'Processing photo...',
+    noSsnHint: 'Do not enter your SSN (Social Security Number). Use your State ID or passport number.',
+    noSinHint: 'Do not enter your SIN (Social Insurance Number). Use your provincial ID or passport number.',
+    errLooksLikeSsn: 'This looks like an SSN. Do not send your SSN — use your State ID or passport number.',
   },
 };
 
@@ -939,12 +952,20 @@ const COUNTRY_META = {
   paraguay:  { flag: '🇵🇾', name: { pt: 'Paraguai', es: 'Paraguay', en: 'Paraguay' }, doc: 'Cédula de identidad',    license: { pt: 'Licencia de conducir', es: 'Licencia de conducir', en: 'Licencia de conducir' } },
   ecuador:   { flag: '🇪🇨', name: { pt: 'Equador', es: 'Ecuador', en: 'Ecuador' },    doc: 'Cédula de identidad',    license: { pt: 'Licencia de conducir', es: 'Licencia de conducir', en: 'Licencia de conducir' } },
   bolivia:   { flag: '🇧🇴', name: { pt: 'Bolívia', es: 'Bolivia', en: 'Bolivia' },    doc: 'Cédula de identidad',    license: { pt: 'Licencia de conducir', es: 'Licencia de conducir', en: 'Licencia de conducir' } },
+  // América do Norte (dez/2026) — NUNCA pedir SSN/SIN (ver #ssn-warn)
+  'united states': { flag: '🇺🇸', name: { pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' }, doc: 'State ID or Passport', license: { pt: "Driver's license", es: "Driver's license", en: "Driver's license" } },
+  canada:    { flag: '🇨🇦', name: { pt: 'Canadá', es: 'Canadá', en: 'Canada' },       doc: 'Provincial ID or Passport', license: { pt: "Driver's license", es: "Driver's license", en: "Driver's license" } },
 };
 
 function normCountry(raw) {
-  return String(raw || '')
+  const n = String(raw || '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .trim().toLowerCase();
+  // Apelidos de EUA que chegam da HR ("USA", "U.S.", "EUA", "EEUU", "Estados Unidos"…)
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n.replace(/\./g, '').replace(/\s+/g, ' '))) {
+    return 'united states';
+  }
+  return n;
 }
 
 function countryMeta(raw) {
@@ -1170,9 +1191,27 @@ function refreshDocLabels() {
   const docInput = document.getElementById('doc-number-input');
   docInput.placeholder = isBrazil() ? '000.000.000-00' : '';
   docInput.setAttribute('inputmode', isBrazil() ? 'numeric' : 'text');
+
+  // EUA/Canadá: habilitação tem letras (ex: "A1234567") — teclado numérico não deixava digitar.
+  const na = northAmericaKey();
+  document.getElementById('license-number-input').setAttribute('inputmode', na ? 'text' : 'numeric');
+
+  // Aviso fixo: nunca digitar SSN (EUA) / SIN (Canadá) neste formulário.
+  const warn = document.getElementById('ssn-warn');
+  if (warn) {
+    warn.textContent = na === 'united states' ? t('noSsnHint') : na === 'canada' ? t('noSinHint') : '';
+    warn.style.display = na ? '' : 'none';
+  }
 }
 
 function isBrazil() { return normCountry(state.selectedCountry) === 'brazil'; }
+/** 'united states' | 'canada' | '' — países onde o documento NUNCA pode ser o SSN/SIN. */
+function northAmericaKey() {
+  const k = normCountry(state.selectedCountry);
+  return k === 'united states' || k === 'canada' ? k : '';
+}
+/** Formato clássico de SSN (123-45-6789): passaporte/State ID não vêm assim. */
+function looksLikeSsn(raw) { return /^\d{3}[-\s]\d{2}[-\s]\d{4}$/.test(String(raw || '').trim()); }
 
 document.getElementById('step-3-back').addEventListener('click', () => goToStep(2));
 
@@ -1365,6 +1404,7 @@ async function submitDocs() {
 
   if (!docNumber) { showFieldError('doc-number', t('errFillDoc')); return; }
   if (isBrazil() && !isValidCpf(docNumber)) { showFieldError('doc-number', t('errInvalidCpf')); return; }
+  if (northAmericaKey() === 'united states' && looksLikeSsn(docNumber)) { showFieldError('doc-number', t('errLooksLikeSsn')); return; }
   if (!licenseNumber) { showFieldError('license-number', t('errFillLicense')); return; }
   if (!state.photos['cnh-frente'] || !state.photos['cnh-verso']) {
     const err = document.getElementById('photos-error');
@@ -1497,7 +1537,9 @@ if (window.SVEmbed) SVEmbed.run({
     const step1 = document.getElementById('step-1');
     if (!step1 || step1.classList.contains('hidden') || !state.countries || !state.countries.length) return;
     const want = String(s.country || '').trim().toLowerCase();
-    const c = state.countries.find(x => String(x).trim().toLowerCase() === want);
+    // Exato primeiro; senão pelo país normalizado (apelidos tipo "USA" × "United States").
+    const c = state.countries.find(x => String(x).trim().toLowerCase() === want) ||
+      state.countries.find(x => normCountry(x) === normCountry(s.country));
     if (c) selectCountry(c);
   },
   after: () => {

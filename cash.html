@@ -850,7 +850,20 @@ const CONFIG = {
 const RECEIPT_BLOCKED_COUNTRIES = [];
 
 function normCountry(c) {
-  return String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  const n = String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  // Apelidos de EUA que chegam da HR ("USA", "U.S.", "EUA", "EEUU", "Estados Unidos"…)
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n.replace(/\./g, '').replace(/\s+/g, ' '))) return 'united states';
+  return n;
+}
+/**
+ * EUA/Canadá (dez/2026): valor em USD/CAD no formato americano — vírgula é
+ * separador de MILHAR ("1,500" = 1500; "1,500.50" = 1500.5). LATAM segue igual.
+ */
+function usesNaNumberFormat(driver) {
+  if (!driver) return false;
+  const cur = String(driver.currency || '').trim().toUpperCase();
+  const k = normCountry(driver.country);
+  return (cur === 'USD' || cur === 'CAD') && (k === 'united states' || k === 'canada');
 }
 function isReceiptBlocked(country) {
   const n = normCountry(country);
@@ -897,6 +910,10 @@ const I18N = {
     reqStep3: 'Quanto e quando',
     amountLabel: 'Valor',
     amountHint: 'Pode usar vírgula ou ponto. Ex: 1500,50 ou 1500.50',
+    // EUA/Canadá: vírgula = milhar, ponto = centavos; exemplos sem cidade do Brasil
+    amountHintNa: 'Use ponto para os centavos. Ex: 1500.50 ou 1,500.50',
+    reqLocationManualPlaceholderNa: 'Cidade, estado (ex: Austin, TX)',
+    hotelDatesPlaceholderNa: 'Ex: 5 dez a 7 dez 2026',
     neededByLabel: 'Precisa até quando?',
     notesLabel: 'Observações',
     optional: '(opcional)',
@@ -977,6 +994,9 @@ const I18N = {
     reqStep3: 'Cuánto y cuándo',
     amountLabel: 'Valor',
     amountHint: 'Puede usar coma o punto. Ej: 1500,50 ó 1500.50',
+    amountHintNa: 'Usá punto para los centavos. Ej: 1500.50 o 1,500.50',
+    reqLocationManualPlaceholderNa: 'Ciudad, estado (ej: Austin, TX)',
+    hotelDatesPlaceholderNa: 'Ej: 5 dic al 7 dic 2026',
     neededByLabel: '¿Hasta cuándo necesitas?',
     notesLabel: 'Observaciones',
     optional: '(opcional)',
@@ -1055,6 +1075,9 @@ const I18N = {
     reqStep3: 'How much and when',
     amountLabel: 'Amount',
     amountHint: 'You can use comma or period. E.g. 1500,50 or 1500.50',
+    amountHintNa: 'Use a period for cents. E.g. 1500.50 or 1,500.50',
+    reqLocationManualPlaceholderNa: 'City, state/province (e.g. Austin, TX)',
+    hotelDatesPlaceholderNa: 'E.g. Dec 5 to Dec 7, 2026',
     neededByLabel: 'Needed by when?',
     notesLabel: 'Notes',
     optional: '(optional)',
@@ -1253,19 +1276,21 @@ function populateDriverSelect() {
   const hideCountry = c => state.mode === 'receipt' && isReceiptBlocked(c);
   const countries = Object.keys(state.driversByCountry).filter(c => !hideCountry(c)).sort();
 
-  // Flag emojis
+  // Flag emojis (chave = normCountry: sem acento/maiúscula, apelidos de EUA juntados)
   const flags = {
-    'Argentina': '🇦🇷',
-    'Brazil': '🇧🇷', 'Brasil': '🇧🇷',
-    'Chile': '🇨🇱',
-    'Colombia': '🇨🇴',
-    'Mexico': '🇲🇽', 'México': '🇲🇽',
-    'Peru': '🇵🇪', 'Perú': '🇵🇪',
+    argentina: '🇦🇷',
+    brazil: '🇧🇷', brasil: '🇧🇷',
+    chile: '🇨🇱',
+    colombia: '🇨🇴',
+    mexico: '🇲🇽',
+    peru: '🇵🇪',
+    'united states': '🇺🇸',
+    canada: '🇨🇦',
   };
 
   let html = '<option value="">-- ' + t('driverLabel') + ' --</option>';
   countries.forEach(country => {
-    const flag = flags[country] || '🌎';
+    const flag = flags[normCountry(country)] || '🌎';
     const drivers = state.driversByCountry[country].filter(d => !hideCountry(d.country));
     if (!drivers.length) return;
     html += `<optgroup label="${flag} ${country} (${drivers.length})">`;
@@ -1308,6 +1333,32 @@ function onDriverChange() {
     sel.innerHTML = `<option value="${cur}" selected>${cur}</option>`;
     sel.disabled = false;
   });
+  applyCountryFormat();
+}
+
+/**
+ * EUA/Canadá: dica do valor, placeholders (0.00, cidade/estado, datas do hotel)
+ * no formato americano, e re-lê o valor já digitado com a regra nova.
+ * LATAM: volta tudo pro padrão de sempre.
+ */
+function applyCountryFormat() {
+  const na = usesNaNumberFormat(state.selectedDriver);
+  document.querySelectorAll('[data-i18n="amountHint"], [data-i18n="amountHintNa"]').forEach(el => {
+    el.dataset.i18n = na ? 'amountHintNa' : 'amountHint';
+    el.textContent = t(el.dataset.i18n);
+  });
+  [['req-location-manual', 'reqLocationManualPlaceholder'], ['rec-hotel-dates', 'hotelDatesPlaceholder']].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.i18nPlaceholder = na ? key + 'Na' : key;
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  ['req-amount', 'rec-amount'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.placeholder = na ? '0.00' : '0,00';
+  });
+  state.reqAmountNum = parseLocalNumber(state.reqAmountRaw, na);
+  state.recAmountNum = parseLocalNumber(state.recAmountRaw, na);
 }
 
 // ================================================================
@@ -1346,11 +1397,17 @@ function onCategoryChange() {
 /**
  * Parser robusto: aceita "1500", "1500,50", "1.500,50", "1500.50", "1,500.50"
  * Heurística: o último separador (. ou ,) é o decimal, os outros são separadores de milhar.
+ * naFormat (EUA/Canadá, USD/CAD): vírgula é SEMPRE milhar — "1,500" = 1500, "1,500.50" = 1500.5.
  */
-function parseLocalNumber(raw) {
+function parseLocalNumber(raw, naFormat) {
   if (!raw) return 0;
   raw = String(raw).trim().replace(/[^\d.,]/g, '');
   if (!raw) return 0;
+
+  if (naFormat) {
+    const n = parseFloat(raw.split(',').join(''));
+    return isNaN(n) ? 0 : n;
+  }
 
   const lastComma = raw.lastIndexOf(',');
   const lastDot = raw.lastIndexOf('.');
@@ -1375,10 +1432,10 @@ function parseLocalNumber(raw) {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'req-amount') {
     state.reqAmountRaw = e.target.value;
-    state.reqAmountNum = parseLocalNumber(e.target.value);
+    state.reqAmountNum = parseLocalNumber(e.target.value, usesNaNumberFormat(state.selectedDriver));
   } else if (e.target.id === 'rec-amount') {
     state.recAmountRaw = e.target.value;
-    state.recAmountNum = parseLocalNumber(e.target.value);
+    state.recAmountNum = parseLocalNumber(e.target.value, usesNaNumberFormat(state.selectedDriver));
   } else if (e.target.id === 'req-needed-by') {
     state.reqNeededBy = e.target.value;
   } else if (e.target.id === 'req-notes') {

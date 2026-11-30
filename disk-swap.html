@@ -186,6 +186,23 @@ const CONFIG = {
 const API = location.hostname.endsWith('latamace.com') ? '/api' : CONFIG.scriptUrl;
 const OTHER = '__other__';
 const FLAGS = { Argentina: '🇦🇷', Brazil: '🇧🇷', Chile: '🇨🇱', Colombia: '🇨🇴', Mexico: '🇲🇽', Peru: '🇵🇪' };
+// América do Norte (dez/2026): bandeira + nome traduzido. Apelidos (USA, U.S., EUA, EEUU, Canadá…) caem aqui via countryKey().
+const NA_COUNTRIES = {
+  'united states': { flag: '🇺🇸', pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' },
+  canada: { flag: '🇨🇦', pt: 'Canadá', es: 'Canadá', en: 'Canada' },
+};
+function countryKey(c) {
+  const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  return n;
+}
+/** Rótulo do grupo de país no dropdown: LATAM como sempre; EUA/Canadá com nome no idioma da página. */
+function countryLabel(c) {
+  const na = NA_COUNTRIES[countryKey(c)];
+  if (na) return na.flag + ' ' + (na[lang] || na.en);
+  return ((FLAGS[c] || '') + ' ' + (c || '—')).trim();
+}
 
 const I18N = {
   pt: {
@@ -295,7 +312,7 @@ async function loadDrivers() {
   sorted.forEach(d => {
     if (d.country !== last) {
       const g = document.createElement('optgroup');
-      g.label = ((FLAGS[d.country] || '') + ' ' + (d.country || '—')).trim();
+      g.label = countryLabel(d.country);
       sel.appendChild(g);
       last = d.country;
     }

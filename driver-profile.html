@@ -3119,6 +3119,17 @@ function renderProfile(p) {
   if (!currentVid && p.vid && p.vid.vid) {
     currentVid = p.vid.vid;
   }
+  // Fallback: VID da lista de motoristas (getDriversList → vid). EUA não estão
+  // na CTS nem no VID CALENDAR — o VID vem da HR/check-in. Campo ausente = ignora.
+  if (!currentVid) {
+    const emailLower = String(p.driver.email || '').toLowerCase();
+    const listed = (state.drivers || []).find(x => x && String(x.email || '').toLowerCase() === emailLower);
+    const listedVid = listed && listed.vid != null ? String(listed.vid).trim() : '';
+    if (listedVid) {
+      currentVid = listedVid;
+      console.log('[Driver Profile] VID via getDriversList (fora da CTS/VID CALENDAR):', listedVid);
+    }
+  }
   if (p.vid && p.vid.isFloating === 'Yes') {
     isFloating = true;
   }
@@ -4227,18 +4238,26 @@ async function renderProfileMap(p) {
   const hasBase = p.currentBase && p.currentBase.lat;
   const lastCheckin = history.length > 0 ? history[0] : null;  // mais recente
   const hasArea = lastCheckin && lastCheckin.destLat && lastCheckin.destLng;
+  // Casa da HR também conta (ex.: EUA no 1º dia — sem base nem check-in ainda)
+  const hasHome = !!(p.driverHome && p.driverHome.lat && p.driverHome.lng);
 
-  if (!hasBase && !hasArea && history.length === 0) {
+  // Define centro inicial: base > última área > casa (HR) > qualquer ponto do histórico
+  let initialCenter = null;
+  if (hasBase) initialCenter = [p.currentBase.lat, p.currentBase.lng];
+  else if (hasArea) initialCenter = [lastCheckin.destLat, lastCheckin.destLng];
+  else if (hasHome) initialCenter = [p.driverHome.lat, p.driverHome.lng];
+  else {
+    const anyPt = history.find(h => h && h.destLat && h.destLng);
+    if (anyPt) initialCenter = [anyPt.destLat, anyPt.destLng];
+    else if (lastCheckin && lastCheckin.originLat && lastCheckin.originLng) initialCenter = [lastCheckin.originLat, lastCheckin.originLng];
+  }
+
+  if (!initialCenter) {
     container.innerHTML = `<div class="map-empty">📍 ${t('mapNoData') || 'Sem dados de localização disponíveis'}</div>`;
     return;
   }
 
   container.innerHTML = ''; // limpa loading
-
-  // Define centro inicial: base > última área
-  let initialCenter;
-  if (hasBase) initialCenter = [p.currentBase.lat, p.currentBase.lng];
-  else initialCenter = [lastCheckin.destLat, lastCheckin.destLng];
 
   profileMap = L.map('profile-map').setView(initialCenter, 10);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {

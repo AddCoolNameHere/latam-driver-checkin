@@ -1055,7 +1055,7 @@ async function loadDrivers() {
       ? await cachedFetch(url, 600)
       : await fetch(url).then(r => r.json());
     if (res.success && res.drivers) {
-      state.driversByCountry = res.drivers;
+      state.driversByCountry = canonDriversByCountry(res.drivers);
       populateDriverSelect();
       populateFilterDriverSelect();
     } else {
@@ -1067,11 +1067,37 @@ async function loadDrivers() {
   }
 }
 
+// EUA/Canadá: aliases ("USA", "EUA", "Estados Unidos"…) viram o nome canônico na
+// ingestão (junta as chaves), pra optgroup não rachar. LATAM fica como veio.
+const COUNTRY_ALIASES = {
+  'united states': 'United States', 'united states of america': 'United States',
+  'usa': 'United States', 'us': 'United States', 'u.s.': 'United States', 'u.s.a.': 'United States',
+  'estados unidos': 'United States', 'eua': 'United States', 'eeuu': 'United States', 'ee.uu.': 'United States',
+  'canada': 'Canada',
+};
+function canonCountry(c) {
+  if (c == null) return c;
+  const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return COUNTRY_ALIASES[k] || c;
+}
+function canonDriversByCountry(byCountry) {
+  if (!byCountry || typeof byCountry !== 'object' || Array.isArray(byCountry)) return byCountry;
+  const out = {};
+  Object.keys(byCountry).forEach(c => {
+    const key = canonCountry(c);
+    const list = Array.isArray(byCountry[c]) ? byCountry[c] : [];
+    out[key] = (out[key] || []).concat(list.map(d =>
+      (d && d.country) ? Object.assign({}, d, { country: canonCountry(d.country) }) : d));
+  });
+  return out;
+}
+
 function populateDriverSelect() {
   const select = document.getElementById('driver-select');
   const flags = {
     'Argentina': '🇦🇷', 'Brazil': '🇧🇷', 'Brasil': '🇧🇷', 'Chile': '🇨🇱',
     'Colombia': '🇨🇴', 'Mexico': '🇲🇽', 'México': '🇲🇽', 'Peru': '🇵🇪', 'Perú': '🇵🇪',
+    'United States': '🇺🇸', 'Canada': '🇨🇦',
   };
   const countries = Object.keys(state.driversByCountry).sort();
   let html = '<option value="">-- ' + t('driverLabel') + ' --</option>';

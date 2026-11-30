@@ -321,8 +321,9 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.97',   // v5.97: Hotel Mode por país do relatório semanal lido pelo cabeçalho (era contagem ×100) + prévia ?action=previewWeeklyReport + inativos NA no Plano 2027
+        version: 'v5.98',   // v5.98: motoristas da América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + inativos NA na HR Global
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
+        portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
                     'getCheckinsByPeriod', 'getRampData', 'getDriversList', 'getDriverProfile',
                     'getDriverCalendar', 'getVidCalendar', 'getAvailableMonths',
@@ -343,7 +344,7 @@ function doGet(e) {
                     'getClientMetrics', 'getClientMetricsBatch', 'getClientWeeks', 'getVidCounts', 'previewWeeklyReport',
                     'POST saveGlobalDriver', 'getHrGlobalStatus', 'POST getHrGlobal',
                     'POST getPlan2027', 'POST importPlan2027', 'POST geocodePlan2027', 'POST savePlan2027Geo',
-                    'POST savePlan2027Decision', 'POST savePlan2027Map', 'POST getPlan2027Map', 'POST deletePlan2027Map'],
+                    'POST savePlan2027Decision', 'POST savePlan2027Map', 'POST getPlan2027Map', 'POST deletePlan2027Map', 'POST updatePlan2027Map'],
         timestamp: new Date().toISOString(),
         diagnostic: stats,
       });
@@ -889,9 +890,7 @@ function isVacationSituation_(sit) {
 }
 
 function getActiveDrivers(includeOffboarding, includeVacation) {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  const data = sheet.getDataRange().getValues();
+  const data = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
   const headers = data[0];
 
   const nameIdx = hrNameCol_(headers);
@@ -899,6 +898,7 @@ function getActiveDrivers(includeOffboarding, includeVacation) {
   const countryIdx = headers.indexOf('Country');
   const situationIdx = headers.indexOf('Situation');
   const cityIdx = headers.indexOf('City');
+  const vidIdx = headers.indexOf(PORTAL_HR.vidHeader);   // v5.98: VID fixo (NA — não tem CTS)
 
   const drivers = [];
   for (let i = 1; i < data.length; i++) {
@@ -912,6 +912,7 @@ function getActiveDrivers(includeOffboarding, includeVacation) {
         country: String(data[i][countryIdx] || '').trim(),
         city: data[i][cityIdx] || '',
         situation: String(sit || '').trim(),   // v5.84: o app mostra "de férias"
+        vid: vidIdx >= 0 ? portalVid_(data[i][vidIdx]) : '',
       });
     }
   }
@@ -994,10 +995,9 @@ function getDriverLastArea(email) {
 // ================================================================
 
 function getDriversWithAddress(includeVacation) {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  const data = sheet.getDataRange().getValues();
+  const data = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
   const headers = data[0];
+  const vidIdx = headers.indexOf(PORTAL_HR.vidHeader);   // v5.98
 
   const nameIdx = hrNameCol_(headers);
   const emailIdx = headers.indexOf('Corporate E-mail');
@@ -1024,6 +1024,7 @@ function getDriversWithAddress(includeVacation) {
         fullAddress: addressIdx >= 0 ? (data[i][addressIdx] || '') : '',
         homeLat: homeLatIdx >= 0 ? (data[i][homeLatIdx] || null) : null,
         homeLng: homeLngIdx >= 0 ? (data[i][homeLngIdx] || null) : null,
+        vid: vidIdx >= 0 ? portalVid_(data[i][vidIdx]) : '',   // v5.98: VID fixo (NA)
       });
     }
   }
@@ -1808,7 +1809,8 @@ function getDriversList_() {
       name: d.name,
       email: d.email,
       country: d.country,
-      vid: ctsMonth && ctsMonth.vid ? ctsMonth.vid : (vid ? vid.vid : null),
+      // v5.98: NA não tem CTS nem VID Calendar → VID fixo da Mastersheet RH ("Assigned VID")
+      vid: ctsMonth && ctsMonth.vid ? ctsMonth.vid : (vid ? vid.vid : (d.vid || null)),
       efficiency: efficiency,
       qcScore: vid && vid.qcScore !== null ? safeNumber(vid.qcScore) : null,
       status: vid ? vid.statusPerGoogle : null,
@@ -1897,9 +1899,10 @@ function getFleetVids_() {
 
   // 4) email → nome + ativo (HR Database, todos — inclusive inativos)
   const nameByEmail = {}, activeByEmail = {};
-  const hrSheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (hrSheet && hrSheet.getLastRow() > 1) {
-    const headers = hrSheet.getRange(1, 1, 1, hrSheet.getLastColumn()).getValues()[0];
+  const hrVidByEmail = {};   // v5.98: VID fixo (NA) → { vid, country }
+  const hrAll = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (hrAll.length > 1) {
+    const headers = hrAll[0];
     const findCol = function () {
       const names = Array.prototype.slice.call(arguments);
       for (let i = 0; i < headers.length; i++) {
@@ -1911,16 +1914,34 @@ function getFleetVids_() {
     const iName = hrNameCol_(headers);
     const iEmail = findCol('Corporate E-mail', 'Email', 'Driver Email');
     const iSit = findCol('Situation', 'Status', 'Driver Status');
+    const iVid = findCol(PORTAL_HR.vidHeader), iCountry = findCol('Country');
     if (iEmail >= 0) {
-      const hd = hrSheet.getRange(2, 1, hrSheet.getLastRow() - 1, hrSheet.getLastColumn()).getValues();
+      const hd = hrAll.slice(1);
       for (let i = 0; i < hd.length; i++) {
         const key = String(hd[i][iEmail] || '').trim().toLowerCase();
         if (!key) continue;
         if (iName >= 0) nameByEmail[key] = String(hd[i][iName] || '').trim();
         const sit = iSit >= 0 ? String(hd[i][iSit] || '').trim().toLowerCase() : 'active';
         activeByEmail[key] = (sit === 'active' || sit === 'ativo' || sit === 'activo' || sit === '');
+        const hv = iVid >= 0 ? portalVid_(hd[i][iVid]) : '';
+        if (hv && activeByEmail[key]) hrVidByEmail[key] = { vid: hv, country: iCountry >= 0 ? String(hd[i][iCountry] || '').trim() : '' };
       }
     }
+  }
+
+  // 4b) v5.98: VID fixo da Mastersheet RH que NÃO aparece na CTS (América do Norte):
+  // entra na frota com a data/posição do último check-in do motorista (ou a casa/base).
+  for (const em in hrVidByEmail) {
+    const hv = hrVidByEmail[em];
+    if (vidLast[hv.vid]) continue;   // já veio da CTS → a CTS manda
+    const cis = ciByEmail[em] || [];
+    let lastT = 0;
+    for (let k = 0; k < cis.length; k++) if (cis[k].time > lastT) lastT = cis[k].time;
+    vidLast[hv.vid] = {
+      vid: hv.vid, email: em, time: lastT,
+      dateStr: lastT ? Utilities.formatDate(new Date(lastT), 'America/Sao_Paulo', 'yyyy-MM-dd') : null,
+      country: hv.country,
+    };
   }
 
   // 5) Monta saída com posição date-aware
@@ -2079,9 +2100,9 @@ function getDriverProfile_(email) {
   const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
 
   // ---- 1) Info da HR ----
-  const hrSheet = ss.getSheetByName(CONFIG.hrSheet);
-  const hrData = hrSheet.getDataRange().getValues();
+  const hrData = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
   const hrHeaders = hrData[0];
+  const hrVidIdx = hrHeaders.indexOf(PORTAL_HR.vidHeader);   // v5.98: VID fixo (NA)
   const hrEmailIdx = hrHeaders.indexOf('Corporate E-mail');
   const hrNameIdx = hrNameCol_(hrHeaders);
   const hrCountryIdx = hrHeaders.indexOf('Country');
@@ -2102,6 +2123,7 @@ function getDriverProfile_(email) {
           ? Utilities.formatDate(new Date(hrData[i][hrHireDateIdx]), 'America/Sao_Paulo', 'yyyy-MM-dd')
           : null,
         cardLast4: hrData[i][hrCardPhysIdx] || null,
+        assignedVid: hrVidIdx >= 0 ? portalVid_(hrData[i][hrVidIdx]) : '',   // v5.98
       };
       break;
     }
@@ -2110,7 +2132,11 @@ function getDriverProfile_(email) {
 
   // ---- 2) VID Calendar (info estática + QC + status) ----
   const vidIndex = buildVidIndexByEmail_();
-  const vidInfo = vidIndex[emailLower] || null;
+  // v5.98: NA não tem VID Calendar → VID fixo da Mastersheet RH (sem QC/status/TKM, que vêm da CTS)
+  const vidInfo = vidIndex[emailLower] || (driverInfo.assignedVid ? {
+    vid: driverInfo.assignedVid, isFloating: false, qcScore: null, statusPerGoogle: null,
+    tkm: null, kmDriven: null, efficiency: null, country: driverInfo.country,
+  } : null);
 
   // ---- 3) RAW CTS DATA — mês corrente + histórico ----
   const ctsIndex = buildRawCtsIndex_();
@@ -2343,13 +2369,10 @@ function getDriverProfile_(email) {
  * Driver info: { fullName, email, country, active }
  */
 function buildHrIndex_() {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (!sheet || sheet.getLastRow() <= 1) {
+  const data = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (data.length <= 1) {
     return { byCard: {}, byName: {} };
   }
-
-  const data = sheet.getDataRange().getValues();
   const headers = data[0];
 
   const nameIdx = hrNameCol_(headers);
@@ -3102,9 +3125,8 @@ function getDriverCalendarByMonth_(monthYear) {
   }
 
   // Preenche nomes a partir da HR DATABASE
-  const hrSheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (hrSheet) {
-    const hrData = hrSheet.getDataRange().getValues();
+  const hrData = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (hrData.length) {
     const hrHeaders = hrData[0];
     const emailIdx = hrHeaders.indexOf('Corporate E-mail');
     const nameIdx = hrNameCol_(hrHeaders);
@@ -3464,9 +3486,8 @@ function getCtsTimesheet_(startParam, endParam) {
 
     // email → nome/país da HR (qualquer situação: período passado pode ter quem já saiu)
     const hrByEmail = {};
-    const hrSheet = ss.getSheetByName(CONFIG.hrSheet);
-    if (hrSheet && hrSheet.getLastRow() > 1) {
-      const hd = hrSheet.getDataRange().getValues();
+    const hd = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+    if (hd.length > 1) {
       const iName = findHeader_(hd[0], ['Beneficiary Full Name', 'Full Name', 'Driver Name']);
       const iEmail = findHeader_(hd[0], ['Corporate E-mail', 'Corporate Email']);
       const iCountry = findHeader_(hd[0], ['Country']);
@@ -3634,9 +3655,8 @@ function getPayrollCheckin_(startParam, endParam) {
 
   // ---------- 1) roster HR: nome / email / pais / rate / situacao ----------
   const hrByEmail = {}, hrByName = {}, roster = [];
-  const hrSheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (hrSheet && hrSheet.getLastRow() > 1) {
-    const hd = hrSheet.getDataRange().getValues();
+  const hd = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (hd.length > 1) {
     const H = hd[0];
     const col = (...names) => {
       for (let i = 0; i < H.length; i++) {
@@ -3746,6 +3766,7 @@ function getPayrollCheckin_(startParam, endParam) {
   const usedKeys = {};
   roster.forEach(r => {
     if (!isPayableSituation_(r.situation)) return;
+    if (isNaCountry_(r.country)) return;   // v5.98: folha LATAM — EUA/Canadá ficam fora
     const kE = r.email ? 'e:' + r.email.toLowerCase() : '';
     const kN = r.name ? 'n:' + nkey(r.name) : '';
     const ci = (kE && byDriver[kE]) ? { k: kE, v: byDriver[kE] } : ((kN && byDriver[kN]) ? { k: kN, v: byDriver[kN] } : null);
@@ -3763,6 +3784,7 @@ function getPayrollCheckin_(startParam, endParam) {
     const d = byDriver[key];
     const hr = (d.email && hrByEmail[d.email.toLowerCase()]) || (d.name && hrByName[nkey(d.name)]) || null;
     const country = (hr && hr.country) || d.country || '';
+    if (isNaCountry_(country)) return;   // v5.98: folha LATAM — check-in dos EUA/Canadá fica fora
     const rate = hr ? hr.rate : 0;
     const c = computeDriver(country, d.days, false);
     drivers.push({
@@ -5213,7 +5235,8 @@ function sendDailyReport() {
 
   // Drivers ativos (só pros ativos, não PMO)
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
+  // v5.98: relatório LATAM — EUA/Canadá (teste NA) ficam fora
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) && !isNaCountry_(d.country));
 
   // Drivers sem check-in há mais de X horas (threshold configurável)
   const missingDrivers = [];
@@ -5391,7 +5414,8 @@ function buildWeeklyReport_() {
   const bases = data.bases;
   const checkins = data.lastCheckins;
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
+  // v5.98: relatório LATAM — EUA/Canadá (teste NA) ficam fora
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) && !isNaCountry_(d.country));
 
   // Métricas
   const now = Date.now();
@@ -5636,7 +5660,8 @@ function sendBiweeklyTimesheet() {
   Logger.log('Gerando timesheet de ' + startStr + ' a ' + endStr);
 
   // Pega os dados via mesma função do endpoint
-  const rows = getTimesheet(startStr, endStr);
+  // v5.98: folha de ponto LATAM — EUA/Canadá ficam fora do e-mail
+  const rows = getTimesheet(startStr, endStr).filter(function (r) { return !isNaCountry_(r.country); });
 
   if (rows.length === 0) {
     Logger.log('Nenhum check-in no período. Pulando email.');
@@ -5890,7 +5915,7 @@ function testBiweeklyTimesheet() {
   const startStr = Utilities.formatDate(start, 'America/Sao_Paulo', 'yyyy-MM-dd');
   const endStr = Utilities.formatDate(now, 'America/Sao_Paulo', 'yyyy-MM-dd');
 
-  const rows = getTimesheet(startStr, endStr);
+  const rows = getTimesheet(startStr, endStr).filter(function (r) { return !isNaCountry_(r.country); });   // v5.98: só LATAM
 
   if (rows.length === 0) {
     Logger.log('Sem check-ins nos últimos 15 dias. Email não enviado.');
@@ -7882,6 +7907,7 @@ function getVidStatusCountsByCountry_() {
 function getHrDriverCountsByCountry_(includeOffboarding) {
   const out = {};
   getActiveDrivers(!!includeOffboarding).forEach(function (d) {
+    if (isNaCountry_(d.country)) return;   // v5.98: portal do cliente é LATAM
     const k = normCountry_(clientCountryName_(d.country));
     if (!k) return;
     out[k] = (out[k] || 0) + 1;
@@ -8087,7 +8113,7 @@ function getClientMetrics_(month, year, country) {
         vidsCurated.inactive += v.inactive;
         vidsCurated.cancelled += v.cancelled;
       };
-      if (wantAll) { for (const k in vidCounts) pick(k); }
+      if (wantAll) { for (const k in vidCounts) if (!isNaCountry_(k)) pick(k); }   // v5.98: portal do cliente é LATAM (VID dos EUA curado no ops-map fica fora)
       else pick(normCountry_(clientCountryName_(country)));
     } catch (e) {
       Logger.log('getClientMetrics_: curadoria de VID falhou, caindo pro calendário: ' + e);
@@ -8518,10 +8544,9 @@ function periodMatches_(periodStr, month, year) {
 function getActiveDriverEmailSet_() {
   const set = {};
   try {
-    const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-    const sheet = ss.getSheetByName(CONFIG.hrSheet);
-    if (!sheet || sheet.getLastRow() < 2) return set;
-    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    const all = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+    if (all.length < 2) return set;
+    const headers = all[0];
     const findCol = function () {
       const names = Array.prototype.slice.call(arguments);
       for (let i = 0; i < headers.length; i++) {
@@ -8533,7 +8558,7 @@ function getActiveDriverEmailSet_() {
     const idxEmail = findCol('Corporate E-mail', 'Email', 'Driver Email');
     const idxStatus = findCol('Situation', 'Status', 'Driver Status');
     if (idxEmail < 0) return set;
-    const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+    const data = all.slice(1);
     for (let i = 0; i < data.length; i++) {
       const email = String(data[i][idxEmail] || '').trim().toLowerCase();
       if (!email) continue;
@@ -8624,6 +8649,9 @@ const CASH_COUNTRY_CURRENCY = {
   'colombia': 'COP',
   'mexico': 'MXN', 'méxico': 'MXN',
   'peru': 'PEN', 'perú': 'PEN',
+  // v5.98: América do Norte
+  'united states': 'USD', 'usa': 'USD', 'us': 'USD', 'estados unidos': 'USD',
+  'canada': 'CAD', 'canadá': 'CAD',
 };
 
 /**
@@ -8632,12 +8660,11 @@ const CASH_COUNTRY_CURRENCY = {
  * Retorna: { Argentina: [{name, email, country, currency}, ...], Brazil: [...], ... }
  */
 function getActiveDriversByCountry_() {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (!sheet || sheet.getLastRow() < 2) return {};
+  const all = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (all.length < 2) return {};
 
   // Lê headers pra fazer findCol dinâmico
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const headers = all[0];
   const findCol = (...names) => {
     for (let i = 0; i < headers.length; i++) {
       const h = String(headers[i] || '').trim().toLowerCase();
@@ -8658,7 +8685,7 @@ function getActiveDriversByCountry_() {
     return {};
   }
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const data = all.slice(1);
   const grouped = {};
 
   data.forEach(row => {
@@ -9185,11 +9212,10 @@ function getCashTransactions_(startDate, endDate) {
  * Retorna mapa email→país lendo HR Database (cache leve)
  */
 function getDriversCountryMap_() {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (!sheet || sheet.getLastRow() < 2) return {};
+  const all = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (all.length < 2) return {};
 
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const headers = all[0];
   const findCol = (...names) => {
     for (let i = 0; i < headers.length; i++) {
       const h = String(headers[i] || '').trim().toLowerCase();
@@ -9201,7 +9227,7 @@ function getDriversCountryMap_() {
   const idxCountry = findCol('Country');
   if (idxEmail < 0 || idxCountry < 0) return {};
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const data = all.slice(1);
   const map = {};
   data.forEach(row => {
     const email = String(row[idxEmail] || '').trim().toLowerCase();
@@ -9478,11 +9504,10 @@ function deleteCashReceipt_(data) {
 
 
 function getDriverInfo_(email, name) {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (!sheet || sheet.getLastRow() < 2) return null;
+  const all = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (all.length < 2) return null;
 
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const headers = all[0];
   const findCol = (...names) => {
     for (let i = 0; i < headers.length; i++) {
       const h = String(headers[i] || '').trim().toLowerCase();
@@ -9501,7 +9526,7 @@ function getDriverInfo_(email, name) {
 
   if (idxName < 0 || idxEmail < 0) return null;
 
-  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  const data = all.slice(1);
   const emailLower = (email || '').toLowerCase();
   const nameLower = (name || '').toLowerCase();
 
@@ -10691,11 +10716,8 @@ function deletePMONoteHandler_(data) {
  * Retorna: [{ name, email, city }]
  */
 function getArgentinaDrivers_() {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const sheet = ss.getSheetByName(CONFIG.hrSheet);
-  if (!sheet) return [];
-
-  const data = sheet.getDataRange().getValues();
+  const data = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
+  if (!data.length) return [];
   const headers = data[0];
 
   const nameIdx     = hrNameCol_(headers);
@@ -13019,7 +13041,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v5.97';
+const P27_V_ = 'v5.98';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -13037,7 +13059,8 @@ const P27_SCOPE_HEADERS_ = ['Key', 'Region', 'Country', 'Location', 'Scope Km'].
 const P27_SLOT_HEADERS_ = ['Region', 'Country', 'Slot', 'Hiring Status', 'Order Month', 'Name', 'City', 'State',
   'Duration (mos)', 'Training', 'Training Date', 'Trainer', 'Xpense Email', 'Imported At', 'Source File'];
 const P27_DECISION_HEADERS_ = ['Driver Key', 'Driver Name', 'Country', 'Decision', 'Target Location', 'Note', 'Updated At', 'Updated By'];
-const P27_MAP_HEADERS_ = ['Uploaded At', 'Region', 'Label', 'Filename', 'File Id', 'Features', 'Uploaded By'];
+// v5.98: Month From/To = período do arquivo dentro de 2027 (1–12). Vazio = vale pro ano todo (mapas antigos continuam assim).
+const P27_MAP_HEADERS_ = ['Uploaded At', 'Region', 'Label', 'Filename', 'File Id', 'Features', 'Uploaded By', 'Month From', 'Month To'];
 const P27_IMPORT_HEADERS_ = ['Imported At', 'Region', 'Countries', 'Source File', 'Locations', 'Slots', 'By'];
 const P27_DECISIONS_ = { keep: 1, release: 1, relocate: 1, undecided: 1, rehire: 1 };   // v5.97: rehire = chamar inativo de volta
 
@@ -13053,6 +13076,7 @@ function plan2027Dispatch_(data) {
       case 'savePlan2027Map': return savePlan2027Map_(data);
       case 'getPlan2027Map': return getPlan2027Map_(data);
       case 'deletePlan2027Map': return deletePlan2027Map_(data);
+      case 'updatePlan2027Map': return updatePlan2027Map_(data);   // v5.98: troca período/nome de um mapa já salvo
     }
     return { success: false, version: P27_V_, error: 'tipo desconhecido: ' + data.type };
   } catch (err) {
@@ -13240,6 +13264,7 @@ function getPlan2027_() {
       maps.push({
         at: p27Iso_(r[mm['uploaded at']]), region: p27Str_(r[mm['region']]).toUpperCase(), label: p27Str_(r[mm['label']]),
         filename: p27Str_(r[mm['filename']]), fileId: id, features: p27Num_(r[mm['features']]) || 0, by: p27Str_(r[mm['uploaded by']]),
+        from: p27MapMonth_(r[mm['month from']]), to: p27MapMonth_(r[mm['month to']]),   // v5.98: null/null = ano todo
       });
     });
     const I = p27Sheet_(ss, PLAN2027.importsSheet, P27_IMPORT_HEADERS_), ii = I.col;
@@ -13292,6 +13317,7 @@ function p27Drivers_() {
       email: corp || pers, rate: p27Num_(g(r, 'Per Hour Salary (USD)')),
       since: hrgDate_(g(r, 'First Joining Date')) || hrgDate_(g(r, 'Joining Date/Renovation Date')),
       end: hrgDate_(g(r, 'End Date')), src: p27Str_(g(r, 'Source')),   // v5.97: pros inativos (saiu quando / turma 2023)
+      why: p27Str_(g(r, 'Feedback')).slice(0, 200), notes: p27Str_(g(r, 'Driver Notes')).slice(0, 160),   // v5.98: motivo da saída / status na planilha dos EUA (chamar de volta?)
     });
   }
   return out;
@@ -13546,10 +13572,12 @@ function savePlan2027Decision_(data) {
   } finally { lock.releaseLock(); }
 }
 
-/** POST savePlan2027Map — data: { region, label, filename, geojson (texto), features, by }. */
+/** POST savePlan2027Map — data: { region, label, filename, geojson (texto), features, by, from?, to? (meses 1–12; sem = ano todo) }. */
 function savePlan2027Map_(data) {
   const region = p27Str_(data.region).toUpperCase();
   if (!HRG_REGIONS_[region]) return { success: false, version: P27_V_, error: 'região inválida' };
+  const per = p27MapPeriod_(data);
+  if (per.error) return { success: false, version: P27_V_, error: per.error };
   const gj = String(data.geojson || '');
   if (!gj) return { success: false, version: P27_V_, error: 'geojson vazio' };
   try { JSON.parse(gj); } catch (e) { return { success: false, version: P27_V_, error: 'geojson inválido' }; }
@@ -13564,9 +13592,9 @@ function savePlan2027Map_(data) {
     M.sheet.appendRow(p27Row_(M, {
       'Uploaded At': new Date(), 'Region': region, 'Label': p27Text_(data.label || data.filename, 120),
       'Filename': p27Text_(data.filename, 200), 'File Id': file.getId(), 'Features': p27Num_(data.features) || '',
-      'Uploaded By': p27Text_(data.by, 80),
+      'Uploaded By': p27Text_(data.by, 80), 'Month From': per.from || '', 'Month To': per.to || '',
     }));
-    return { success: true, version: P27_V_, fileId: file.getId() };
+    return { success: true, version: P27_V_, fileId: file.getId(), from: per.from, to: per.to };
   } finally { lock.releaseLock(); }
 }
 
@@ -13579,6 +13607,42 @@ function p27MapRow_(fileId) {
   const rows = p27Rows_(M);
   for (let i = 0; i < rows.length; i++) if (p27Str_(rows[i][M.col['file id']]) === id) return { t: M, i: i };
   return null;
+}
+
+/** Mês 1–12 (aceita número, "3", "03", "Mar", "março"…) ou null. */
+function p27MapMonth_(v) {
+  if (v === '' || v == null) return null;
+  const n = Number(v);
+  if (isFinite(n) && n === Math.floor(n)) return n >= 1 && n <= 12 ? n : null;
+  const k = normCountry_(v).slice(0, 3);
+  const names = { jan: 1, fev: 2, feb: 2, mar: 3, abr: 4, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, ago: 8, aug: 8, set: 9, sep: 9, out: 10, oct: 10, nov: 11, dez: 12, dec: 12, dic: 12, ene: 1 };
+  return names[k] || null;
+}
+/** { from, to } dos dados do POST (os dois vazios = ano todo → null/null) ou { error }. */
+function p27MapPeriod_(data) {
+  const emptyF = data.from === '' || data.from == null, emptyT = data.to === '' || data.to == null;
+  if (emptyF && emptyT) return { from: null, to: null };
+  const f = p27MapMonth_(emptyF ? data.to : data.from), t = p27MapMonth_(emptyT ? data.from : data.to);
+  if (!f || !t) return { error: 'mês inválido (use 1–12)' };
+  if (f > t) return { error: 'período inválido: o mês inicial vem depois do final' };
+  if (f === 1 && t === 12) return { from: null, to: null };   // ano inteiro = igual aos mapas antigos
+  return { from: f, to: t };
+}
+/** POST updatePlan2027Map — data: { fileId, from?, to?, label? }: troca o período (e/ou o nome) de um mapa já salvo. */
+function updatePlan2027Map_(data) {
+  const per = p27MapPeriod_(data);
+  if (per.error) return { success: false, version: P27_V_, error: per.error };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const hit = p27MapRow_(data.fileId);
+    if (!hit) return { success: false, version: P27_V_, error: 'mapa não encontrado' };
+    const c = hit.t.col, row = hit.i + 2;
+    hit.t.sheet.getRange(row, c['month from'] + 1).setValue(per.from || '');
+    hit.t.sheet.getRange(row, c['month to'] + 1).setValue(per.to || '');
+    if (data.label != null && p27Str_(data.label)) hit.t.sheet.getRange(row, c['label'] + 1).setValue(p27Text_(data.label, 120));
+    return { success: true, version: P27_V_, fileId: p27Str_(data.fileId), from: per.from, to: per.to };
+  } finally { lock.releaseLock(); }
 }
 
 /** POST getPlan2027Map — data: { fileId } → { geojson (texto) }. */
@@ -13707,6 +13771,7 @@ function hrgGeocodeHomes_(ss, opts) {
   if (last < 2 || kLat == null || kLng == null) return res;
   const rows = sheet.getRange(2, 1, last - 1, all.headers.length).getValues();
   const nf = [];
+  const memo = {};   // v5.98: mesma consulta (cidade repetida) geocodifica 1 vez só
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (String(r[kLat]).trim() !== '' || String(r[kLng]).trim() !== '') continue;
@@ -13716,7 +13781,11 @@ function hrgGeocodeHomes_(ss, opts) {
     if (!q) continue;
     if (res.done + res.notFound >= max || Date.now() - t0 > budget) { res.remaining++; continue; }
     let p = null;
-    try { p = hrgGeocode_(q.q, q.cc); } catch (e) { res.errors++; res.remaining++; Logger.log('[HR Global] geocode linha ' + (i + 2) + ' falhou: ' + e); continue; }
+    if (Object.prototype.hasOwnProperty.call(memo, q.q)) p = memo[q.q];
+    else {
+      try { p = hrgGeocode_(q.q, q.cc); } catch (e) { res.errors++; res.remaining++; Logger.log('[HR Global] geocode linha ' + (i + 2) + ' falhou: ' + e); continue; }
+      memo[q.q] = p;
+    }
     if (!p) { res.notFound++; nf.push(i + 2); continue; }
     sheet.getRange(i + 2, kLat + 1).setValue(p.lat);
     sheet.getRange(i + 2, kLng + 1).setValue(p.lng);
@@ -13811,6 +13880,10 @@ function hrgMergeUsRows_(ss, items, source, opts) {
   const kLink = col[hrgKey_('FILE LINK')], kSrc = col['source'], kUpd = col[hrgKey_('Last Updated')];
   const keep = {};
   (opts.keepCols || []).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null) keep[k] = true; });
+  // v5.98: overwriteCols = a fonte manda (ex.: Situation/VID da planilha dos EUA); clearCols = apaga se tiver valor
+  const over = [], clr = [];
+  (opts.overwriteCols || []).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null) over.push(k); });
+  (opts.clearCols || []).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null) clr.push(k); });
 
   const newRows = [], newLinks = [], fills = [], linkFills = [];
   let same = 0;
@@ -13840,6 +13913,14 @@ function hrgMergeUsRows_(ss, items, source, opts) {
     } else {
       const cur = data[hit];
       let changed = false;
+      const plain = function (x) { return String(x == null ? '' : x).replace(/^'/, '').trim(); };
+      // overwriteIf(source atual) → false = essa ficha não é da fonte (ex.: veio do formulário): só completa vazio
+      if (!opts.overwriteIf || opts.overwriteIf(String(cur[kSrc] == null ? '' : cur[kSrc]))) over.forEach(function (k) {
+        if (out[k] !== '' && plain(cur[k]) !== plain(out[k])) { fills.push([hit + 2, k + 1, out[k]]); cur[k] = out[k]; changed = true; }
+      });
+      clr.forEach(function (k) {
+        if (plain(cur[k]) !== '') { fills.push([hit + 2, k + 1, '']); cur[k] = ''; changed = true; }
+      });
       for (let k = 0; k < nC; k++) {
         if (k === kUpd || k === kSrc || k === kLink || keep[k]) continue;
         if ((cur[k] === '' || cur[k] == null) && out[k] !== '') { fills.push([hit + 2, k + 1, out[k]]); cur[k] = out[k]; changed = true; }
@@ -13972,4 +14053,574 @@ function geocodeHrGlobalHomes() {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try { return hrgGeocodeHomes_(hrGlobalSs_(false), {}); } finally { lock.releaseLock(); }
+}
+
+
+// ================================================================
+// v5.98: MASTERSHEET RH (LATAM + NA) — o RH que o portal lê
+// ================================================================
+// Pedido do Lucas (30/11/2026, teste com os motoristas dos EUA a partir de 01/12): cada planilha guarda
+// as suas coisas, sem misturar. A Mastersheet continua só LATAM e a planilha dos EUA continua só dos EUA.
+// A planilha nova "Mastersheet RH" (do Lucas) junta as duas e é dela que o portal lê os motoristas
+// (app/login, check-in, dashboard, ops-map, perfil, cash, Ramp, timesheet…):
+//   • aba RH  = LATAM (cópia da aba HR da Mastersheet, SÓ as colunas que o portal usa — levantamento
+//               dos 13 leitores do Code udpt.gs) + os ATIVOS da América do Norte
+//   • aba NA  = cópia automática da planilha dos EUA. Lista FECHADA de colunas: SSN, banco, routing e
+//               nº da carteira NUNCA são lidos. Inativos entram só com o mínimo (nome, contato, cidade, saída).
+//   • aba Log = cada sincronização
+// Gatilho a cada 15 min (syncPortalHr): LATAM sempre; a planilha dos EUA ~1×/hora.
+// Segurança: sem a planilha configurada, se ela não abrir ou se a cópia LATAM tiver > 3 h (gatilho parado),
+// getHrValues_ usa a HR da Mastersheet ao vivo (+ os NA da cópia) — o portal nunca fica sem RH.
+// Os registros do dia a dia (check-in, base, relatório semanal, cash…) continuam nas abas da Mastersheet.
+// ▶ setupPortalHr() no editor, 1 vez: cria a planilha, sincroniza e instala o gatilho.
+// ▶ importNaToHrGlobal() no editor: ativos + inativos NA na HR Global (ficha + Plano 2027 "chamar de volta").
+// ▶ Fonte dos EUA: Script Property NA_SOURCE_SPREADSHEET_ID (padrão = cópia LIMPA de 30/11). Quando a conta
+//   dona do script tiver acesso à planilha americana original, troque pelo id dela — a leitura é por cabeçalho.
+const PORTAL_HR = {
+  title: 'Mastersheet RH — LATAM + NA',
+  propKey: 'PORTAL_HR_SPREADSHEET_ID',
+  syncedKey: 'PORTAL_HR_SYNCED_AT',
+  naSyncedKey: 'PORTAL_HR_NA_SYNCED_AT',
+  hashKey: 'PORTAL_HR_HASH',
+  naSourceKey: 'NA_SOURCE_SPREADSHEET_ID',
+  naSourceDefault: '1ht5w951von7xUhRZEpgPh7uxXmKmI2IrFGKjiUw8qes',   // "NA Drivers — import portal (sem SSN-banco)", 30/11/2026
+  hrTab: 'RH', naTab: 'NA', logTab: 'Log',
+  vidHeader: 'Assigned VID',
+  staleMs: 3 * 3600 * 1000,      // cópia LATAM mais velha que isso → LATAM ao vivo da Mastersheet
+  naEveryMs: 50 * 60 * 1000,     // relê a planilha dos EUA no máx. 1×/50 min
+  minLatamRows: 50,              // menos que isso = leitura suspeita da Mastersheet → não sobrescreve
+  minNaActive: 5,                // menos que isso = leitura suspeita da planilha dos EUA → mantém a cópia
+};
+// Colunas da HR que o portal usa (v5.98). O resto da HR (documento, CNH, CNPJ, nascimento, contato de
+// emergência, Payhawk…) NÃO é copiado. Os leitores acham a coluna pelo NOME, então a ordem não importa.
+const PORTAL_HR_COLS_ = ['Driver Full Name', 'Country', 'Situation', 'Corporate E-mail', 'City', 'Zip Code', 'Full Adress',
+  'Phone Number', 'Per Hour Salary (USD)', 'Joining Date/Renovation Date', 'First Joining Date',
+  'Ramp Card Last 4', 'Virtual Ramp Card Last 4', 'Home Lat', 'Home Lng', 'Hire Date'];
+const PORTAL_HR_EXTRA_ = [PORTAL_HR.vidHeader, 'Region', 'Source', 'Mapping Location', 'Project', 'Role'];
+
+const NA_COUNTRY_KEYS_ = { 'united states': 1, 'united states of america': 1, 'usa': 1, 'us': 1, 'u.s.': 1, 'u.s.a.': 1,
+  'estados unidos': 1, 'eua': 1, 'eeuu': 1, 'canada': 1 };
+/** País da América do Norte (EUA/Canadá, com apelidos)? normCountry_ já tira acento ("Canadá"). */
+function isNaCountry_(c) { return !!NA_COUNTRY_KEYS_[normCountry_(c)]; }
+/** VID como texto limpo (número da planilha vem "18158" ou 18158 ou "18158.0"). */
+function portalVid_(v) { return String(v == null ? '' : v).replace(/^'/, '').replace(/\.0$/, '').trim(); }
+
+// ---------- leitura (usada pelos 13 leitores do RH) ----------
+let _hrValuesMemo = null;
+/** [cabeçalho, ...linhas] do RH do portal. Memo por execução (um request lê o RH várias vezes). */
+function getHrValues_() {
+  if (_hrValuesMemo) return _hrValuesMemo;
+  let vals = null;
+  try { vals = portalHrValues_(); } catch (e) { Logger.log('[Portal RH] ⚠ ' + e + ' — usando a HR da Mastersheet'); vals = null; }
+  if (!vals) vals = masterHrValues_();
+  _hrValuesMemo = vals;
+  return vals;
+}
+/** Aba HR da Mastersheet, como era antes da v5.98. */
+function masterHrValues_() {
+  const sh = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.hrSheet);
+  if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 1) return [[]];
+  return sh.getDataRange().getValues();
+}
+/** RH da Mastersheet RH; null = não configurada. Lança erro se a aba estiver quebrada (aí cai pra Mastersheet). */
+function portalHrValues_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(PORTAL_HR.propKey);
+  if (!id) return null;
+  const sh = SpreadsheetApp.openById(id).getSheetByName(PORTAL_HR.hrTab);
+  if (!sh || sh.getLastRow() < 2) throw new Error('aba ' + PORTAL_HR.hrTab + ' vazia');
+  const vals = sh.getDataRange().getValues();
+  const H = vals[0].map(function (h) { return String(h == null ? '' : h).trim(); });
+  ['Driver Full Name', 'Corporate E-mail', 'Country', 'Situation', 'Region'].forEach(function (h) {
+    if (H.indexOf(h) < 0) throw new Error('aba ' + PORTAL_HR.hrTab + ' sem a coluna "' + h + '"');
+  });
+  const age = Date.now() - Number(props.getProperty(PORTAL_HR.syncedKey) || 0);
+  if (age <= PORTAL_HR.staleMs) return vals;
+  // cópia LATAM velha (gatilho parado?) → LATAM ao vivo da Mastersheet + os NA da cópia
+  Logger.log('[Portal RH] ⚠ cópia LATAM com ' + Math.round(age / 60000) + ' min — LATAM ao vivo da Mastersheet');
+  const iReg = H.indexOf('Region');
+  const na = vals.slice(1).filter(function (r) { return String(r[iReg]) === 'NA'; });
+  return [vals[0]].concat(portalLatamRows_(masterHrValues_(), H), na);
+}
+/** Linhas da HR da Mastersheet projetadas nas colunas H (por nome, tolerante a renomeação). */
+function portalLatamRows_(mv, H) {
+  if (!mv || mv.length < 2) return [];
+  const mh = mv[0].map(function (h) { return String(h == null ? '' : h).trim(); });
+  const mk = mh.map(hrgKey_);
+  const map = H.map(function (h) {
+    if (h === 'Driver Full Name') return hrNameCol_(mh);
+    if (PORTAL_HR_COLS_.indexOf(h) < 0) return -1;   // colunas extras (VID, Region…) não vêm da Mastersheet
+    return mk.indexOf(hrgKey_(h));   // nome exato (sem caixa/espaço extra) — os leitores também usam nome exato
+  });
+  const iReg = H.indexOf('Region'), iSrc = H.indexOf('Source');
+  const out = [];
+  for (let i = 1; i < mv.length; i++) {
+    const r = mv[i];
+    if (!r.some(function (v) { return v !== '' && v != null; })) continue;
+    const row = map.map(function (j) { return j >= 0 ? r[j] : ''; });
+    if (iReg >= 0) row[iReg] = 'LATAM';
+    if (iSrc >= 0) row[iSrc] = 'Mastersheet';
+    out.push(row);
+  }
+  return out;
+}
+/** Status barato pro ?action=ping (só Script Properties). */
+function portalHrStatus_() {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const min = function (k) { const t = Number(props.getProperty(k) || 0); return t ? Math.round((Date.now() - t) / 60000) : null; };
+    return { configured: !!props.getProperty(PORTAL_HR.propKey), syncedMinAgo: min(PORTAL_HR.syncedKey), naSyncedMinAgo: min(PORTAL_HR.naSyncedKey) };
+  } catch (e) { return { error: String(e) }; }
+}
+
+// ---------- planilha dos EUA → aba NA ----------
+// [coluna na aba NA, regex do cabeçalho na planilha dos EUA] — lista FECHADA (o resto nem é lido).
+const NA_SRC_COLS_ = [
+  ['Status', /^(status|drivers\s*-\s*\d+)$/],
+  ['Country', /^country$/],
+  ['Driver Full Name', /^driver (full )?name$/],
+  ['Official Email', /^official email( id)?$/],
+  ['Personal Email', /^(personal email|email id)$/],
+  ['Phone', /^phone number$/],
+  ['Work Phone', /^work phone( number)?$/],
+  ['Emergency Contact', /^emergency contact( details)?$/],
+  ['Home Location', /^home location$/],
+  ['Home Address', /^(home address|address)$/],
+  ['Mapping Location', /^mapping location$/],
+  ['VID', /^vid(\s*-\s*\d+)?$/],
+  ['Project', /^project$/],
+  ['Role', /^primary \/ secondary/],
+  ['Joining Date', /^joining date$/],
+  ['Training Date', /^training date$/],
+  ['Date of Birth', /^date of birth/],
+  ['License State', /^license state$/],
+  ['License Zip', /^license zip ?code$/],
+  ['Job Title', /^job title$/],
+  ['Offboarded Date', /^date offboarded$/],
+  ['Exit Reason', /^(offboarded reasons\/comments|remark|exit reason)$/],
+];
+const NA_DATE_COLS_ = ['Joining Date', 'Training Date', 'Date of Birth', 'Offboarded Date'];
+// inativos (Offboard/Resigned/Descoped/Backup): só o necessário pra decidir e contatar (chamar de volta)
+const NA_INACTIVE_KEEP_ = ['Status', 'Country', 'Driver Full Name', 'Official Email', 'Personal Email', 'Phone',
+  'Home Location', 'Mapping Location', 'Project', 'Role', 'Joining Date', 'License State', 'Offboarded Date', 'Exit Reason'];
+const NA_TAB_HEADERS_ = NA_SRC_COLS_.map(function (c) { return c[0]; }).concat(['Source Tab']);
+
+/**
+ * Lê a planilha dos EUA: toda aba que tenha Status + Driver (full) name + Official Email (USA, CANADA…).
+ * Lê COLUNA POR COLUNA só as permitidas — SSN/banco/carteira nunca são tocados.
+ * Retorna { rows: [{ active, v: {coluna NA: texto} }], tabs: [] }.
+ */
+function naReadSource_(id) {
+  const srcSs = SpreadsheetApp.openById(id);
+  const tz = srcSs.getSpreadsheetTimeZone();
+  const nk = function (h) { return String(h == null ? '' : h).replace(/\s+/g, ' ').trim().toLowerCase(); };
+  const rows = [], tabs = [];
+  srcSs.getSheets().forEach(function (t) {
+    const nR = t.getLastRow(), nC = t.getLastColumn();
+    if (nR < 2 || nC < 3) return;
+    const H = t.getRange(1, 1, 1, nC).getValues()[0].map(nk);
+    const idx = {};
+    NA_SRC_COLS_.forEach(function (c) { for (let j = 0; j < H.length; j++) if (c[1].test(H[j])) { idx[c[0]] = j; return; } });
+    if (idx['Status'] == null || idx['Driver Full Name'] == null || idx['Official Email'] == null) return;
+    tabs.push(t.getName());
+    const colVals = {};
+    Object.keys(idx).forEach(function (k) { colVals[k] = t.getRange(2, idx[k] + 1, nR - 1, 1).getValues(); });
+    const tabCountry = /canad/i.test(t.getName()) ? 'Canada' : 'United States';
+    for (let i = 0; i < nR - 1; i++) {
+      const raw = function (k) { return colVals[k] ? colVals[k][i][0] : ''; };
+      const txt = function (k) { return String(raw(k) == null ? '' : raw(k)).replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, ' / ').trim(); };
+      const st = txt('Status');
+      const active = /^active$/i.test(st);
+      if (!active && !/^(offboard|resign|descop|backup)/i.test(st)) continue;   // OPS / Project Head / vazio ficam fora
+      const v = {};
+      NA_SRC_COLS_.forEach(function (c) {
+        const k = c[0];
+        if (!active && NA_INACTIVE_KEEP_.indexOf(k) < 0) { v[k] = ''; return; }
+        v[k] = NA_DATE_COLS_.indexOf(k) >= 0 ? (raw(k) === '' ? '' : (hrgUsDate_(raw(k), tz) || txt(k))) : txt(k);
+      });
+      if (!v['Driver Full Name'] && !v['Official Email'] && !v['Personal Email']) continue;
+      v['Status'] = active ? 'Active' : st.charAt(0).toUpperCase() + st.slice(1);
+      v['Country'] = isNaCountry_(v['Country']) ? (/canad/i.test(normCountry_(v['Country'])) ? 'Canada' : 'United States') : tabCountry;
+      v['Driver Full Name'] = v['Driver Full Name'].replace(/\s+/g, ' ').trim();
+      v['Official Email'] = v['Official Email'].toLowerCase();
+      v['Personal Email'] = v['Personal Email'].toLowerCase();
+      v['Home Address'] = v['Home Address'].replace(/^home\s*:\s*/i, '');
+      v['VID'] = portalVid_(v['VID']);
+      v['License Zip'] = portalVid_(v['License Zip']);
+      v['Exit Reason'] = v['Exit Reason'].slice(0, 300);
+      v['Source Tab'] = t.getName();
+      rows.push({ active: active, v: v });
+    }
+  });
+  if (!tabs.length) throw new Error('nenhuma aba com Status + Driver name + Official Email na planilha dos EUA');
+  return { rows: rows, tabs: tabs };
+}
+
+/** Grava a aba NA (cópia da planilha dos EUA) — sobrescreve tudo. */
+function naWriteTab_(ss, src) {
+  let sh = ss.getSheetByName(PORTAL_HR.naTab);
+  if (!sh) sh = ss.insertSheet(PORTAL_HR.naTab);
+  const vals = [NA_TAB_HEADERS_].concat(src.rows.map(function (r) {
+    return NA_TAB_HEADERS_.map(function (h) { return hrgCell_(r.v[h] == null ? '' : r.v[h]); });
+  }));
+  portalWriteBlock_(sh, vals);
+  sh.setFrozenRows(1);
+}
+/** Lê a aba NA → [{ active, v }]. */
+function naReadTab_(ss) {
+  const sh = ss.getSheetByName(PORTAL_HR.naTab);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const vals = sh.getDataRange().getValues();
+  const H = vals[0].map(function (h) { return String(h == null ? '' : h).trim(); });
+  return vals.slice(1).map(function (r) {
+    const v = {};
+    H.forEach(function (h, j) { if (h) v[h] = r[j] instanceof Date ? hrgDate_(r[j], ss.getSpreadsheetTimeZone()) : String(r[j] == null ? '' : r[j]).trim(); });
+    return { active: v['Status'] === 'Active', v: v };
+  }).filter(function (x) { return x.v['Driver Full Name'] || x.v['Official Email']; });
+}
+
+/** Escreve um bloco a partir de A1 e limpa o que sobrar embaixo (sem clear antes: leitor concorrente nunca vê aba vazia). */
+function portalWriteBlock_(sh, vals) {
+  const nR = vals.length, nC = vals[0].length;
+  if (sh.getMaxRows() < nR) sh.insertRowsAfter(sh.getMaxRows(), nR - sh.getMaxRows());
+  if (sh.getMaxColumns() < nC) sh.insertColumnsAfter(sh.getMaxColumns(), nC - sh.getMaxColumns());
+  sh.getRange(1, 1, nR, nC).setValues(vals);
+  const last = sh.getLastRow(), lastC = sh.getLastColumn();
+  if (last > nR) sh.getRange(nR + 1, 1, last - nR, Math.max(nC, lastC)).clearContent();
+  if (lastC > nC) sh.getRange(1, nC + 1, nR, lastC - nC).clearContent();
+}
+
+// ---------- montagem do RH ----------
+/** "JOHN SMITH" → "John Smith" (só quando está TODO em maiúscula). */
+function portalName_(s) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  if (!s || /[a-z]/.test(s)) return s;
+  return s.toLowerCase().replace(/(^|[\s\-'])([a-zà-ÿ])/g, function (m, a, b) { return a + b.toUpperCase(); });
+}
+/** Célula do RH: Date/número/booleano como vieram; texto SEMPRE como texto (o ' some na leitura) — o Sheets não
+ *  converte "TRUE", "$20", "1e5", "0123"… e os leitores recebem exatamente o que a Mastersheet tem. */
+function portalCell_(v) {
+  if (v == null) return '';
+  if (v instanceof Date || typeof v === 'number' || typeof v === 'boolean') return v;
+  const s = String(v);
+  return s === '' ? '' : "'" + s;
+}
+/** 'yyyy-MM-dd' → Date ao meio-dia (não escorrega de dia em fuso nenhum). */
+function portalDate_(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : '';
+}
+/** Coordenadas que já estão no RH (pra não geocodificar de novo a cada sincronização). email → {key, lat, lng} */
+function portalPrevGeo_(ss) {
+  const out = {};
+  const sh = ss.getSheetByName(PORTAL_HR.hrTab);
+  if (!sh || sh.getLastRow() < 2) return out;
+  const vals = sh.getDataRange().getValues();
+  const H = vals[0].map(String);
+  const iE = H.indexOf('Corporate E-mail'), iA = H.indexOf('Full Adress'), iC = H.indexOf('City'), iLa = H.indexOf('Home Lat'), iLn = H.indexOf('Home Lng'), iR = H.indexOf('Region');
+  if ([iE, iA, iC, iLa, iLn, iR].some(function (x) { return x < 0; })) return out;
+  vals.slice(1).forEach(function (r) {
+    if (String(r[iR]) !== 'NA') return;
+    const e = String(r[iE] || '').trim().toLowerCase();
+    if (!e) return;
+    const has = typeof r[iLa] === 'number' && typeof r[iLn] === 'number';
+    // sem coordenada também entra (= "não achou"): só tenta de novo se o endereço mudar ou no sync forçado
+    out[e] = { key: String(r[iA]) + '|' + String(r[iC]), lat: has ? r[iLa] : '', lng: has ? r[iLn] : '' };
+  });
+  return out;
+}
+/** Linhas NA ativas → linhas do RH (colunas H), com casa geocodificada (reaproveita a anterior se o endereço não mudou). */
+function naToRhRows_(naActive, H, prevGeo, log, latamEmails) {
+  const ix = function (h) { return H.indexOf(h); };
+  const out = [], seen = {};
+  naActive.forEach(function (x) {
+    const v = x.v;
+    const email = String(v['Official Email'] || '').trim().toLowerCase();
+    if (!email) { log.notes.push('NA ativo sem e-mail Xpense: ' + (v['Driver Full Name'] || '?')); return; }
+    if (seen[email]) return;
+    if (latamEmails[email]) { log.notes.push('e-mail NA já existe em LATAM (mantive LATAM): ' + email); return; }
+    seen[email] = true;
+    const city = String(v['Home Location'] || '').trim();
+    const addr = String(v['Home Address'] || '').trim();
+    const zipM = addr.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+    let zip = zipM ? zipM[1] : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
+    if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+    const isCa = v['Country'] === 'Canada';
+    const key = addr + '|' + city;
+    let lat = '', lng = '';
+    const pg = prevGeo[email];
+    if (pg && pg.key === key && (pg.lat !== '' || !log.retryGeo)) { lat = pg.lat; lng = pg.lng; }
+    else {
+      const cc = isCa ? 'CA' : 'US', cname = isCa ? 'Canada' : 'United States';
+      const qs = [addr ? addr + (/\b(usa|united states|canada)\b/i.test(addr) ? '' : ', ' + cname) : '', city ? city + (zip ? ' ' + zip : '') + ', ' + cname : ''].filter(String);
+      for (let q = 0; q < qs.length && lat === ''; q++) {
+        try { const p = hrgGeocode_(qs[q], cc); if (p) { lat = p.lat; lng = p.lng; log.geocoded++; } }
+        catch (e) { log.notes.push('geocode falhou (' + email + '): ' + e); }
+      }
+      if (lat === '') log.notes.push('casa não encontrada no mapa: ' + email);
+    }
+    const join = portalDate_(v['Joining Date']);
+    const row = H.map(function () { return ''; });
+    const set = function (h, val) { const k = ix(h); if (k >= 0) row[k] = val; };
+    set('Driver Full Name', portalName_(v['Driver Full Name']));
+    set('Country', isCa ? 'Canada' : 'United States');
+    set('Situation', 'Active');
+    set('Corporate E-mail', email);
+    set('City', city);
+    set('Zip Code', zip);
+    set('Full Adress', addr);
+    set('Phone Number', v['Phone'] || '');
+    set('Joining Date/Renovation Date', join);
+    set('First Joining Date', join);
+    set('Hire Date', join);
+    set('Home Lat', lat);
+    set('Home Lng', lng);
+    set(PORTAL_HR.vidHeader, portalVid_(v['VID']));
+    set('Region', 'NA');
+    set('Source', 'Planilha dos EUA (' + (v['Source Tab'] || '') + ')');
+    set('Mapping Location', v['Mapping Location'] || '');
+    set('Project', v['Project'] || '');
+    set('Role', v['Role'] || '');
+    out.push(row);
+  });
+  return out;
+}
+
+/** Abre (ou cria, se createIfMissing) a Mastersheet RH. */
+function portalHrSs_(createIfMissing) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(PORTAL_HR.propKey);
+  if (id) {
+    try { return SpreadsheetApp.openById(id); } catch (e) {
+      if (!createIfMissing) throw new Error('Mastersheet RH: não abriu ' + id + ' (' + e + ')');
+      Logger.log('[Portal RH] ⚠ o id salvo não abre (' + e + ') — criando outra planilha');
+    }
+  }
+  if (!createIfMissing) throw new Error('Mastersheet RH não configurada — rode setupPortalHr() no editor');
+  const master = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = SpreadsheetApp.create(PORTAL_HR.title);
+  ss.setSpreadsheetTimeZone(master.getSpreadsheetTimeZone());
+  ss.setSpreadsheetLocale(master.getSpreadsheetLocale());
+  const first = ss.getSheets()[0];
+  first.setName(PORTAL_HR.hrTab);
+  props.setProperty(PORTAL_HR.propKey, ss.getId());
+  Logger.log('[Portal RH] planilha criada: ' + ss.getUrl());
+  return ss;
+}
+
+/**
+ * Sincroniza a Mastersheet RH. opts: { forceNa, force }.
+ * Retorna { latam, naActive, naRows, wrote, geocoded, bases, notes[] }.
+ */
+function syncPortalHr_(opts) {
+  opts = opts || {};
+  const cache = CacheService.getScriptCache();
+  if (!opts.force && cache.get('portal_hr_syncing')) return { skipped: 'outra sincronização em andamento' };
+  try { cache.put('portal_hr_syncing', '1', 300); } catch (e) {}
+  const t0 = Date.now();
+  const props = PropertiesService.getScriptProperties();
+  const log = { latam: 0, naActive: 0, naRows: 0, wrote: false, geocoded: 0, bases: 0, notes: [], retryGeo: !!opts.force };
+  let ss = null;
+  try {
+    ss = portalHrSs_(false);
+
+    // 1) planilha dos EUA → aba NA (a cada ~50 min, ou forçado)
+    const naAge = Date.now() - Number(props.getProperty(PORTAL_HR.naSyncedKey) || 0);
+    let naReread = false;
+    if (opts.forceNa || naAge > PORTAL_HR.naEveryMs) {
+      const srcId = props.getProperty(PORTAL_HR.naSourceKey) || PORTAL_HR.naSourceDefault;
+      const readNa = function (id) {
+        const src = naReadSource_(id);
+        const act = src.rows.filter(function (r) { return r.active; }).length;
+        if (act < PORTAL_HR.minNaActive) throw new Error('planilha dos EUA com só ' + act + ' ativo(s) — mantive a cópia anterior');
+        return src;
+      };
+      let src = null;
+      try { src = readNa(srcId); }
+      catch (e) {
+        log.notes.push('⚠ planilha dos EUA (' + srcId + '): ' + e.message);
+        // aba NA ainda vazia (1º setup) e a fonte configurada não abriu → usa a cópia limpa de 30/11
+        if (srcId !== PORTAL_HR.naSourceDefault && !naReadTab_(ss).length) {
+          try { src = readNa(PORTAL_HR.naSourceDefault); log.notes.push('usei a cópia limpa de 30/11 (' + PORTAL_HR.naSourceDefault + ')'); }
+          catch (e2) { log.notes.push('⚠ cópia limpa também falhou: ' + e2.message); }
+        }
+      }
+      props.setProperty(PORTAL_HR.naSyncedKey, String(Date.now()));   // falhou → tenta de novo em ~50 min (não a cada 15)
+      if (src) {
+        naWriteTab_(ss, src);
+        naReread = true;
+        log.notes.push('planilha dos EUA relida (abas ' + src.tabs.join(', ') + ')');
+      }
+    }
+    const naAll = naReadTab_(ss);
+    log.naRows = naAll.length;
+
+    // 2) LATAM (aba HR da Mastersheet, só as colunas do portal)
+    const H = PORTAL_HR_COLS_.concat(PORTAL_HR_EXTRA_);
+    const latam = portalLatamRows_(masterHrValues_(), H);
+    if (latam.length < PORTAL_HR.minLatamRows) throw new Error('HR da Mastersheet com só ' + latam.length + ' linha(s) — não sobrescrevi o RH');
+    log.latam = latam.length;
+    const iE = H.indexOf('Corporate E-mail');
+    const latamEmails = {};
+    latam.forEach(function (r) { const e = String(r[iE] || '').trim().toLowerCase(); if (e) latamEmails[e] = true; });
+
+    // 3) NA ativos
+    const na = naToRhRows_(naAll.filter(function (x) { return x.active; }), H, portalPrevGeo_(ss), log, latamEmails);
+    log.naActive = na.length;
+
+    // 4) grava só se mudou
+    const vals = [H].concat(latam, na).map(function (r) { return r.map(portalCell_); });
+    const hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(vals), Utilities.Charset.UTF_8));
+    const sh = ss.getSheetByName(PORTAL_HR.hrTab) || ss.insertSheet(PORTAL_HR.hrTab);
+    if (opts.force || hash !== props.getProperty(PORTAL_HR.hashKey) || sh.getLastRow() !== vals.length) {
+      portalWriteBlock_(sh, vals);
+      sh.setFrozenRows(1);
+      props.setProperty(PORTAL_HR.hashKey, hash);
+      log.wrote = true;
+      try { CacheService.getScriptCache().remove('checkin_drivers_v2'); } catch (e) {}   // login do app vê a mudança já
+    }
+    props.setProperty(PORTAL_HR.syncedKey, String(Date.now()));
+
+    // 5) base "Home" (Driver Base Location da Mastersheet) pra motorista NA ativo que ainda não tem base
+    if (naReread || opts.forceNa) log.bases = portalSeedNaBases_(na, H);
+  } catch (e) {
+    log.notes.push('⚠ ' + e.message);
+    Logger.log('[Portal RH] ⚠ sincronização falhou: ' + e);
+  } finally {
+    try { cache.remove('portal_hr_syncing'); } catch (e) {}
+    log.ms = Date.now() - t0;
+    if (ss) {
+      try {
+        let lg = ss.getSheetByName(PORTAL_HR.logTab);
+        if (!lg) { lg = ss.insertSheet(PORTAL_HR.logTab); lg.appendRow(['Quando', 'LATAM', 'NA ativos', 'Linhas NA (cópia)', 'Gravou RH', 'Casas geocodificadas', 'Bases criadas', 'ms', 'Notas']); lg.setFrozenRows(1); }
+        // linha no Log só quando mudou algo ou deu aviso (⚠) — senão seria 1 linha por hora à toa
+        if (log.wrote || log.bases || log.notes.some(function (n) { return n.indexOf('⚠') >= 0; })) {
+          lg.appendRow([new Date(), log.latam, log.naActive, log.naRows, log.wrote ? 'sim' : 'não', log.geocoded, log.bases, log.ms, hrgCell_(log.notes.join(' · ').slice(0, 2000))]);
+        }
+      } catch (e) {}
+    }
+  }
+  Logger.log('[Portal RH] ' + JSON.stringify(log));
+  return log;
+}
+
+/** Cria a base "Home" (casa da planilha dos EUA) de quem é NA ativo e ainda não tem nenhuma base. Retorna quantas. */
+function portalSeedNaBases_(naRows, H) {
+  if (!naRows.length) return 0;
+  const ix = function (h) { return H.indexOf(h); };
+  const sheet = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.baseSheet);
+  if (!sheet) return 0;
+  const has = {};
+  if (sheet.getLastRow() > 1) {
+    sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues().forEach(function (r) {
+      const e = String(r[0] || '').trim().toLowerCase();
+      if (e) has[e] = true;
+    });
+  }
+  const add = [];
+  naRows.forEach(function (r) {
+    const email = String(r[ix('Corporate E-mail')] || '').trim().toLowerCase();
+    const lat = r[ix('Home Lat')], lng = r[ix('Home Lng')];
+    if (!email || has[email] || typeof lat !== 'number' || typeof lng !== 'number') return;
+    has[email] = true;
+    add.push([new Date(), email, r[ix('Driver Full Name')], 'Home',
+      r[ix('Full Adress')] || r[ix('City')] || '', lat, lng, r[ix('Country')],
+      'v5.98: casa da planilha dos EUA (o motorista pode trocar no app)']);
+  });
+  add.forEach(function (row) { sheet.appendRow(row); invalidateDriverBaseCache_(row[1]); });
+  return add.length;
+}
+
+/** ▶ Gatilho (a cada 15 min). */
+function syncPortalHr() { return syncPortalHr_({}); }
+
+/** ▶ Rodar no editor quando quiser forçar (relê também a planilha dos EUA e reescreve o RH). */
+function syncPortalHrNow() { return syncPortalHr_({ forceNa: true, force: true }); }
+
+/**
+ * ▶ Rodar no editor, 1 vez: cria a "Mastersheet RH — LATAM + NA" (na conta dona do script), sincroniza
+ * e instala o gatilho de 15 min. Idempotente (rodar de novo só ressincroniza e reinstala o gatilho).
+ * A partir daqui o portal lê o RH dela (com a Mastersheet como reserva automática).
+ */
+function setupPortalHr() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty(PORTAL_HR.naSourceKey)) props.setProperty(PORTAL_HR.naSourceKey, PORTAL_HR.naSourceDefault);
+  const ss = portalHrSs_(true);
+  const r = syncPortalHr_({ forceNa: true, force: true });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncPortalHr') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('syncPortalHr').timeBased().everyMinutes(15).create();
+  const msg = '[Portal RH] pronto: ' + ss.getUrl() + ' · LATAM ' + r.latam + ' · NA ativos ' + r.naActive +
+              ' (cópia dos EUA: ' + r.naRows + ' linhas) · casas geocodificadas ' + r.geocoded + ' · bases criadas ' + r.bases +
+              (r.notes && r.notes.length ? ' · ' + r.notes.join(' · ') : '') + ' · gatilho de 15 min instalado';
+  Logger.log(msg);
+  return msg;
+}
+
+/**
+ * ▶ Rodar no editor (depois do setupPortalHr): leva a aba NA (cópia da planilha dos EUA) pra HR Global.
+ * Ativos: ficha completa, Situation=Active, VID e local de mapeamento atualizados (a planilha dos EUA manda).
+ * Inativos (Offboard/Resigned/Descoped/Backup): Situation=Inactive + motivo da saída em Feedback — é o que o
+ * Plano 2027 mostra em "Inativos" / "Chamar de volta". Quem voltou (aparece ativo e também numa linha antiga
+ * de saída) fica ATIVO. Depois geocodifica a casa (cidade) de quem ainda não tem. Pode rodar de novo.
+ */
+function importNaToHrGlobal() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const rows = naReadTab_(portalHrSs_(false));
+    if (!rows.length) throw new Error('aba NA vazia — rode setupPortalHr() primeiro');
+    const hg = hrGlobalSs_(false);
+    hrgEnsureAll_(hg, [PORTAL_HR.vidHeader, 'Mapping Location']);
+    const nm = function (s) { return normCountry_(String(s || '').replace(/\s+/g, ' ')); };
+    const activeIds = {};
+    rows.forEach(function (x) {
+      if (!x.active) return;
+      [x.v['Official Email'], x.v['Personal Email']].forEach(function (e) { if (e) activeIds['e:' + String(e).toLowerCase()] = true; });
+      if (x.v['Driver Full Name']) activeIds['n:' + nm(x.v['Driver Full Name'])] = true;
+    });
+    const isActiveId = function (v) {
+      return (v['Official Email'] && activeIds['e:' + v['Official Email'].toLowerCase()]) ||
+             (v['Personal Email'] && activeIds['e:' + v['Personal Email'].toLowerCase()]) ||
+             (v['Driver Full Name'] && activeIds['n:' + nm(v['Driver Full Name'])]);
+    };
+    const item = function (v, active) {
+      const c = hrgCountry_(v['Country']) || hrgCountry_('US');
+      let city = String(v['Home Location'] || '').trim(), state = '';
+      const m = city.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*)$/);
+      if (m) { city = m[1].trim(); state = m[2].trim(); }
+      const addr = String(v['Home Address'] || '');
+      const zipM = addr.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+      let zip = zipM ? zipM[1] : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
+      if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+      const notes = ['Planilha dos EUA', active ? '' : v['Status'], v['Project'], v['Role'],
+                     v['Mapping Location'] ? 'mapping ' + v['Mapping Location'] : '', v['License State'] ? 'DL ' + v['License State'] : '']
+                    .filter(String).join(' · ');
+      const o = {
+        'Driver Full Name': portalName_(v['Driver Full Name']), 'Region': c.region, 'Country': c.name, 'Country Code': c.code,
+        'Situation': active ? 'Active' : 'Inactive', 'Type': 'Driver', 'Program': HR_GLOBAL.program,
+        'Corporate E-mail': String(v['Official Email'] || '').toLowerCase(), 'Personal E-mail': String(v['Personal Email'] || '').toLowerCase(),
+        'Phone Number': v['Phone'] || '', 'State / Province': state, 'City': city, 'Zip Code': zip, 'Full Adress': addr,
+        'Date of Birth': v['Date of Birth'] || '', 'Emergency Contact': v['Emergency Contact'] || '',
+        'Preferred Language': 'en', 'Driver Notes': notes,
+        'First Joining Date': v['Joining Date'] || '', 'Joining Date/Renovation Date': v['Joining Date'] || '',
+        'End Date': active ? '' : (v['Offboarded Date'] || ''), 'Feedback': active ? '' : (v['Exit Reason'] || ''),
+      };
+      if (active) { o[PORTAL_HR.vidHeader] = portalVid_(v['VID']); o['Mapping Location'] = v['Mapping Location'] || ''; }
+      return { url: '', v: o };
+    };
+    const act = rows.filter(function (x) { return x.active; }).map(function (x) { return item(x.v, true); });
+    const ina = rows.filter(function (x) { return !x.active && !isActiveId(x.v); }).map(function (x) { return item(x.v, false); });
+    const r1 = hrgMergeUsRows_(hg, act, 'NA Drivers sheet', { overwriteCols: ['Situation', PORTAL_HR.vidHeader, 'Mapping Location'], clearCols: ['End Date'] });
+    // inativo só rebaixa ficha que veio das importações dos EUA; quem se cadastrou pelo formulário (2027) fica como está
+    const r2 = hrgMergeUsRows_(hg, ina, 'NA Drivers sheet', { overwriteCols: ['Situation', 'End Date', 'Feedback'],
+      overwriteIf: function (src) { return !/form/i.test(src) && /NA (Master Sheet|roster 2023|Drivers sheet)/i.test(src); } });
+    if (r1.added || r2.added) hrgRebuildViews_(hg);
+    const g = hrgGeocodeHomes_(hg, { regions: ['NA'], includeInactive: true, max: 3000 });
+    const msg = '[HR Global] NA: ativos ' + r1.added + ' novo(s)/' + r1.filled + ' atualizado(s)/' + r1.same + ' iguais · inativos ' +
+                r2.added + ' novo(s)/' + r2.filled + ' atualizado(s)/' + r2.same + ' iguais (' + (rows.length - act.length - ina.length) +
+                ' linha(s) antiga(s) de quem voltou, ignoradas) · casas: ' + g.done + (g.notFound ? ', ' + g.notFound + ' não achada(s)' : '') +
+                (g.remaining ? ', faltam ' + g.remaining + ' (rode de novo)' : '');
+    Logger.log(msg);
+    return msg;
+  } finally { lock.releaseLock(); }
 }

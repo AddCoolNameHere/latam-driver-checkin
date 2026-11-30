@@ -141,7 +141,21 @@ const CONFIG = {
 const COUNTRIES = [
   { key: 'Argentina', flag: '🇦🇷' }, { key: 'Brazil', flag: '🇧🇷' }, { key: 'Chile', flag: '🇨🇱' },
   { key: 'Colombia', flag: '🇨🇴' }, { key: 'Mexico', flag: '🇲🇽' }, { key: 'Peru', flag: '🇵🇪' },
+  { key: 'United States', flag: '🇺🇸' }, { key: 'Canada', flag: '🇨🇦' },
 ];
+// EUA/Canadá: aliases ("USA", "EUA", "Estados Unidos"…) viram o nome canônico na
+// ingestão, pra chips/optgroups não rachar. LATAM fica como veio.
+const COUNTRY_ALIASES = {
+  'united states': 'United States', 'united states of america': 'United States',
+  'usa': 'United States', 'us': 'United States', 'u.s.': 'United States', 'u.s.a.': 'United States',
+  'estados unidos': 'United States', 'eua': 'United States', 'eeuu': 'United States', 'ee.uu.': 'United States',
+  'canada': 'Canada',
+};
+function canonCountry(c) {
+  if (c == null) return c;
+  const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return COUNTRY_ALIASES[k] || c;
+}
 
 const I18N = {
   pt: {
@@ -304,6 +318,7 @@ async function loadData(force) {
 /* Junta índices que todas as abas usam. */
 function prepare(res) {
   const D = { disks: res.disks || [], events: res.events || [], swaps: res.swaps || [], drivers: res.drivers || [], generatedAt: res.generatedAt };
+  [D.disks, D.events, D.swaps, D.drivers].forEach(list => list.forEach(x => { if (x && x.country) x.country = canonCountry(x.country); }));
   D.driverBy = {};
   D.drivers.forEach(d => { D.driverBy[d.email] = d; });
   D.diskBy = {};

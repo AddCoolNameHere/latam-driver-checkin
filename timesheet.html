@@ -387,7 +387,21 @@ const COUNTRY_COLORS = {
   'México':'#EF4444', 'Mexico':'#EF4444',
   'Argentina':'#3B82F6', 'Colombia':'#F59E0B', 'Colômbia':'#F59E0B',
   'Peru':'#8B5CF6', 'Perú':'#8B5CF6', 'Chile':'#EC4899',
+  'United States':'#06B6D4', 'Canada':'#F97316',
 };
+// EUA/Canadá: aliases ("USA", "EUA", "Estados Unidos"…) viram o nome canônico na
+// ingestão, pra filtro de país não rachar. LATAM fica como veio.
+const COUNTRY_ALIASES = {
+  'united states':'United States', 'united states of america':'United States',
+  'usa':'United States', 'us':'United States', 'u.s.':'United States', 'u.s.a.':'United States',
+  'estados unidos':'United States', 'eua':'United States', 'eeuu':'United States', 'ee.uu.':'United States',
+  'canada':'Canada',
+};
+function canonCountry(c) {
+  if (c == null) return c;
+  const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return COUNTRY_ALIASES[k] || c;
+}
 
 const I18N = {
   pt: {
@@ -698,6 +712,7 @@ async function loadData(forceRefresh) {
     if (res.period) { state.period = { start: res.period.start, end: res.period.end }; syncPeriodInputs(); }
     let list = Array.isArray(res.drivers) ? res.drivers : [];
     list = list.filter(d => EXCLUDE_NAMES.indexOf(nkey(d.name)) < 0);
+    list.forEach(d => { if (d && d.country) d.country = canonCountry(d.country); });
     state.drivers = list;
     if (!forceRefresh) state.overrides = {};   // reset edições ao trocar período
     if (!state.drivers.length) { showState(t().empty); return; }

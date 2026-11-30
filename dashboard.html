@@ -2315,6 +2315,8 @@
   <button class="filter-chip" data-country="Colombia" onclick="setFilter('country', 'Colombia')">Colombia</button>
   <button class="filter-chip" data-country="México" onclick="setFilter('country', 'México')" data-i18n="mexico">México</button>
   <button class="filter-chip" data-country="Peru" onclick="setFilter('country', 'Peru')">Peru</button>
+  <button class="filter-chip" data-country="United States" onclick="setFilter('country', 'United States')" data-i18n="unitedStates">Estados Unidos</button>
+  <button class="filter-chip" data-country="Canada" onclick="setFilter('country', 'Canada')" data-i18n="canada">Canadá</button>
 
   <span class="filter-label" style="margin-left:16px;" data-i18n="filterPeriod">Período:</span>
   <button class="filter-chip active" data-period="1" onclick="setFilter('period', 1)" data-i18n="today">Hoje</button>
@@ -2755,6 +2757,8 @@ const I18N = {
     all: 'Todos',
     brazil: 'Brasil',
     mexico: 'México',
+    unitedStates: 'Estados Unidos',
+    canada: 'Canadá',
     today: 'Hoje',
     sevenDays: '7 dias',
     thirtyDays: '30 dias',
@@ -3149,6 +3153,8 @@ const I18N = {
     all: 'Todos',
     brazil: 'Brasil',
     mexico: 'México',
+    unitedStates: 'Estados Unidos',
+    canada: 'Canadá',
     today: 'Hoy',
     sevenDays: '7 días',
     thirtyDays: '30 días',
@@ -3541,6 +3547,8 @@ const I18N = {
     all: 'All',
     brazil: 'Brazil',
     mexico: 'Mexico',
+    unitedStates: 'United States',
+    canada: 'Canada',
     today: 'Today',
     sevenDays: '7 days',
     thirtyDays: '30 days',
@@ -4138,7 +4146,27 @@ const COUNTRY_CENTERS = {
   'México': [23.6, -102.5],
   'Mexico': [23.6, -102.5],
   'Peru': [-9.2, -75.0],
+  'United States': [39.5, -98.35],
+  'Canada': [56, -96],
 };
+// Zoom do fallback (país filtrado sem marcador); quem não está aqui usa 5.
+const COUNTRY_ZOOMS = { 'United States': 4, 'Canada': 3 };
+
+// EUA/Canadá (teste 2026-12): aliases ("USA", "EUA", "Estados Unidos"…) viram o
+// nome canônico na ingestão, pra filtro/agrupamento não rachar. LATAM fica como veio.
+const COUNTRY_ALIASES = {
+  'united states': 'United States', 'united states of america': 'United States',
+  'usa': 'United States', 'us': 'United States', 'u.s.': 'United States', 'u.s.a.': 'United States',
+  'estados unidos': 'United States', 'eua': 'United States', 'eeuu': 'United States', 'ee.uu.': 'United States',
+  'canada': 'Canada',
+};
+function canonCountry(c) {
+  if (c == null) return c;
+  const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return COUNTRY_ALIASES[k] || c;
+}
+// Países sem dado na RAW CTS (VIDs fora da CTS) — não ganham pill de "dias sem mapear".
+const NO_CTS_COUNTRIES = ['United States', 'Canada'];
 
 // =================================================================
 // MAP SETUP
@@ -4703,14 +4731,17 @@ function renderMap(drivers) {
     }
   });
 
-  if (bounds.length > 0) {
-    // Se filtro por país, centraliza no país; senão enquadra tudo
-    if (state.filter.country !== 'all') {
-      const c = COUNTRY_CENTERS[state.filter.country];
-      if (c) map.setView(c, 5);
+  if (state.filter.country !== 'all') {
+    // Filtro por país: enquadra os marcadores daquele país; sem marcador, cai no
+    // centro fixo do país (ex.: EUA no 1º dia, antes de ter base cadastrada)
+    if (bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 9 });
     } else {
-      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 6 });
+      const c = COUNTRY_CENTERS[state.filter.country];
+      if (c) map.setView(c, COUNTRY_ZOOMS[state.filter.country] || 5);
     }
+  } else if (bounds.length > 0) {
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 6 });
   }
 
   document.getElementById('map-count').textContent = drivers.filter(d => d.base && d.base.lat).length;
@@ -4813,6 +4844,8 @@ async function fetchRealData(forceRefresh) {
   const allDrivers = dashData.data.drivers || [];
   // Nome vazio (cabeçalho da HR mexido — nov/2026 virou "undefined" no mapa) → mostra o e-mail
   allDrivers.forEach(d => { if (!String(d.name || "").trim()) d.name = d.email || "—"; });
+  // EUA/Canadá: "USA"/"EUA"/"Estados Unidos"… → "United States" (filtro/chips batem por igualdade)
+  allDrivers.forEach(d => { d.country = canonCountry(d.country); });
   state.vacation = allDrivers.filter(isVacation).map(d => ({
     name: d.name, email: d.email, country: d.country,
   }));
@@ -4862,6 +4895,9 @@ async function fetchRealData(forceRefresh) {
       email: d.email,
       country: d.country,
       city: d.city,
+      // VID vindo do backend (HR/check-in) — fallback do painel quando o VID Calendar
+      // não acha nada (EUA não estão na CTS). Backend antigo: campo não vem → ''.
+      vid: d.vid == null ? '' : String(d.vid).trim(),
       fullAddress: d.fullAddress,
       homeLat: d.homeLat,
       homeLng: d.homeLng,
@@ -6552,8 +6588,10 @@ async function buildTkmReportPdf(data) {
     'Peru': [217, 16, 35], 'Perú': [217, 16, 35],
     'México': [0, 104, 71], 'Mexico': [0, 104, 71],
     'Colombia': [252, 209, 22],
+    'United States': [124, 58, 237],
+    'Canada': [234, 88, 12],
   };
-  const COUNTRY_ORDER = ['Brazil', 'Argentina', 'Chile', 'Peru', 'México', 'Colombia'];
+  const COUNTRY_ORDER = ['Brazil', 'Argentina', 'Chile', 'Peru', 'México', 'Colombia', 'United States', 'Canada'];
 
   // v5.52b: o PDF sai SEMPRE em inglês (independente do idioma da UI).
   // t local força I18N.en; meses e locale também em inglês.
@@ -6894,6 +6932,8 @@ async function exportRecruitmentPdf() {
       'Peru': [217, 16, 35], 'Perú': [217, 16, 35],
       'México': [0, 104, 71], 'Mexico': [0, 104, 71],
       'Colombia': [252, 209, 22],
+      'United States': [124, 58, 237],
+      'Canada': [234, 88, 12],
     };
 
     // Centroides aproximados (lat, lng) pro mapa stylized
@@ -9114,6 +9154,8 @@ const CTS_IDLE = { lookbackDays: 16, warnDays: 2, dangerDays: 3, ttlSec: 1800, t
 function ctsIdleFor(d) {
   const ci = state.ctsIdle;
   if (!ci || !d || !d.email) return null;
+  // País sem RAW CTS (EUA/Canadá): "sem registro" ≠ "não mapeou" → sem pill
+  if (NO_CTS_COUNTRIES.indexOf(canonCountry(d.country)) !== -1) return null;
   return ci.byEmail[String(d.email).toLowerCase()] || null;
 }
 
@@ -9151,6 +9193,7 @@ function computeCtsIdle(res, drivers) {
   (drivers || []).forEach(d => {
     const em = String(d.email || '').toLowerCase();
     if (!em) return;
+    if (NO_CTS_COUNTRIES.indexOf(canonCountry(d.country)) !== -1) return;  // EUA/Canadá: sem CTS
     const c = cKey(d.country);
     const days = byCts[em] || {};
     let streak = 0, lastMapped = null, lastStatus = '';
@@ -9435,14 +9478,17 @@ async function populateVidAndIdleSections(driver) {
   const cache = await ensureCalendarLoaded();
 
   // ---- VID Calendar ----
-  if (cache.vidCal && cache.vidCal.vids) {
+  // VID vindo do backend (getDashboardData → drivers[].vid). Usado quando o VID
+  // Calendar não acha o motorista (EUA: VIDs fora da CTS). Backend antigo → ''.
+  const fallbackVid = String(driver.vid || '').trim();
+  if ((cache.vidCal && cache.vidCal.vids) || fallbackVid) {
     // Match: pelo email primeiro (mais comum), com fallback para nome
     // (alguns drivers podem ter email digitado diferente na VID CALENDAR
     // ou estar como "no driver" / nome em vez de email)
     const driverEmailLower = (driver.email || '').toLowerCase();
     const driverNameLower = (driver.name || '').toLowerCase();
 
-    const matched = cache.vidCal.vids.find(v => {
+    const matched = ((cache.vidCal && cache.vidCal.vids) || []).find(v => {
       const cd = (v.currentDriver || '').toLowerCase();
       if (!cd || cd === 'no driver') return false;
       // Match exato por email
@@ -9489,6 +9535,17 @@ async function populateVidAndIdleSections(driver) {
         qcEl.textContent = '—';
         qcEl.style.color = '';
       }
+    } else if (fallbackVid) {
+      // Fora do VID Calendar, mas o backend sabe o VID (HR/check-in) — mostra só o número
+      console.log('[Dashboard] VID do backend (fora do VID Calendar) pra', driver.email, fallbackVid);
+      document.getElementById('panel-vid-id').textContent = fallbackVid;
+      document.getElementById('panel-vid-floating').textContent = '—';
+      const stEl = document.getElementById('panel-vid-status');
+      stEl.textContent = '—';
+      stEl.className = 'info-value';
+      const qcEl = document.getElementById('panel-vid-qc');
+      qcEl.textContent = '—';
+      qcEl.style.color = '';
     } else {
       // Driver não tem VID atribuído na VID CALENDAR
       // Mostra a seção mesmo assim com mensagem clara, pra evitar a dúvida

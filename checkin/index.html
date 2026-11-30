@@ -1050,7 +1050,7 @@
       <div class="step-title" data-i18n="vehicleStepTitle">Veículo e SSD</div>
     </div>
 
-    <label data-i18n="odometerStart">Hodômetro agora (km)</label>
+    <label id="odometer-start-label" data-i18n="odometerStart">Hodômetro agora (km)</label>
     <input type="number" id="odometer-start" inputmode="decimal" step="1" min="0" placeholder="Ex: 65467">
     <div style="font-size:11px;color:#94A3B8;margin-top:4px;" data-i18n="odometerStartHint">Anote o valor que está no painel do carro agora</div>
 
@@ -1149,11 +1149,11 @@
     <label style="margin-top:14px;" data-i18n="tkmMapped">TKM mapeados hoje</label>
     <input type="number" id="checkout-tkm" inputmode="decimal" step="0.01" min="0" placeholder="Ex: 145.5">
 
-    <label style="margin-top:10px;" data-i18n="kmDriven">Total de KM dirigidos hoje</label>
+    <label id="checkout-km-label" style="margin-top:10px;" data-i18n="kmDriven">Total de KM dirigidos hoje</label>
     <input type="number" id="checkout-km" inputmode="decimal" step="0.01" min="0" placeholder="Ex: 320.0">
 
     <!-- v5.14: hodômetro final + nível do SSD -->
-    <label style="margin-top:14px;" data-i18n="odometerEnd">Hodômetro agora (km)</label>
+    <label id="odometer-end-label" style="margin-top:14px;" data-i18n="odometerEnd">Hodômetro agora (km)</label>
     <input type="number" id="checkout-odometer-end" inputmode="decimal" step="1" min="0" placeholder="Ex: 65789">
     <div id="odometer-hint" style="font-size:11px;color:#94A3B8;margin-top:4px;display:none;"></div>
 
@@ -1295,6 +1295,10 @@ const I18N = {
     ssdManualPlaceholder: 'Digite o código do disco',
     ssdManualHint: 'Use só se o disco não está na lista acima',
     odometerEnd: '🚗 Hodômetro agora (km)',
+    // EUA: carro marca milhas — o número vai como digitado, só muda o rótulo
+    odometerStartMi: '🚗 Hodômetro agora (mi)',
+    odometerEndMi: '🚗 Hodômetro agora (mi)',
+    kmDrivenMi: 'Total de milhas dirigidas hoje',
     ssdFillLevel: '💾 Quão cheio está o disco que você usou hoje?',
     ssdFillEmpty: 'Vazio',
     ssdFillLow: 'Pouco',
@@ -1429,6 +1433,9 @@ const I18N = {
     ssdManualPlaceholder: 'Escriba el código del disco',
     ssdManualHint: 'Use solo si el disco no está en la lista de arriba',
     odometerEnd: '🚗 Odómetro ahora (km)',
+    odometerStartMi: '🚗 Odómetro ahora (mi)',
+    odometerEndMi: '🚗 Odómetro ahora (mi)',
+    kmDrivenMi: 'Total de millas conducidas hoy',
     ssdFillLevel: '💾 ¿Qué tan lleno está el disco que usó hoy?',
     ssdFillEmpty: 'Vacío',
     ssdFillLow: 'Poco',
@@ -1559,6 +1566,9 @@ const I18N = {
     ssdManualPlaceholder: 'Type the disk code',
     ssdManualHint: 'Only use if the disk is not in the list above',
     odometerEnd: '🚗 Odometer now (km)',
+    odometerStartMi: '🚗 Odometer now (mi)',
+    odometerEndMi: '🚗 Odometer now (mi)',
+    kmDrivenMi: 'Total miles driven today',
     ssdFillLevel: '💾 How full is the disk you used today?',
     ssdFillEmpty: 'Empty',
     ssdFillLow: 'Low',
@@ -1651,6 +1661,41 @@ function applyI18n() {
     el.placeholder = t(el.dataset.i18nPlaceholder);
   });
   document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es' : 'en');
+}
+
+/**
+ * País sem acento/maiúscula/pontos, juntando os apelidos da HR:
+ * "USA", "U.S.", "EUA", "EEUU", "Estados Unidos"… → 'united states'; "Canadá" → 'canada'.
+ */
+function countryKey(c) {
+  const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  if (n === 'brasil') return 'brazil';
+  return n;
+}
+function isUSDriver() { return !!state.driver && countryKey(state.driver.country) === 'united states'; }
+
+/**
+ * EUA (dez/2026): o odômetro dos carros é em MILHAS. Troca só o rótulo
+ * (hodômetro inicial/final + distância dirigida) — o número vai pro backend
+ * exatamente como o motorista digitou, sem conversão. Canadá e LATAM: km.
+ */
+function applyOdoUnits() {
+  const mi = isUSDriver();
+  [['odometer-start-label', 'odometerStart'], ['odometer-end-label', 'odometerEnd'], ['checkout-km-label', 'kmDriven']]
+    .forEach(([id, key]) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.dataset.i18n = mi ? key + 'Mi' : key;
+      el.textContent = t(el.dataset.i18n);
+    });
+}
+
+/** Data de HOJE no relógio do celular (yyyy-mm-dd). toISOString() é UTC: depois das 19h ET já dava amanhã. */
+function localYmd(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 document.querySelectorAll('.lang-switch button').forEach(btn => {
@@ -1882,6 +1927,7 @@ async function loadDrivers() {
 document.getElementById('driver-select').addEventListener('change', async (e) => {
   if (!e.target.value) return;
   state.driver = JSON.parse(e.target.value);
+  applyOdoUnits();   // EUA: rótulos do hodômetro em milhas
   // Mostra primeiro o card de modo (Começando/Terminando) — não vai direto pra base
   document.getElementById('mode-card').classList.remove('hidden');
   // Esconde tudo até escolher o modo (caso tenha trocado de driver)
@@ -2176,7 +2222,7 @@ function toggleIssueDetails() {
     // Pré-popula stop date com hoje
     const stopDate = document.getElementById('issue-stop-date');
     if (stopDate && !stopDate.value) {
-      stopDate.value = new Date().toISOString().split('T')[0];
+      stopDate.value = localYmd();
       state.issueStopDate = stopDate.value;
     }
   } else {
@@ -2319,7 +2365,7 @@ function onDnmReasonChange() {
     // Pré-popula stop date com hoje
     const stopDate = document.getElementById('dnm-stop-date');
     if (stopDate && !stopDate.value) {
-      stopDate.value = new Date().toISOString().split('T')[0];
+      stopDate.value = localYmd();
       state.dnmStopDate = stopDate.value;
     }
   }
@@ -2652,15 +2698,18 @@ async function searchAddress(query, resultsEl, onSelect) {
 }
 
 function countryCode(country) {
+  // Chaves já normalizadas por countryKey() (sem acento/maiúscula, apelidos de EUA juntados).
   const map = {
-    'Brazil': 'br', 'Brasil': 'br',
-    'Argentina': 'ar',
-    'Chile': 'cl',
-    'Colombia': 'co',
-    'México': 'mx', 'Mexico': 'mx',
-    'Peru': 'pe',
+    brazil: 'br',
+    argentina: 'ar',
+    chile: 'cl',
+    colombia: 'co',
+    mexico: 'mx',
+    peru: 'pe',
+    'united states': 'us',
+    canada: 'ca',
   };
-  return map[country] || '';
+  return map[countryKey(country)] || '';
 }
 
 setupSearch('base-search', 'base-search-results', (loc) => {
@@ -2704,8 +2753,9 @@ function initDestMap() {
   }
 
   const map = L.map('dest-map').setView([centerLat, centerLng], zoom);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd',
+  // Sem CARTO: exige API key desde ago/2026 (tile "API KEY REQUIRED"). Tiles do próprio OSM.
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
     maxZoom: 18,
   }).addTo(map);
 
@@ -2831,8 +2881,8 @@ function showMap(containerId, lat, lng) {
     maps[containerId].remove();
   }
   const map = L.map(containerId).setView([lat, lng], 13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '© OpenStreetMap contributors © CARTO', subdomains: 'abcd',
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
     maxZoom: 18,
   }).addTo(map);
   L.marker([lat, lng]).addTo(map);

@@ -574,7 +574,13 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
-function countryKey(c) { const n = norm(c); return n === 'brasil' ? 'brazil' : n; }
+/** Chave do país: junta os apelidos da HR ("Brasil", "USA", "U.S.", "EUA", "EEUU", "Estados Unidos", "Canadá"…). */
+function countryKey(c) {
+  const n = norm(c).replace(/\./g, '').replace(/\s+/g, ' ');
+  if (n === 'brasil') return 'brazil';
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  return n;
+}
 function t(key, vars) {
   const dict = I18N[S.lang] || I18N.pt;
   let s = dict[key];
@@ -601,7 +607,13 @@ function browserLang() {
   const l = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase();
   return l.startsWith('pt') ? 'pt' : l.startsWith('en') ? 'en' : 'es';
 }
-function defaultLangFor(c) { if (!String(c || '').trim()) return browserLang(); return countryKey(c) === 'brazil' ? 'pt' : 'es'; }
+function defaultLangFor(c) {
+  if (!String(c || '').trim()) return browserLang();
+  const k = countryKey(c);
+  if (k === 'brazil') return 'pt';
+  if (k === 'united states' || k === 'canada') return 'en';   // América do Norte: inglês
+  return 'es';
+}
 function fullDayHours(country, dow) {
   if (dow === 6) return CTS_RULE.saturdayHours;
   return CTS_RULE.fullDay9hCountries.indexOf(countryKey(country)) >= 0 ? 9 : CTS_RULE.fullDayDefault;

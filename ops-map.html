@@ -852,6 +852,8 @@ const COUNTRY_META = {
   UY: { name: 'Uruguay',   flag: '🇺🇾', center: [-32.5, -56], zoom: 6 },
   PY: { name: 'Paraguay',  flag: '🇵🇾', center: [-23.3, -58], zoom: 6 },
   BO: { name: 'Bolivia',   flag: '🇧🇴', center: [-17, -65], zoom: 5 },
+  US: { name: 'United States', flag: '🇺🇸', center: [39.5, -98.35], zoom: 4 },
+  CA: { name: 'Canada',    flag: '🇨🇦', center: [56, -96], zoom: 3 },
 };
 // nome (lowercase) -> código
 const NAME_TO_CODE = {};
@@ -860,12 +862,17 @@ Object.keys(COUNTRY_META).forEach(code => {
 });
 const EXTRA_NAMES = { argentina: 'AR', colombia: 'CO', brasil: 'BR', brazil: 'BR', peru: 'PE',
   chile: 'CL', mexico: 'MX', méxico: 'MX', ecuador: 'EC', uruguay: 'UY', uruguai: 'UY',
-  paraguay: 'PY', paraguai: 'PY', bolivia: 'BO', bolívia: 'BO' };
+  paraguay: 'PY', paraguai: 'PY', bolivia: 'BO', bolívia: 'BO',
+  // EUA/Canadá (teste 2026-12): aliases que podem vir da HR/check-in
+  usa: 'US', us: 'US', 'u.s.': 'US', 'u.s.a.': 'US', eua: 'US', eeuu: 'US', 'ee.uu.': 'US',
+  'estados unidos': 'US', 'united states': 'US', 'united states of america': 'US',
+  canada: 'CA', canadá: 'CA' };
 Object.assign(NAME_TO_CODE, EXTRA_NAMES);
 const PREFERRED_ORDER = ['AR', 'CO', 'BR', 'PE', 'CL', 'MX'];
 
 function countryCodeOf(name) {
-  const n = String(name || '').trim().toLowerCase();
+  // sem acento/caixa: "Canadá" = "canada", "México" = "mexico"
+  const n = String(name || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   if (NAME_TO_CODE[n]) return NAME_TO_CODE[n];
   // tenta match parcial (ex: "argentina " com sufixos)
   for (const key in NAME_TO_CODE) { if (n.indexOf(key) === 0) return NAME_TO_CODE[key]; }
@@ -873,6 +880,12 @@ function countryCodeOf(name) {
 }
 function metaOf(code) {
   return COUNTRY_META[code] || { name: code, flag: '🏳️', center: [-15, -60], zoom: 4 };
+}
+// Aliases de EUA/Canadá ("USA", "EUA", "Estados Unidos"…) viram o nome canônico
+// na ingestão, pra não rachar optgroups/agrupamentos. LATAM fica como veio.
+function canonCountry(name) {
+  const code = countryCodeOf(name);
+  return (code === 'US' || code === 'CA') ? COUNTRY_META[code].name : name;
 }
 
 // =================================================================
@@ -1215,7 +1228,7 @@ async function bootData() {
         vid: v.vid, email: v.email || '',
         driverName: v.driverName || nameByEmail[email] || '',
         driverActive: !!v.driverActive,
-        country: v.country, countryCode: code,
+        country: canonCountry(v.country), countryCode: code,
         lat: isNum(v.lat) ? v.lat : null,
         lng: isNum(v.lng) ? v.lng : null,
         posSource: v.posSource || 'none',
@@ -1244,7 +1257,7 @@ async function bootData() {
         };
       }
       (driversByCountry[code] = driversByCountry[code] || []).push({
-        name: d.name, email: d.email, country: d.country, countryCode: code,
+        name: d.name, email: d.email, country: canonCountry(d.country), countryCode: code,
         vid: d.vid || null, efficiency: d.efficiency, qcScore: d.qcScore, status: d.status,
         home: resolveHome(email), homeOriginal: resolveOriginalHome(email), checkin,
       });
@@ -1927,12 +1940,21 @@ function updateCounts() {
 function fitToData() {
   if (!map) return;
   const pts = [];
+  let vidPts = 0;
   (state.vidsByCountry[state.country] || []).forEach(v => {
     if (!state.layers.cancelled && v.manualStatus === 'cancelled') return;  // ignora cancelados
     const pt = plotPointOf(v);
-    if (pt) pts.push([pt.lat, pt.lng]);
+    if (pt) { pts.push([pt.lat, pt.lng]); vidPts++; }
     if (state.layers.homes && v.home && isNum(v.home.lat)) pts.push([v.home.lat, v.home.lng]);
   });
+  // País sem VID na frota (ou com poucos — ex.: EUA no começo, VIDs fora da CTS):
+  // enquadra também as casas/bases e os check-ins recentes dos motoristas do país.
+  if (vidPts < 3) {
+    (state.driversByCountry[state.country] || []).forEach(d => {
+      if (d.home && isNum(d.home.lat) && isNum(d.home.lng)) pts.push([d.home.lat, d.home.lng]);
+      if (d.checkin && driverRecency(d) !== 'stale') pts.push([d.checkin.lat, d.checkin.lng]);
+    });
+  }
   if (planLayer) { try { const b = planLayer.getBounds(); if (b.isValid()) pts.push(b.getNorthEast(), b.getSouthWest()); } catch (e) {} }
   if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 13 });
   else { const m = metaOf(state.country); map.setView(m.center, m.zoom); }

@@ -949,6 +949,9 @@
           <div class="chip" data-value="Colombia">🇨🇴 Colômbia</div>
           <div class="chip" data-value="Mexico">🇲🇽 México</div>
           <div class="chip" data-value="Peru">🇵🇪 Peru</div>
+          <!-- dez/2026: América do Norte. data-value = nome canônico que o backend usa -->
+          <div class="chip" data-value="United States" data-i18n="countryUS">🇺🇸 Estados Unidos</div>
+          <div class="chip" data-value="Canada" data-i18n="countryCA">🇨🇦 Canadá</div>
         </div>
       </div>
 
@@ -1072,7 +1075,7 @@
 
       <div class="field">
         <label class="with-hint" for="odometer-input">
-          <span data-i18n="odometerLabel">Leitura atual do odômetro (km)</span>
+          <span id="odometer-label" data-i18n="odometerLabel">Leitura atual do odômetro (km)</span>
           <span class="label-hint" id="odometer-last-hint"></span>
         </label>
         <input type="number" id="odometer-input" min="0" inputmode="numeric" placeholder="12287">
@@ -1372,6 +1375,15 @@ const I18N = {
     prefillBannerHasData: 'Achei sua última resposta de {date}. Os campos fixos vieram preenchidos — confere e ajusta se mudou algo.',
     prefillBannerNoData: 'Não achei resposta anterior sua. Você é primeira vez? Preenche tudo com calma.',
     odometerLastHint: 'Última leitura: {value} km',
+    // EUA: odômetro em milhas (o número vai como digitado, sem conversão)
+    odometerLabelMi: 'Leitura atual do odômetro (mi)',
+    odometerLastHintMi: 'Última leitura: {value} mi',
+    // Toast de campos obrigatórios
+    reqPlate: 'Placa',
+    reqOdometer: 'Odômetro',
+    // Chips de país — América do Norte
+    countryUS: '🇺🇸 Estados Unidos',
+    countryCA: '🇨🇦 Canadá',
     vidFromCts: 'Último VID na CTS ({date}) — confere',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
   },
@@ -1481,6 +1493,12 @@ const I18N = {
     prefillBannerHasData: 'Encontré tu última respuesta del {date}. Los campos fijos vienen pre-llenados — revisa y ajusta si algo cambió.',
     prefillBannerNoData: 'No encontré respuesta anterior tuya. ¿Es la primera vez? Rellena todo con calma.',
     odometerLastHint: 'Última lectura: {value} km',
+    odometerLabelMi: 'Lectura actual del odómetro (mi)',
+    odometerLastHintMi: 'Última lectura: {value} mi',
+    reqPlate: 'Patente',
+    reqOdometer: 'Odómetro',
+    countryUS: '🇺🇸 Estados Unidos',
+    countryCA: '🇨🇦 Canadá',
     vidFromCts: 'Último VID en la CTS ({date}) — revisalo',
     footerText: 'Plataforma interna — Aceolution Brasil Ltda.',
   },
@@ -1590,6 +1608,12 @@ const I18N = {
     prefillBannerHasData: 'I found your last response from {date}. The fixed fields came pre-filled — review and adjust if anything changed.',
     prefillBannerNoData: 'I did not find any previous response from you. Is this your first time? Fill everything in carefully.',
     odometerLastHint: 'Last reading: {value} km',
+    odometerLabelMi: 'Current odometer reading (mi)',
+    odometerLastHintMi: 'Last reading: {value} mi',
+    reqPlate: 'License plate',
+    reqOdometer: 'Odometer',
+    countryUS: '🇺🇸 United States',
+    countryCA: '🇨🇦 Canada',
     vidFromCts: 'Last VID in CTS ({date}) — please check',
     footerText: 'Internal platform — Aceolution Brasil Ltda.',
   },
@@ -1600,6 +1624,36 @@ let currentLang = ['pt', 'es', 'en'].includes(localStorage.getItem('latam.lang')
 function t(key) {
   const dict = I18N[currentLang] || I18N.pt;
   return dict[key] || I18N.pt[key] || key;
+}
+
+/**
+ * País sem acento/maiúscula/pontos, juntando os apelidos da HR:
+ * "USA", "U.S.", "EUA", "EEUU", "Estados Unidos"… → 'united states'; "Canadá" → 'canada'.
+ */
+function countryKey(c) {
+  const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  return n;
+}
+function isUSDriver() { return !!state.selectedDriver && countryKey(state.selectedDriver.country) === 'united states'; }
+
+/**
+ * EUA (dez/2026): carro marca MILHAS — troca só o rótulo/dica do odômetro (o
+ * número vai como digitado). Cidade de exemplo do país do motorista.
+ * Canadá e LATAM: km, como sempre.
+ */
+function applyDriverUnits() {
+  const lbl = document.getElementById('odometer-label');
+  if (lbl) {
+    lbl.dataset.i18n = isUSDriver() ? 'odometerLabelMi' : 'odometerLabel';
+    lbl.textContent = t(lbl.dataset.i18n);
+  }
+  const city = document.getElementById('city-input');
+  if (city) {
+    const k = state.selectedDriver ? countryKey(state.selectedDriver.country) : '';
+    city.placeholder = k === 'united states' ? 'Austin, TX' : k === 'canada' ? 'Toronto, ON' : 'São Paulo, SP';
+  }
 }
 
 function applyI18n() {
@@ -1715,6 +1769,7 @@ document.getElementById('driver-select').addEventListener('change', async (e) =>
     name: sel.dataset.name || '',
     country: sel.dataset.country || '',
   };
+  applyDriverUnits();   // EUA: odômetro em milhas
   document.getElementById('form-cards').classList.remove('hidden');
   await loadDriverAssets();
 });
@@ -2327,7 +2382,8 @@ function applyPrefill(assets) {
       const k = country.toLowerCase();
       const match = v === k || k.includes(v) || v.includes(k) ||
                     (v === 'brazil' && k.startsWith('brasil')) ||
-                    (v === 'mexico' && (k.startsWith('méxico') || k.startsWith('mexico')));
+                    (v === 'mexico' && (k.startsWith('méxico') || k.startsWith('mexico'))) ||
+                    countryKey(v) === countryKey(k);   // "USA"/"EUA" → United States, "Canadá" → Canada
       if (match) {
         c.classList.add('selected');
         state.selections.country = c.dataset.value;
@@ -2372,7 +2428,7 @@ function applyPrefill(assets) {
   const lastOdo = odoRaw !== '' && PREFILL_OK.odometer(odoRaw) ? odoRaw : '';
   const odoHint = document.getElementById('odometer-last-hint');
   if (lastOdo) {
-    odoHint.textContent = t('odometerLastHint').replace('{value}', lastOdo);
+    odoHint.textContent = t(isUSDriver() ? 'odometerLastHintMi' : 'odometerLastHint').replace('{value}', lastOdo);
   } else {
     odoHint.textContent = '';
   }
@@ -2557,8 +2613,8 @@ async function submitForm() {
 
   // Validação mínima — só campos críticos
   const required = {
-    'plate-input': 'Placa',
-    'odometer-input': 'Odômetro',
+    'plate-input': t('reqPlate'),
+    'odometer-input': t('reqOdometer'),
   };
   const missing = [];
   for (const id of Object.keys(required)) {
