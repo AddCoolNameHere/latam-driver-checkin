@@ -488,6 +488,32 @@
   }
   .field-error { color: var(--c-danger); font-size: 12.5px; margin-top: 6px; line-height: 1.4; display: none; }
   .field-error.show { display: block; }
+  /* EUA/Canadá: "não é meu SSN/SIN" quando o número tem 9 dígitos */
+  .na-id-confirm {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 10px 0 0;
+    padding: 10px 12px;
+    background: #FFFBEB;
+    border: 1px solid #FCD34D;
+    border-radius: 10px;
+    color: #92400E;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+  .na-id-confirm input[type="checkbox"] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 1px 0 0;
+    padding: 0;
+    box-shadow: none;
+    accent-color: #CA8A04;
+  }
+  .na-id-confirm b { display: block; font-weight: 650; margin-bottom: 2px; }
   input.invalid { border-color: var(--c-danger); box-shadow: 0 0 0 3px rgba(185,28,28,0.12); }
   input.invalid:focus { border-color: var(--c-danger); box-shadow: 0 0 0 3px rgba(185,28,28,0.18); }
 
@@ -719,6 +745,11 @@
     <label id="doc-number-label">CPF</label>
     <input type="text" id="doc-number-input" inputmode="numeric" autocomplete="off" placeholder="">
     <div class="field-error" id="doc-number-error"></div>
+    <!-- EUA/Canadá: 9 dígitos pode ser SSN/SIN ou ID legítima (ex.: Nova York) — pede confirmação (refreshNaIdConfirm) -->
+    <label class="na-id-confirm" id="na-id-confirm" style="display:none;">
+      <input type="checkbox" id="na-id-confirm-check">
+      <span><b id="na-id-confirm-title"></b><span id="na-id-confirm-text"></span></span>
+    </label>
   </div>
 
   <div class="field">
@@ -842,6 +873,13 @@ const I18N = {
     noSsnHint: 'Não digite seu SSN (Social Security Number) aqui. Use o número da sua State ID ou do passaporte.',
     noSinHint: 'Não digite seu SIN (Social Insurance Number) aqui. Use o número do seu documento provincial ou do passaporte.',
     errLooksLikeSsn: 'Isso parece um SSN. Não envie o SSN — use o número da State ID ou do passaporte.',
+    naIdSsnTitle: 'Esse número tem 9 dígitos, como um SSN.',
+    naIdSsnConfirm: 'Confirmo que é o número da minha State ID ou do passaporte — não é o meu SSN.',
+    naIdSinTitle: 'Esse número tem 9 dígitos, como um SIN.',
+    naIdSinConfirm: 'Confirmo que é o número do meu documento provincial ou do passaporte — não é o meu SIN.',
+    errConfirmNotSsn: 'Confirme abaixo que esse número não é o seu SSN.',
+    errConfirmNotSin: 'Confirme abaixo que esse número não é o seu SIN.',
+    errLicenseLooksLikeSsn: 'Isso parece um SSN, não o número da habilitação. Não envie o SSN.',
   },
   es: {
     brandSub: 'Documentos',
@@ -889,6 +927,13 @@ const I18N = {
     noSsnHint: 'No escribas tu SSN (Social Security Number) acá. Usá el número de tu State ID o de tu pasaporte.',
     noSinHint: 'No escribas tu SIN (Social Insurance Number) acá. Usá el número de tu documento provincial o de tu pasaporte.',
     errLooksLikeSsn: 'Esto parece un SSN. No envíes el SSN — usá el número de tu State ID o de tu pasaporte.',
+    naIdSsnTitle: 'Este número tiene 9 dígitos, como un SSN.',
+    naIdSsnConfirm: 'Confirmo que es el número de mi State ID o de mi pasaporte — no es mi SSN.',
+    naIdSinTitle: 'Este número tiene 9 dígitos, como un SIN.',
+    naIdSinConfirm: 'Confirmo que es el número de mi documento provincial o de mi pasaporte — no es mi SIN.',
+    errConfirmNotSsn: 'Confirmá abajo que este número no es tu SSN.',
+    errConfirmNotSin: 'Confirmá abajo que este número no es tu SIN.',
+    errLicenseLooksLikeSsn: 'Esto parece un SSN, no el número de la licencia. No envíes el SSN.',
   },
   en: {
     brandSub: 'Documents',
@@ -936,6 +981,13 @@ const I18N = {
     noSsnHint: 'Do not enter your SSN (Social Security Number). Use your State ID or passport number.',
     noSinHint: 'Do not enter your SIN (Social Insurance Number). Use your provincial ID or passport number.',
     errLooksLikeSsn: 'This looks like an SSN. Do not send your SSN — use your State ID or passport number.',
+    naIdSsnTitle: 'This number has 9 digits, like an SSN.',
+    naIdSsnConfirm: 'I confirm this is my State ID or passport number — not my SSN.',
+    naIdSinTitle: 'This number has 9 digits, like a SIN.',
+    naIdSinConfirm: 'I confirm this is my provincial ID or passport number — not my SIN.',
+    errConfirmNotSsn: 'Confirm below that this number is not your SSN.',
+    errConfirmNotSin: 'Confirm below that this number is not your SIN.',
+    errLicenseLooksLikeSsn: "This looks like an SSN, not a driver's license number. Do not send your SSN.",
   },
 };
 
@@ -1202,6 +1254,7 @@ function refreshDocLabels() {
     warn.textContent = na === 'united states' ? t('noSsnHint') : na === 'canada' ? t('noSinHint') : '';
     warn.style.display = na ? '' : 'none';
   }
+  refreshNaIdConfirm();
 }
 
 function isBrazil() { return normCountry(state.selectedCountry) === 'brazil'; }
@@ -1212,6 +1265,40 @@ function northAmericaKey() {
 }
 /** Formato clássico de SSN (123-45-6789): passaporte/State ID não vêm assim. */
 function looksLikeSsn(raw) { return /^\d{3}[-\s]\d{2}[-\s]\d{4}$/.test(String(raw || '').trim()); }
+/** Exatamente 9 dígitos e nada além de separadores (123456789, 123 456 789, 123-456-789…). */
+function isNineDigitId(raw) {
+  const s = String(raw || '').trim();
+  return /^[\d\s.-]+$/.test(s) && s.replace(/\D/g, '').length === 9;
+}
+/**
+ * EUA/Canadá: 9 dígitos pode ser o SSN (EUA) / SIN (Canadá, 3-3-3) — mas também
+ * uma State ID de verdade (Nova York usa 9 dígitos) ou ID provincial. Então não
+ * bloqueia: pede pro motorista confirmar que não é o SSN/SIN. O formato de SSN
+ * com traço (123-45-6789) nos EUA continua bloqueio duro no envio.
+ */
+function needsNaIdConfirm(raw) {
+  const na = northAmericaKey();
+  if (!na || !isNineDigitId(raw)) return false;
+  return !(na === 'united states' && looksLikeSsn(raw));
+}
+function refreshNaIdConfirm() {
+  const box = document.getElementById('na-id-confirm');
+  const check = document.getElementById('na-id-confirm-check');
+  if (!box || !check) return;
+  const raw = document.getElementById('doc-number-input').value.trim();
+  const show = needsNaIdConfirm(raw);
+  const sin = northAmericaKey() === 'canada';
+  document.getElementById('na-id-confirm-title').textContent = t(sin ? 'naIdSinTitle' : 'naIdSsnTitle');
+  document.getElementById('na-id-confirm-text').textContent = t(sin ? 'naIdSinConfirm' : 'naIdSsnConfirm');
+  box.style.display = show ? '' : 'none';
+  // A confirmação vale pro número E país marcados: trocou o número, o país (SSN ↔ SIN) ou sumiu o aviso → desmarca.
+  if (!show || check.dataset.for !== naIdConfirmTag(raw)) check.checked = false;
+}
+function naIdConfirmTag(raw) { return northAmericaKey() + ':' + String(raw || '').replace(/\D/g, ''); }
+document.getElementById('na-id-confirm-check').addEventListener('change', (e) => {
+  e.target.dataset.for = e.target.checked ? naIdConfirmTag(document.getElementById('doc-number-input').value) : '';
+  if (e.target.checked) clearFieldError('doc-number');
+});
 
 document.getElementById('step-3-back').addEventListener('click', () => goToStep(2));
 
@@ -1225,6 +1312,12 @@ document.getElementById('doc-number-input').addEventListener('input', (e) => {
   else if (digits.length > 3) out = digits.replace(/(\d{3})(\d{1,3})/, '$1.$2');
   e.target.value = out;
   clearFieldError('doc-number');
+});
+// EUA/Canadá: mostra/esconde a confirmação "não é meu SSN/SIN" enquanto digita
+document.getElementById('doc-number-input').addEventListener('input', () => {
+  if (!northAmericaKey()) return;
+  clearFieldError('doc-number');
+  refreshNaIdConfirm();
 });
 document.getElementById('license-number-input').addEventListener('input', () => clearFieldError('license-number'));
 
@@ -1405,7 +1498,15 @@ async function submitDocs() {
   if (!docNumber) { showFieldError('doc-number', t('errFillDoc')); return; }
   if (isBrazil() && !isValidCpf(docNumber)) { showFieldError('doc-number', t('errInvalidCpf')); return; }
   if (northAmericaKey() === 'united states' && looksLikeSsn(docNumber)) { showFieldError('doc-number', t('errLooksLikeSsn')); return; }
+  if (needsNaIdConfirm(docNumber) && !document.getElementById('na-id-confirm-check').checked) {
+    refreshNaIdConfirm();
+    showFieldError('doc-number', t(northAmericaKey() === 'canada' ? 'errConfirmNotSin' : 'errConfirmNotSsn'));
+    document.getElementById('na-id-confirm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   if (!licenseNumber) { showFieldError('license-number', t('errFillLicense')); return; }
+  // Habilitação não tem formato de SSN (123-45-6789) — nem nos EUA nem no Canadá.
+  if (northAmericaKey() && looksLikeSsn(licenseNumber)) { showFieldError('license-number', t('errLicenseLooksLikeSsn')); return; }
   if (!state.photos['cnh-frente'] || !state.photos['cnh-verso']) {
     const err = document.getElementById('photos-error');
     err.textContent = t('errNeedPhotos');
@@ -1486,6 +1587,7 @@ document.getElementById('restart-btn').addEventListener('click', () => {
   document.getElementById('step-2-next').disabled = true;
   clearFieldError('doc-number');
   clearFieldError('license-number');
+  refreshNaIdConfirm();   // número apagado → esconde e desmarca a confirmação de SSN/SIN
   clearPhotosError();
   renderAllPhotoSlots();
   refreshAlreadySent();

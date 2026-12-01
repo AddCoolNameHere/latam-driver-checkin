@@ -1327,7 +1327,10 @@ const I18N = {
     fillIssueEndStatus: 'Selecione a situação final',
     fillOdometerEnd: 'Informe o hodômetro final',
     fillSsdFill: 'Selecione quão cheio está o disco',
-    odometerHint: 'Você começou em {start} km — dirigiu {diff} km hoje',
+    odometerHint: 'Você começou em {start} {u} — dirigiu {diff} {u} hoje',
+    odometerStartToday: 'Check-in de hoje: {start} {u}',
+    odometerBelowStart: '⚠ Menor que o hodômetro do check-in de hoje ({start} {u}) — confira o número',
+    odometerBelowConfirm: 'O hodômetro final está menor que o do check-in de hoje. Confira e toque em enviar de novo pra mandar assim mesmo.',
   },
   es: {
     title: 'Check-in Diario',
@@ -1464,7 +1467,10 @@ const I18N = {
     fillIssueEndStatus: 'Seleccione la situación final',
     fillOdometerEnd: 'Informe el odómetro final',
     fillSsdFill: 'Seleccione qué tan lleno está el disco',
-    odometerHint: 'Empezó en {start} km — manejó {diff} km hoy',
+    odometerHint: 'Empezó en {start} {u} — manejó {diff} {u} hoy',
+    odometerStartToday: 'Check-in de hoy: {start} {u}',
+    odometerBelowStart: '⚠ Menor que el odómetro del check-in de hoy ({start} {u}) — revise el número',
+    odometerBelowConfirm: 'El odómetro final es menor que el del check-in de hoy. Revíselo y toque enviar de nuevo para mandarlo igual.',
   },
   en: {
     title: 'Daily Check-in',
@@ -1597,7 +1603,10 @@ const I18N = {
     fillIssueEndStatus: 'Select the final outcome',
     fillOdometerEnd: 'Enter the ending odometer',
     fillSsdFill: 'Select how full the disk is',
-    odometerHint: 'You started at {start} km — drove {diff} km today',
+    odometerHint: 'You started at {start} {u} — drove {diff} {u} today',
+    odometerStartToday: "Today's check-in: {start} {u}",
+    odometerBelowStart: "⚠ Lower than today's check-in odometer ({start} {u}) — please double-check",
+    odometerBelowConfirm: "The ending odometer is lower than today's check-in. Double-check it and tap send again to submit anyway.",
   },
 };
 
@@ -1637,6 +1646,8 @@ let state = {
   // v5.14: checkout extras
   odometerEnd: null,
   ssdFillLevel: null,       // 'empty' | 'low' | 'half' | 'high' | 'full'
+  checkoutOdoStart: null,   // hodômetro do check-in de hoje (conferência do checkout), se conhecido
+  odoWarnAck: null,         // valor do hodômetro final já avisado como "menor que o check-in"
   // v5.17: "Did Not Map" flow
   willMap: null,            // 'yes' | 'no'
   dnmReason: null,          // 'weather' | 'mech' | 'tech' | 'disks'
@@ -1691,6 +1702,33 @@ function applyOdoUnits() {
       el.textContent = t(el.dataset.i18n);
     });
 }
+function odoUnit() { return isUSDriver() ? 'mi' : 'km'; }
+
+/*
+ * Hodômetro do check-in de hoje, guardado NESTE celular pro checkout conferir
+ * (o backend v5.98 não devolve o hodômetro em nenhuma leitura). Se um backend
+ * novo mandar lastCheckins[email].odometerStart, checkExistingCheckin usa ele.
+ */
+const ODO_START_KEY = 'checkin_odo_start_v1:';   // + email (minúsculo) → { value, at }
+function rememberOdoStart(email, value) {
+  if (!email || !(Number(value) > 0)) return;
+  try {
+    localStorage.setItem(ODO_START_KEY + String(email).toLowerCase(), JSON.stringify({ value: Number(value), at: Date.now() }));
+  } catch (e) { /* storage bloqueado: o checkout só não mostra a conferência */ }
+}
+/** Valor do check-in de hoje (até 20h atrás, mesmo critério do banner do checkout) ou null. */
+function recallOdoStart(email) {
+  try {
+    const s = JSON.parse(localStorage.getItem(ODO_START_KEY + String(email || '').toLowerCase()) || 'null');
+    if (!s || !(Number(s.value) > 0)) return null;
+    const gapH = (Date.now() - Number(s.at)) / 3600000;
+    return gapH >= 0 && gapH <= 20 ? Number(s.value) : null;
+  } catch (e) { return null; }
+}
+function fmtOdo(n) {
+  const loc = currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es' : 'en-US');
+  return (Math.round(Number(n) * 10) / 10).toLocaleString(loc, { maximumFractionDigits: 1 });
+}
 
 /** Data de HOJE no relógio do celular (yyyy-mm-dd). toISOString() é UTC: depois das 19h ET já dava amanhã. */
 function localYmd(d) {
@@ -1703,6 +1741,7 @@ document.querySelectorAll('.lang-switch button').forEach(btn => {
     currentLang = btn.dataset.lang;
     document.querySelectorAll('.lang-switch button').forEach(b => b.classList.toggle('active', b === btn));
     applyI18n();
+    if (state.mode === 'checkout') validateCheckout();   // dica do hodômetro no idioma novo
   });
 });
 
@@ -1940,6 +1979,8 @@ document.getElementById('driver-select').addEventListener('change', async (e) =>
   document.getElementById('mode-checkout').classList.remove('active');
   state.mode = null;
   state.checkoutGps = null;
+  state.checkoutOdoStart = null;
+  state.odoWarnAck = null;
 });
 
 /**
@@ -1973,6 +2014,10 @@ function selectMode(mode) {
     document.getElementById('submit-checkout-btn').classList.remove('hidden');
     // v5.14: pré-carrega SSDs pra usar no checkout também (pra hint do hodômetro)
     loadDriverSsds();
+    // Hodômetro do check-in de hoje feito neste celular (o backend pode trocar por um valor dele)
+    state.checkoutOdoStart = recallOdoStart(state.driver.email);
+    state.odoWarnAck = null;
+    validateCheckout();
     checkExistingCheckin();
   }
 }
@@ -2123,6 +2168,61 @@ function onSsdSelectChange() {
     state.ssdInUse = select.value;
   }
   validateForm();
+}
+
+/*
+ * validateForm / validateCheckout: os listeners v5.14 chamavam as duas, mas
+ * elas nunca tinham sido escritas — cada digitação no hodômetro e cada toque
+ * no nível do disco dava ReferenceError no console (o state já tinha sido
+ * gravado, por isso o envio funcionava). Nenhuma das duas bloqueia: quem
+ * barra campo obrigatório é o clique em enviar, com o toast explicando o quê.
+ */
+
+/** Check-in: hodômetro inicial + disco (obrigatórios do v5.14) preenchidos? */
+function validateForm() {
+  return state.odometerStart > 0 && !!state.ssdInUse;
+}
+
+/**
+ * Checkout: confere o hodômetro final com o do check-in de hoje (quando
+ * conhecido) e escreve a dica embaixo do campo — "começou em X, dirigiu Y"
+ * ou o aviso de número menor que o da manhã. Unidade: mi (EUA) / km.
+ * Retorna true se os obrigatórios do checkout estão preenchidos.
+ */
+function validateCheckout() {
+  const hint = document.getElementById('odometer-hint');
+  const odoInput = document.getElementById('checkout-odometer-end');
+  const endRaw = odoInput ? odoInput.value.trim() : '';
+  const end = endRaw ? Number(endRaw) : null;
+  const start = state.checkoutOdoStart;
+  const u = odoUnit();
+  const fill = (key, vars) => Object.keys(vars).reduce((s, k) => s.split('{' + k + '}').join(vars[k]), t(key));
+
+  let msg = '';
+  let warn = false;
+  if (start > 0 && end > 0) {
+    if (end >= start) {
+      msg = fill('odometerHint', { start: fmtOdo(start), diff: fmtOdo(end - start), u });
+    } else {
+      msg = fill('odometerBelowStart', { start: fmtOdo(start), u });
+      warn = true;
+    }
+  } else if (start > 0) {
+    msg = fill('odometerStartToday', { start: fmtOdo(start), u });
+  }
+  if (hint) {
+    hint.textContent = msg;
+    hint.style.display = msg ? 'block' : 'none';
+    hint.style.color = warn ? '#B45309' : '#94A3B8';
+    hint.style.fontWeight = warn ? '600' : '';
+  }
+  if (odoInput) odoInput.style.borderColor = warn ? '#F59E0B' : '';
+  // Mudou o número depois do aviso: o próximo envio avisa de novo.
+  if (state.odoWarnAck !== null && state.odoWarnAck !== endRaw) state.odoWarnAck = null;
+
+  const tkm = (document.getElementById('checkout-tkm') || {}).value;
+  const km = (document.getElementById('checkout-km') || {}).value;
+  return !!(String(tkm || '').trim() && String(km || '').trim() && end > 0 && state.ssdFillLevel);
 }
 
 // Listeners pra inputs novos (registrados após DOM pronto)
@@ -2479,6 +2579,12 @@ async function checkExistingCheckin() {
 
     if (hasToday) {
       foundBanner.classList.remove('hidden');
+      // Backend que já devolve o hodômetro do check-in (opcional): vale mais que o deste celular.
+      const odoStart = Number(checkin.odometerStart);
+      if (odoStart > 0 && state.mode === 'checkout') {
+        state.checkoutOdoStart = odoStart;
+        validateCheckout();
+      }
     } else {
       noBanner.classList.remove('hidden');
     }
@@ -2547,6 +2653,17 @@ document.getElementById('submit-checkout-btn').addEventListener('click', async (
   }
   if (!state.ssdFillLevel) {
     toast(t('fillSsdFill'), 'error');
+    return;
+  }
+
+  // Hodômetro final menor que o do check-in de hoje: quase sempre erro de
+  // digitação. Avisa e só envia no segundo toque com o mesmo número (sem
+  // confirm(): webview tipo WhatsApp pode bloquear diálogo e travar o envio).
+  if (state.checkoutOdoStart > 0 && Number(odoEnd) < state.checkoutOdoStart && state.odoWarnAck !== odoEnd) {
+    validateCheckout();
+    state.odoWarnAck = odoEnd;
+    toast(t('odometerBelowConfirm'), 'error', 6000);
+    document.getElementById('checkout-odometer-end').focus();
     return;
   }
 
@@ -3040,6 +3157,8 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
     ssdSource: state.ssdSource,
     vehicleIssueDetails: issueDetails,  // null se driver não preencheu
   };
+  // Pro checkout de hoje conferir o hodômetro final (vale também se o envio cair na fila)
+  rememberOdoStart(state.driver.email, state.odometerStart);
 
   try {
     await postWithRetry(payload, (n, total) => { btn.innerHTML = '<span class="loading-spinner"></span> ' + sendingLabel(n, total); });

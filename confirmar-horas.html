@@ -309,18 +309,32 @@ const CFG = {
 };
 // getDrivers passa pelo Worker (latamace.com/api, cache KV); confirmações vão direto no Apps Script (sem cache).
 const API_GET = location.hostname.endsWith('latamace.com') ? '/api' : CFG.scriptUrl;
+const DOC_TITLE = document.title;   // "Confirmar horas · SV LATAM" — motorista da América do Norte ganha docTitleNA
 
-// Quinzenas abertas pra confirmação — a mais recente primeiro. Pra abrir outra, é só adicionar aqui.
-const PERIODS = [
-  { start: '2026-11-07', end: '2026-11-20' },
-];
+// Quinzenas: janelas de 14 dias (sábado → sexta) a partir da âncora 07/11/2026,
+// geradas até a que contém HOJE (relógio do aparelho) — a mais recente primeiro.
+// A próxima aparece sozinha; não precisa mais editar a lista à mão.
+const PERIOD_ANCHOR = '2026-11-07';
+const PERIOD_DAYS = 14;
+const TODAY = localYmd();
+const PERIODS = buildPeriods(TODAY);
 
 // Feriados nacionais (só rótulo no card do dia; não muda nada no envio)
 const HOLIDAYS = {
-  brazil:   { '2026-11-15': 'Proclamação da República', '2026-11-20': 'Consciência Negra' },
-  mexico:   { '2026-11-16': 'Día de la Revolución' },
-  colombia: { '2026-11-16': 'Independencia de Cartagena' },
+  brazil:    { '2026-11-15': 'Proclamação da República', '2026-11-20': 'Consciência Negra', '2026-12-25': 'Natal', '2027-01-01': 'Confraternização Universal' },
+  mexico:    { '2026-11-16': 'Día de la Revolución', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo' },
+  colombia:  { '2026-11-16': 'Independencia de Cartagena', '2026-12-08': 'Inmaculada Concepción', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo' },
+  argentina: { '2026-12-08': 'Inmaculada Concepción', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo' },
+  chile:     { '2026-12-08': 'Inmaculada Concepción', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo' },
+  peru:      { '2026-12-08': 'Inmaculada Concepción', '2026-12-25': 'Navidad', '2027-01-01': 'Año Nuevo' },
+  'united states': { '2026-11-26': 'Thanksgiving', '2026-12-25': 'Christmas', '2027-01-01': "New Year's Day" },
+  canada:    { '2026-12-25': 'Christmas', '2027-01-01': "New Year's Day" },
 };
+
+// Países sem dado na RAW CTS (VIDs fora da CTS) — mesma lista do dashboard.html
+// (NO_CTS_COUNTRIES), aqui nas chaves de countryKey(). Lá "sem registro na CTS"
+// não é divergência e o salário vai pelas horas declaradas.
+const NO_CTS_COUNTRIES = ['united states', 'canada'];
 
 // Mesma regra da "Folha de ponto — RAW CTS" do dashboard (CTS_TS_RULE em dashboard.html).
 const CTS_RULE = { minHoursFullDay: 3, fullDayDefault: 8, fullDay9hCountries: ['argentina'], saturdayHours: 4, mappedNoHoursIsFullDay: true };
@@ -345,6 +359,8 @@ const REASON_ICON = { mech: 'car', tech: 'camera', personal: 'user', dayoff: 'mo
 const I18N = {
   pt: {
     kicker: 'Street View LATAM',
+    kickerNA: 'Street View · América do Norte',
+    docTitleNA: 'Confirmar horas · Street View',
     loginTitle: 'Confirme seus dias de trabalho',
     loginSub: 'Leva 2 minutinhos. Entre com seu e-mail Xpense.',
     loginLabel: 'Seu e-mail Xpense', loginPh: 'nome.sobrenome', loginHint: 'Pode digitar só a parte antes do @.',
@@ -401,6 +417,8 @@ const I18N = {
     detDate: 'Dia', detDriver: 'Motorista disse', detCtsReal: 'CTS real', detCtsCons: 'CTS consid.', detCheck: 'Conferência',
     flagNoCts: 'Disse que trabalhou, CTS sem registro', flagCtsHas: 'Disse que não trabalhou, CTS tem {h}h',
     flagHours: 'Diferença de {d}h', flagOk: 'OK',
+    flagNoCtsCountry: 'País sem CTS — vale o declarado',
+    admPayNoCts: 'EUA/Canadá não têm CTS: nas duas contas vale o declarado.',
     drvWorked: 'Trabalhei {h}h', drvOff: 'Não trabalhei', drvNone: 'sem resposta',
     admLoading: 'Carregando respostas e RAW CTS…', admLoadFail: 'Falha ao carregar: {e}',
     admNeedDeploy: 'O backend ainda não tem o getWorkConfirmations — reimplantar o Code udpt.gs como "Nova versão" (ping {v}).',
@@ -411,6 +429,8 @@ const I18N = {
   },
   es: {
     kicker: 'Street View LATAM',
+    kickerNA: 'Street View · Norteamérica',
+    docTitleNA: 'Confirmar horas · Street View',
     loginTitle: 'Confirma tus días de trabajo',
     loginSub: 'Toma 2 minutitos. Entra con tu correo Xpense.',
     loginLabel: 'Tu correo Xpense', loginPh: 'nombre.apellido', loginHint: 'Puedes escribir solo la parte antes de la @.',
@@ -466,6 +486,8 @@ const I18N = {
     detDate: 'Día', detDriver: 'Conductor dijo', detCtsReal: 'CTS real', detCtsCons: 'CTS consid.', detCheck: 'Verificación',
     flagNoCts: 'Dijo que trabajó, CTS sin registro', flagCtsHas: 'Dijo que no trabajó, CTS tiene {h}h',
     flagHours: 'Diferencia de {d}h', flagOk: 'OK',
+    flagNoCtsCountry: 'País sin CTS — vale lo declarado',
+    admPayNoCts: 'EE.UU./Canadá no tienen CTS: en las dos cuentas vale lo declarado.',
     drvWorked: 'Trabajé {h}h', drvOff: 'No trabajé', drvNone: 'sin respuesta',
     admLoading: 'Cargando respuestas y RAW CTS…', admLoadFail: 'Error al cargar: {e}',
     admNeedDeploy: 'El backend todavía no tiene getWorkConfirmations — reimplementar Code udpt.gs como "Nueva versión" (ping {v}).',
@@ -475,12 +497,14 @@ const I18N = {
     admEmpty: 'Ningún conductor con ese filtro.',
   },
   en: {
-    kicker: 'Street View LATAM',
+    kicker: 'Street View',   // antes do login o país é desconhecido: serve LATAM e América do Norte
+    kickerNA: 'Street View · North America',
+    docTitleNA: 'Confirm hours · Street View',
     loginTitle: 'Confirm your work days',
     loginSub: 'Takes 2 minutes. Sign in with your Xpense e-mail.',
     loginLabel: 'Your Xpense e-mail', loginPh: 'first.last', loginHint: 'You can type just the part before the @.',
     loginBtn: 'Sign in', loginChecking: 'Checking…', loginEmpty: 'Type your Xpense e-mail.',
-    loginNotFound: "We couldn't find that e-mail among the drivers. Check the spelling or talk to the LATAM team.",
+    loginNotFound: "We couldn't find that e-mail among the drivers. Check the spelling or talk to the Street View ops team.",
     loginOffline: 'No connection to the server. Try again in a moment.',
     hello: 'Hi, {name}!',
     intro: 'Tell us, day by day, whether you worked between {start} and {end}. Quick and easy.',
@@ -531,6 +555,8 @@ const I18N = {
     detDate: 'Day', detDriver: 'Driver said', detCtsReal: 'CTS raw', detCtsCons: 'CTS credited', detCheck: 'Check',
     flagNoCts: 'Said worked, no CTS record', flagCtsHas: "Said didn't work, CTS has {h}h",
     flagHours: '{d}h difference', flagOk: 'OK',
+    flagNoCtsCountry: 'No CTS in this country — declared hours count',
+    admPayNoCts: 'US/Canada have no CTS: both totals use declared hours.',
     drvWorked: 'Worked {h}h', drvOff: "Didn't work", drvNone: 'no answer',
     admLoading: 'Loading answers and RAW CTS…', admLoadFail: 'Failed to load: {e}',
     admNeedDeploy: 'Backend has no getWorkConfirmations yet — redeploy Code udpt.gs as "New version" (ping {v}).',
@@ -620,6 +646,38 @@ function fullDayHours(country, dow) {
 }
 function holidayOf(country, ymd) { const h = HOLIDAYS[countryKey(country)]; return (h && h[ymd]) || ''; }
 function periodKey(p) { return p.start + '_' + p.end; }
+/** yyyy-mm-dd no relógio do aparelho (toISOString é UTC: à noite nas Américas já seria amanhã). */
+function localYmd(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+/** Quinzenas da âncora até a que contém `today`, a mais recente primeiro. */
+function buildPeriods(today) {
+  const out = [];
+  for (let s = PERIOD_ANCHOR; s <= today; s = addDays(s, PERIOD_DAYS)) out.unshift({ start: s, end: addDays(s, PERIOD_DAYS - 1) });
+  return out.length ? out : [{ start: PERIOD_ANCHOR, end: addDays(PERIOD_ANCHOR, PERIOD_DAYS - 1) }];
+}
+/**
+ * Quinzena padrão (motorista e admin): a última que JÁ FECHOU — o motorista
+ * confirma dias que já passaram (a página nasceu em 23/11 com a de 07–20/11).
+ * A quinzena em andamento fica no seletor do admin, mas não é a padrão.
+ * ?period=yyyy-mm-dd escolhe a quinzena que contém essa data (link pra quem atrasou).
+ * Pro motorista só vale quinzena que já chegou no último dia (end <= hoje): o
+ * formulário exige resposta em TODOS os dias, então uma quinzena no meio obrigaria
+ * a "confirmar" dias que ainda não aconteceram. O admin (anyPeriod) abre qualquer uma.
+ */
+function defaultPeriod(wanted, anyPeriod) {
+  if (wanted) {
+    const p = PERIODS.find(x => x.start <= wanted && wanted <= x.end && (anyPeriod || x.end <= TODAY));
+    if (p) return p;
+  }
+  return PERIODS.find(p => p.end < TODAY) || PERIODS[PERIODS.length - 1];
+}
+function isNoCtsCountry(c) { return NO_CTS_COUNTRIES.indexOf(countryKey(c)) >= 0; }
+/** Motorista logado é da América do Norte (EUA/Canadá)? */
+function isNASession() { const k = S.session ? countryKey(S.session.country) : ''; return k === 'united states' || k === 'canada'; }
+/** "Street View LATAM" ou "Street View · North America" (motorista logado). */
+function regionTitle() { return isNASession() ? t('kickerNA') : 'Street View LATAM'; }
 
 let toastTimer = null;
 function toast(msg, ms) {
@@ -663,7 +721,7 @@ const S = {
   mode: 'driver',          // 'driver' | 'admin'
   view: 'loading',         // driver: 'login' | 'loading' | 'form' | 'done'
   session: null,           // { email, name, country, ... } — mesmo formato do app
-  period: PERIODS[0],
+  period: defaultPeriod(new URLSearchParams(location.search).get('period'), new URLSearchParams(location.search).get('admin') === '1'),
   answers: {},             // 'yyyy-MM-dd' → { worked: bool, hours, reason, note }
   comment: '',
   open: null,              // dia expandido
@@ -835,7 +893,7 @@ function heroHtml(title, sub) {
         ${['pt', 'es', 'en'].map(l => `<button type="button" data-act="lang" data-v="${l}" class="${S.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}
       </div>
     </div>
-    <div class="kicker">${esc(t('kicker'))}</div>
+    <div class="kicker">${esc(S.session ? regionTitle() : t('kicker'))}</div>
     <h1>${esc(title)}</h1>
     ${sub ? `<p>${esc(sub)}</p>` : ''}
   </div></header>`;
@@ -978,7 +1036,7 @@ function renderForm() {
       <label for="comment">${esc(t('commentLabel'))}</label>
       <textarea class="note" id="comment" rows="3" placeholder="${esc(t('commentPh'))}">${esc(S.comment)}</textarea>
     </section>
-    <div class="foot">Aceolution do Brasil · Street View LATAM</div>
+    <div class="foot">Aceolution do Brasil · ${esc(regionTitle())}</div>
     <div class="spacer"></div>
   </main>
   ${stickyHtml()}`;
@@ -1019,6 +1077,7 @@ function renderLoading(msg) {
 
 function render() {
   if (S.mode === 'admin') return renderAdmin();
+  document.title = isNASession() ? t('docTitleNA') : DOC_TITLE;
   if (S.view === 'login') return renderLogin();
   if (S.view === 'loading') return renderLoading();
   if (S.view === 'done') return renderDone();
@@ -1150,11 +1209,17 @@ function ctsCredit(raw, dow, country) {
   return 0;
 }
 
-function dayFlag(drv, raw, cons) {
+/**
+ * noCtsCountry: país sem RAW CTS (EUA/Canadá) e sem registro nesse dia — aí
+ * "disse que trabalhou" não é divergência ({type:'na'}, não conta como diverg.).
+ * Se um dia a CTS passar a ter esse país, o registro existente é conferido normal.
+ */
+function dayFlag(drv, raw, cons, noCtsCountry) {
   if (!drv) return null;
   const h = raw ? Number(raw.h) || 0 : 0;
   const ctsWorked = !!raw && (h > 0 || !!raw.mapped);
   if (drv.worked) {
+    if (!ctsWorked && noCtsCountry && !raw) return { type: 'na' };
     if (!ctsWorked) return { type: 'noCts' };
     if (cons != null && Math.abs(drv.hours - cons) >= CFG.hoursDiffFlag) return { type: 'hours', d: Math.round((drv.hours - cons) * 10) / 10 };
     return { type: 'ok' };
@@ -1162,8 +1227,11 @@ function dayFlag(drv, raw, cons) {
   if (raw && h >= CFG.ctsOffMinHours) return { type: 'ctsHas', h };
   return { type: 'ok' };
 }
+/** Dia que conta como divergência ('ok' e 'na' = país sem CTS não contam). */
+function isDivFlag(f) { return !!f && f.type !== 'ok' && f.type !== 'na'; }
 function flagText(f) {
   if (!f) return '';
+  if (f.type === 'na') return t('flagNoCtsCountry');
   if (f.type === 'noCts') return t('flagNoCts');
   if (f.type === 'ctsHas') return t('flagCtsHas', { h: fmtH(f.h) });
   if (f.type === 'hours') return t('flagHours', { d: (f.d > 0 ? '+' : '') + fmtH(f.d) });
@@ -1181,6 +1249,15 @@ function buildAdminModel(subs, cts, roster, rates) {
     if (!(v > 0)) return;
     if (d.email) rateByEmail[String(d.email).trim().toLowerCase()] = v;
     if (d.name) rateByName[norm(d.name)] = v;
+  });
+  // Backend v5.99+: nonField = está na folha mas não é motorista de campo (nunca
+  // faz check-in nem confirma horas) → fora desta lista. Backend antigo não manda: nada muda.
+  const nonFieldEmail = {}, nonFieldName = {};
+  (roster || []).concat(rates || []).forEach(d => {
+    if (!d || !(d.nonField === true || String(d.nonField).toLowerCase() === 'true')) return;
+    const em = String(d.email || '').trim().toLowerCase();
+    if (em) nonFieldEmail[em] = true;
+    if (d.name) nonFieldName[norm(d.name)] = true;
   });
   (roster || []).forEach(d => {
     const em = String(d.email || '').trim().toLowerCase();
@@ -1203,25 +1280,28 @@ function buildAdminModel(subs, cts, roster, rates) {
     const r = by[em];
     const subDays = {};
     if (r.sub) (r.sub.days || []).forEach(d => { subDays[d.date] = d; });
+    const noCtsCountry = isNoCtsCountry(r.country);
     const rows = days.map(date => {
       const raw = r.cts && r.cts.days ? r.cts.days[date] || null : null;
       const cons = ctsCredit(raw, dowOf(date), r.country);
       const drv = r.sub ? subDays[date] || null : null;
-      return { date, raw, cons, drv, flag: r.sub ? dayFlag(drv, raw, cons) : null };
+      return { date, raw, cons, drv, flag: r.sub ? dayFlag(drv, raw, cons, noCtsCountry) : null };
     });
     r.rate = rateByEmail[em] || rateByName[norm(r.name)] || 0;
+    // EUA/Canadá sem nada na CTS: colunas de CTS viram "—" e o salário "pela CTS" usa o declarado.
+    r.noCts = noCtsCountry && !r.cts;
     const sum = { declDays: 0, declHours: 0, ctsDays: 0, ctsReal: 0, ctsCons: 0, div: 0, reasons: { mech: 0, tech: 0, personal: 0, dayoff: 0 } };
     rows.forEach(x => {
       if (x.drv && x.drv.worked) { sum.declDays++; sum.declHours += Number(x.drv.hours) || 0; }
       if (x.drv && !x.drv.worked && sum.reasons[x.drv.reason] != null) sum.reasons[x.drv.reason]++;
       if (x.raw) { sum.ctsReal += Number(x.raw.h) || 0; }
       if (x.cons) { sum.ctsCons += x.cons; sum.ctsDays++; }
-      if (x.flag && x.flag.type !== 'ok') sum.div++;
+      if (isDivFlag(x.flag)) sum.div++;
     });
     sum.pay = r.sub && r.rate ? Math.round(sum.declHours * r.rate * 100) / 100 : null;
-    sum.payCts = r.rate ? Math.round(sum.ctsCons * r.rate * 100) / 100 : null;
+    sum.payCts = r.rate && !r.noCts ? Math.round(sum.ctsCons * r.rate * 100) / 100 : null;
     return Object.assign(r, { rows, sum, vacation: /vacation|ferias|vacaciones/.test(norm(r.situation)) });
-  }).filter(r => r.sub || r.cts || r.inRoster);
+  }).filter(r => (r.sub || r.cts || r.inRoster) && !nonFieldEmail[r.email] && !nonFieldName[norm(r.name)]);
 }
 
 async function initAdmin() {
@@ -1286,7 +1366,16 @@ function adminFiltered() {
   });
 }
 
-function driverLink() { return location.origin + location.pathname; }
+/**
+ * Link pros motoristas: quinzena fora da padrão (ex.: atrasada) vai junto no ?period=.
+ * Quinzena ainda em andamento não vai (o motorista teria de responder dias futuros):
+ * aí o link é o padrão e a página do motorista abre a última quinzena fechada.
+ */
+function driverLink() {
+  const base = location.origin + location.pathname;
+  const linkable = S.period.end <= TODAY && periodKey(S.period) !== periodKey(defaultPeriod());
+  return linkable ? base + '?period=' + S.period.start : base;
+}
 
 function renderAdmin() {
   const A = S.admin;
@@ -1305,8 +1394,10 @@ function renderAdmin() {
   const reasons = { mech: 0, tech: 0, personal: 0, dayoff: 0 };
   responded.forEach(r => REASONS.forEach(k => { reasons[k] += r.sum.reasons[k]; }));
   const payDecl = responded.reduce((s, r) => s + (r.sum.pay || 0), 0);
-  const payCts = responded.reduce((s, r) => s + (r.sum.payCts || 0), 0);
+  // País sem CTS (EUA/Canadá): o declarado entra nas duas contas — senão a diferença declarado × CTS seria só "falta de CTS".
+  const payCts = responded.reduce((s, r) => s + (r.sum.payCts != null ? r.sum.payCts : (r.noCts ? (r.sum.pay || 0) : 0)), 0);
   const noRate = scope.filter(r => !r.rate && (r.sub || r.inRoster) && !r.vacation).length;
+  const anyNoCts = scope.some(r => r.noCts);
 
   root.innerHTML = `
   <header class="adm-top"><div class="adm-top-in">
@@ -1340,7 +1431,7 @@ function renderAdmin() {
       <button type="button" class="fchip ${A.filterMode === 'pending' ? 'active' : ''}" data-act="fmode" data-v="pending">${esc(t('admOnlyPending'))}</button>
     </div>
     <div class="card tbl-wrap" id="adm-table">${adminTableHtml()}</div>
-    <p class="adm-foot">${esc(t('admPayRule'))}${noRate ? ' ' + esc(t('admPayMissing', { n: noRate })) + '.' : ''}</p>
+    <p class="adm-foot">${esc(t('admPayRule'))}${anyNoCts ? ' ' + esc(t('admPayNoCts')) : ''}${noRate ? ' ' + esc(t('admPayMissing', { n: noRate })) + '.' : ''}</p>
     <p class="adm-foot">${esc(t('admRule', { n: CFG.hoursDiffFlag }))} ${A.ctsLast ? esc(t('admCtsUntil', { d: fmtD(A.ctsLast, { day: '2-digit', month: '2-digit' }) })) : ''}</p>
     `}
   </main>`;
@@ -1366,17 +1457,17 @@ function adminTableHtml() {
       <td class="dname-cell"><b>${esc(r.name || r.email)}</b><span>${esc(r.country || '—')}</span></td>
       <td>${st}${vac}</td>
       <td class="num">${r.sub ? r.sum.declDays : dash}</td>
-      <td class="num">${r.sum.ctsDays}</td>
+      <td class="num">${r.noCts ? dash : r.sum.ctsDays}</td>
       <td class="num">${r.sub ? fmtH(r.sum.declHours) : dash}</td>
-      <td class="num">${fmtH(r.sum.ctsReal)}</td>
-      <td class="num">${fmtH(r.sum.ctsCons)}</td>
+      <td class="num">${r.noCts ? dash : fmtH(r.sum.ctsReal)}</td>
+      <td class="num">${r.noCts ? dash : fmtH(r.sum.ctsCons)}</td>
       <td class="num">${r.sub ? (r.sum.div ? `<span class="pill warn">${r.sum.div}</span>` : '<span class="pill ok">0</span>') : dash}</td>
       <td class="num">${r.rate ? esc(fmtUsd(r.rate)) : `<span class="muted">${esc(t('noRate'))}</span>`}</td>
       <td class="num">${r.sum.pay != null ? `<b>${esc(fmtUsd(r.sum.pay))}</b>` : dash}${r.sum.payCts != null ? `<div class="cts-status">${esc(t('payCts', { v: fmtUsd(r.sum.payCts) }))}</div>` : ''}</td>
     </tr>`;
     if (!open) return tr;
     const det = r.rows.map(x => {
-      const isFlag = x.flag && x.flag.type !== 'ok';
+      const isFlag = isDivFlag(x.flag);
       let said = `<span class="muted">${esc(t('drvNone'))}</span>`;
       if (x.drv && x.drv.worked) said = `<span class="pill ok">${esc(t('drvWorked', { h: fmtH(x.drv.hours) }))}</span>`;
       else if (x.drv) said = `<span class="pill off">${esc(t('drvOff'))} · ${esc(REASON_TERM[x.drv.reason] || '?')}</span>`;

@@ -475,7 +475,7 @@ svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-wid
         <button type="button" data-lang="en">EN</button>
       </div>
     </div>
-    <div class="login-kicker">Street View LATAM</div>
+    <div class="login-kicker" data-t="loginKicker">Street View LATAM</div>
     <h1 id="login-title" data-t="loginTitle">Seu app de motorista</h1>
     <p data-t="loginSub">Check-in, equipamentos, cash e documentos num lugar só.</p>
   </div>
@@ -547,6 +547,7 @@ const CFG = {
 };
 // Em produção passa pelo Worker (latamace.com/api, com cache KV); fora dele vai direto.
 const API = location.hostname.endsWith('latamace.com') ? '/api' : CFG.scriptUrl;
+const DOC_TITLE = document.title;   // "SV LATAM · Motoristas" — renderTitle troca pra América do Norte
 
 // Chaves de localStorage. A sessão e o idioma são lidos também pelo
 // ../driver-embed.js dentro dos iframes — não renomear sem mexer lá.
@@ -576,6 +577,8 @@ const NAV = ['home', 'assets', 'checkin', 'cash', 'docs'];
 // ================================================================
 const I18N = {
   pt: {
+    loginKicker: 'Street View LATAM',
+    regionNA: 'América do Norte',
     loginTitle: 'Seu app de motorista',
     loginSub: 'Check-in, equipamentos, cash e documentos num lugar só.',
     loginLabel: 'Seu e-mail Xpense',
@@ -660,6 +663,8 @@ const I18N = {
     agoYesterday: 'ontem', agoDays: 'há {n} dias',
   },
   es: {
+    loginKicker: 'Street View LATAM',
+    regionNA: 'Norteamérica',
     loginTitle: 'Tu app de conductor',
     loginSub: 'Check-in, equipos, cash y documentos en un solo lugar.',
     loginLabel: 'Tu e-mail Xpense',
@@ -744,6 +749,9 @@ const I18N = {
     agoYesterday: 'ayer', agoDays: 'hace {n} días',
   },
   en: {
+    // Antes do login o país é desconhecido: em inglês fica só "Street View" (serve LATAM e América do Norte).
+    loginKicker: 'Street View',
+    regionNA: 'North America',
     loginTitle: 'Your driver app',
     loginSub: 'Check-in, equipment, cash and documents in one place.',
     loginLabel: 'Your Xpense email',
@@ -753,7 +761,7 @@ const I18N = {
     loginChecking: 'Checking…',
     loginRemember: 'You only need to sign in once on this phone.',
     loginEmpty: 'Enter your Xpense email.',
-    loginNotFound: "We couldn't find that email among active drivers. Check the spelling or contact the LATAM team.",
+    loginNotFound: "We couldn't find that email among active drivers. Check the spelling or contact the Street View ops team.",
     loginOffline: "Can't reach the server. Try again in a moment.",
     tabHome: 'Home', tabAssets: 'Equipment', tabCheckin: 'Check-in', tabCash: 'Cash',
     tabArdiv: 'Discrepancies', tabDocs: 'Documents',
@@ -931,6 +939,9 @@ function countryName(c) { const m = country(c); return m ? (m[S.lang] || m.pt) :
 function isAR() { return !!S.session && norm(S.session.country) === 'argentina'; }
 /** EUA: o odômetro dos carros é em milhas (o número fica como foi digitado — só muda a unidade). */
 function isUS() { return !!S.session && countryKey(S.session.country) === 'united states'; }
+/** América do Norte (EUA/Canadá): título do app sem "LATAM". */
+function isNA() { const k = S.session ? countryKey(S.session.country) : ''; return k === 'united states' || k === 'canada'; }
+function regionLabel() { return isNA() ? t('regionNA') : 'LATAM'; }
 function odoUnit() { return isUS() ? 'mi' : 'km'; }
 /** Situation "Vacation" na HR (vem no getDrivers a partir do backend v5.84). */
 function onVacation() { return !!S.session && /vacation|ferias|vacaciones/.test(norm(S.session.situation)); }
@@ -998,6 +1009,7 @@ function showLogin() {
   document.getElementById('app').classList.add('hidden');
   document.getElementById('login').classList.remove('hidden');
   document.getElementById('login-foot-ic').innerHTML = ic('shield');
+  document.title = DOC_TITLE;
   applyStaticI18n();
   updateDomainHint();
 }
@@ -1136,7 +1148,7 @@ async function revalidateSession() {
       S.session = next;
       lsSet(KEYS.session, JSON.stringify(next));
       document.getElementById('tb-avatar').textContent = initials(next.name);
-      renderNav(); renderSegs(); renderHome();
+      renderNav(); renderSegs(); renderTitle(); renderHome();
     }
   } catch (e) { /* offline — fica com o que tem */ }
 }
@@ -1305,8 +1317,10 @@ function openTab(tab, opts) {
 
 function renderTitle() {
   const el = document.getElementById('tb-title');
-  if (S.tab === 'home') el.innerHTML = '<small>Street View</small>LATAM';
+  if (S.tab === 'home') el.innerHTML = '<small>Street View</small>' + esc(regionLabel());
   else el.textContent = t(TABS[S.tab].t);
+  // Aba do navegador: LATAM fica com o <title> original; América do Norte ganha o seu.
+  document.title = isNA() ? 'Street View · ' + t('regionNA') : DOC_TITLE;
   document.getElementById('topbar').classList.toggle('scrolled', S.tab !== 'home' || document.getElementById('home-scroll').scrollTop > 4);
 }
 
