@@ -21,7 +21,7 @@
 // CONFIG
 // ================================================================
 const CONFIG = {
-  version: 'v1.2',
+  version: 'v1.3',   // v1.3 (dez/2026): EUA/Canadá na lista de países + triageUrl do latamace.com
 
   // '' = usa a planilha onde o script está colado (recomendado).
   spreadsheetId: '',
@@ -46,13 +46,17 @@ const CONFIG = {
   // Time LATAM (responsáveis). EDITE com a equipe real.
   team: ['Bia', 'Fuss', 'Lucas Muzitano', 'David', 'Eduardo'],
 
-  countries: ['Brazil', 'Argentina', 'Chile', 'Colombia', 'Mexico', 'Peru', 'LATAM (all)', 'Other'],
+  // v1.3: América do Norte (EUA/Canadá). Sem roteamento por país — toda solicitação
+  // continua indo pra notify.bia, igual LATAM.
+  countries: ['Brazil', 'Argentina', 'Chile', 'Colombia', 'Mexico', 'Peru', 'United States', 'Canada', 'LATAM (all)', 'Other'],
 
   // Notificações por email.
   notify: {
     enabled: true,
     bia: 'Bia@aceolution.com',                                            // recebe TODA nova solicitação
-    triageUrl: 'https://addcoolnamehere.github.io/latam-requests/triage.html',
+    // v1.3: o link antigo (addcoolnamehere.github.io/latam-requests/triage.html) dava 404
+    // desde a migração pro latamace.com — era o botão "Open triage →" do email da Bia.
+    triageUrl: 'https://latamace.com/requests/triage.html',
     fromName: 'LATAM Requests',
   },
 };

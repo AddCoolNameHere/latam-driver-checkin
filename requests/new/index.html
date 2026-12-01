@@ -196,9 +196,23 @@ const DEFAULTS = {
   categories: ['Operations','Legal','Finance','Billing','HR','Recruiting','Client Requests','Fleet','Accidents','Ramp / Payhawk','Contracts','IT','Procurement','Business Development','New client'],
   priorities: ['Urgent','High','Normal','Low'],
   team: ['Bia','Fuss','Lucas Muzitano','David','Eduardo'],
-  countries: ['Brazil','Argentina','Chile','Colombia','Mexico','Peru','LATAM (all)','Other'],
+  countries: ['Brazil','Argentina','Chile','Colombia','Mexico','Peru','United States','Canada','LATAM (all)','Other'],
   sla: { Urgent: 1, High: 3, Normal: 5, Low: 10 },
 };
+
+// dez/2026: América do Norte. O getMeta do backend é a fonte da lista, mas o backend
+// implantado (v1.2) ainda não tem EUA/Canadá → garante os dois antes de "LATAM (all)".
+const NA_COUNTRIES = ['United States', 'Canada'];
+function withNaCountries(list) {
+  const out = (Array.isArray(list) ? list : []).slice();
+  const missing = NA_COUNTRIES.filter(function (c) { return out.indexOf(c) === -1; });
+  if (!missing.length) return out;
+  let at = out.indexOf('LATAM (all)');
+  if (at === -1) at = out.indexOf('Other');
+  if (at === -1) at = out.length;
+  out.splice.apply(out, [at, 0].concat(missing));
+  return out;
+}
 
 let META = Object.assign({}, DEFAULTS);
 const $ = function (id) { return document.getElementById(id); };
@@ -239,7 +253,7 @@ async function loadMeta() {
         categories: data.categories || DEFAULTS.categories,
         priorities: data.priorities || DEFAULTS.priorities,
         team: data.team || DEFAULTS.team,
-        countries: data.countries || DEFAULTS.countries,
+        countries: withNaCountries(data.countries || DEFAULTS.countries),
         sla: data.sla || DEFAULTS.sla,
       };
     }
