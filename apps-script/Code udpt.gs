@@ -3735,6 +3735,7 @@ function getPayrollCheckin_(startParam, endParam) {
     const iCountry = col('Country');
     const iSit = col('Situation', 'Status', 'Driver Status');
     const iRate = col('Per Hour Salary (USD)', 'Per Hour Salary', 'Salary');
+    const iJoin = col('First Joining Date', 'Hire Date', 'Joining Date/Renovation Date');   // v5.99: entrada (só NA usa)
     for (let i = 1; i < hd.length; i++) {
       const row = hd[i];
       const name = iName >= 0 ? String(row[iName] || '').trim() : '';
@@ -3746,6 +3747,12 @@ function getPayrollCheckin_(startParam, endParam) {
         rate: iRate >= 0 ? safeNumber(row[iRate]) : 0,
         situation: iSit >= 0 ? String(row[iSit] || '').trim() : '',
       };
+      // v5.99: América do Norte — sem valor/hora na cópia dos EUA → US$/h da HR Global; e o dia útil sem check-in só é
+      // preenchido a partir da entrada do motorista (nunca antes de NA_PROGRAM_START_). LATAM e quem está sem país: igual.
+      if (isNaCountry_(rec.country)) {
+        if (!rec.rate) { const hgRate = hrgRateFor_(email, name); if (hgRate) { rec.rate = hgRate; rec.rateSource = 'hr-global'; } }
+        rec.fillFrom = naFillFrom_(iJoin >= 0 ? row[iJoin] : '');
+      }
       roster.push(rec);
       if (email) hrByEmail[email.toLowerCase()] = rec;
       if (name) hrByName[nkey(name)] = rec;
@@ -3804,7 +3811,7 @@ function getPayrollCheckin_(startParam, endParam) {
     }
   }
 
-  const computeDriver = (country, dayMap, autofill) => {
+  const computeDriver = (country, dayMap, autofill, fillFrom) => {   // v5.99: fillFrom = 'yyyy-MM-dd' (só NA)
     const target = countryWeekdayTarget_(country);
     let approved = 0, worked = 0, filled = 0, trimmed = 0, saturday = 0, sunday = 0;
     periodDays.forEach(pd => {
@@ -3818,7 +3825,7 @@ function getPayrollCheckin_(startParam, endParam) {
         if (rec) {
           if (rec.online == null || rec.online >= PAYROLL_WEEKDAY_MIN_ONLINE_) { h = target; worked++; }
           else { h = round2(rec.online); trimmed++; }
-        } else if (autofill) { h = target; filled++; }               // dia util sem check-in -> cheio
+        } else if (autofill && (!fillFrom || pd.dayStr >= fillFrom)) { h = target; filled++; }   // dia util sem check-in -> cheio
       }
       approved += h;
     });
@@ -3835,12 +3842,15 @@ function getPayrollCheckin_(startParam, endParam) {
     const kN = r.name ? 'n:' + nkey(r.name) : '';
     const ci = (kE && byDriver[kE]) ? { k: kE, v: byDriver[kE] } : ((kN && byDriver[kN]) ? { k: kN, v: byDriver[kN] } : null);
     if (ci) usedKeys[ci.k] = true;
-    const c = computeDriver(r.country, ci ? ci.v.days : {}, true);
-    drivers.push({
+    const c = computeDriver(r.country, ci ? ci.v.days : {}, true, r.fillFrom);
+    const o = {
       name: r.name, email: r.email, country: r.country, rate: r.rate, situation: r.situation,
       approvedHours: c.approved, daysWorked: brkDays(c.breakdown), basePay: round2(c.approved * r.rate),
       breakdown: c.breakdown, inHr: true, hasCheckin: !!ci, autofilled: c.breakdown.filled > 0,
-    });
+    };
+    if (r.rateSource) o.rateSource = r.rateSource;   // v5.99: 'hr-global'
+    if (r.fillFrom) o.autofillFrom = r.fillFrom;     // v5.99: NA — dia útil sem check-in só a partir daqui
+    drivers.push(o);
   });
   // check-in de gente fora do roster ativo (nao-HR ou inativo) -> conta so os dias registrados
   Object.keys(byDriver).forEach(key => {
@@ -3850,12 +3860,14 @@ function getPayrollCheckin_(startParam, endParam) {
     const country = (hr && hr.country) || d.country || '';
     const rate = hr ? hr.rate : 0;
     const c = computeDriver(country, d.days, false);
-    drivers.push({
+    const o = {
       name: (hr && hr.name) || d.name || '', email: d.email || (hr && hr.email) || '',
       country: country, rate: rate, situation: hr ? hr.situation : '',
       approvedHours: c.approved, daysWorked: brkDays(c.breakdown), basePay: round2(c.approved * rate),
       breakdown: c.breakdown, inHr: !!hr, hasCheckin: true, notRosterActive: true,
-    });
+    };
+    if (hr && hr.rateSource) o.rateSource = hr.rateSource;   // v5.99
+    drivers.push(o);
   });
 
   drivers.sort((a, b) => (a.country || '').localeCompare(b.country || '') || (a.name || '').localeCompare(b.name || ''));
@@ -3957,8 +3969,11 @@ function writeAceHours_(tabName, startParam, endParam, confirm) {
   }
   if (hdrRow < 0) return { success: false, error: 'Nao achei cabecalho com "Name" + "Hrs Worked" na aba "' + tabName + '" (primeiras 40 linhas).', tabs: tabs };
 
+  // v5.99: América do Norte (EUA/Canadá) NUNCA vai pra ACE (a folha da ACE é LATAM). Quem está SEM país continua.
+  const skippedNa = res.drivers.filter(d => isNaCountry_(d.country)).map(d => ({ name: d.name, country: d.country, computed: d.approvedHours }));
+  const aceDrivers = res.drivers.filter(d => !isNaCountry_(d.country));
   const byName = {};
-  res.drivers.forEach(d => { if (d.name) byName[nkey(d.name)] = d; });
+  aceDrivers.forEach(d => { if (d.name) byName[nkey(d.name)] = d; });
 
   const plan = [];
   const usedNames = {};
@@ -3971,7 +3986,7 @@ function writeAceHours_(tabName, startParam, endParam, confirm) {
     plan.push({ row: i + 1, name: nm, matched: true, oldVal: values[i][workedCol], newVal: d.approvedHours, timesheetHours: d.timesheetHours });
   }
   const matches = plan.filter(p => p.matched);
-  const computedNotInTab = res.drivers.filter(d => d.name && !usedNames[nkey(d.name)]).map(d => ({ name: d.name, country: d.country, computed: d.approvedHours }));
+  const computedNotInTab = aceDrivers.filter(d => d.name && !usedNames[nkey(d.name)]).map(d => ({ name: d.name, country: d.country, computed: d.approvedHours }));
 
   let written = 0;
   const doWrite = String(confirm) === '1';
@@ -3984,6 +3999,7 @@ function writeAceHours_(tabName, startParam, endParam, confirm) {
     matched: matches.length, written: written,
     unmatchedInTab: plan.filter(p => !p.matched).map(p => p.name),
     computedNotInTab: computedNotInTab,
+    skippedNa: skippedNa,   // v5.99: EUA/Canadá — calculados, mas fora da ACE (a página explica)
     preview: matches.slice(0, 12).map(p => ({ name: p.name, de: p.oldVal, para: p.newVal, timesheet: p.timesheetHours })),
   };
 }
@@ -4162,7 +4178,9 @@ function writeAceHoursManual_(data) {
   }
 
   const byName = {};
+  const skippedNa = [];   // v5.99: linha com country EUA/Canadá nunca vai pra ACE (a página também filtra)
   rows.forEach(r => {
+    if (r && r.name != null && isNaCountry_(r.country)) { skippedNa.push(String(r.name)); return; }
     if (r && r.name != null) byName[nkey(r.name)] = { hours: Number(r.hours) || 0, reimb: Number(r.reimb) || 0, ded: Number(r.ded) || 0 };
   });
 
@@ -4187,13 +4205,13 @@ function writeAceHoursManual_(data) {
       if (dedCol >= 0 && p.ded) { sh.getRange(p.row, dedCol + 1).setValue(p.ded); dedWritten++; }
     });
   }
-  const notInTab = rows.filter(r => r && r.name && !used[nkey(r.name)]).map(r => r.name);
+  const notInTab = rows.filter(r => r && r.name && !used[nkey(r.name)] && !isNaCountry_(r.country)).map(r => r.name);
 
   return {
     success: true, version: 'v5.57', dryRun: !doWrite, tab: tabName,
     headerRow: hdrRow + 1, hrsWorkedCol: workedCol + 1,
     reimbCol: reimbCol >= 0 ? reimbCol + 1 : null, dedCol: dedCol >= 0 ? dedCol + 1 : null,
-    matched: plan.length, written: written, reimbWritten: reimbWritten, dedWritten: dedWritten, notInTab: notInTab,
+    matched: plan.length, written: written, reimbWritten: reimbWritten, dedWritten: dedWritten, notInTab: notInTab, skippedNa: skippedNa,
     preview: plan.slice(0, 15).map(p => ({ name: p.name, de: p.oldVal, para: p.hours, reimb: p.reimb || 0, ded: p.ded || 0 })),
   };
 }
@@ -13105,8 +13123,8 @@ function hrgIndexAdd_(byEmail, byName, r, i, iCorp, iPers, iName, iCountry) {
     const e = String(r[k] == null ? '' : r[k]).trim().toLowerCase();
     if (e && byEmail[e] == null) byEmail[e] = i;
   });
-  const n = normCountry_(r[iName]);
-  if (n) { const key = n + '|' + normCountry_(r[iCountry]); if (byName[key] == null) byName[key] = i; }
+  const key = hrgPersonKey_(r[iName], r[iCountry], true);   // v5.99: nome sem acento/caixa/espaço extra + país
+  if (key && byName[key] == null) byName[key] = i;
 }
 
 /**
@@ -13138,6 +13156,310 @@ function hrgFindPerson_(rows, col, p, tz) {
   });
   if (byDob.length) return byDob[0];
   return byFull.length === 1 ? byFull[0] : null;
+}
+
+// ---------- v5.99: mesma pessoa / duplicatas na HR Global ----------
+/** Nome pra comparar: sem acento, caixa, pontuação nem espaço extra ("  José  da-Silva " → "jose da silva"). */
+function hrgNameKey_(s) {
+  return normCountry_(String(s == null ? '' : s).replace(/^'/, '')).replace(/[^a-z0-9]+/g, ' ').trim();
+}
+/** Chave "nome|país" (país pelo código ISO quando dá: "United States" = "US" = "USA"). '' sem nome.
+ *  v5.99: loose (só o índice das cópias) = nome sem letra/dígito ("-", escrita não latina) usa o texto como era antes —
+ *  senão a cópia da HR/EUA não acharia a própria linha e duplicaria a cada rodada. Duplicata/formulário não usam. */
+function hrgPersonKey_(name, country, loose) {
+  const n = hrgNameKey_(name) || (loose ? normCountry_(String(name == null ? '' : name).replace(/^'/, '')).replace(/\s+/g, ' ').trim() : '');
+  if (!n) return '';
+  const c = hrgCountry_(String(country == null ? '' : country).replace(/^'/, ''));
+  return n + '|' + (c ? c.code : normCountry_(String(country == null ? '' : country).replace(/^'/, '')));
+}
+/** Valor de célula pra comparar com o que uma importação antiga gravou (sem ', caixa, quebra de linha, "Home :"). */
+function hrgFixKey_(v) {
+  return String(v == null ? '' : v).replace(/^'/, '').replace(/\r\n?/g, '\n').replace(/\s*\n\s*/g, ' / ')
+    .replace(/^home\s*:\s*/i, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+/** E-mail pessoal (gmail, yahoo, hotmail…)? O corporativo/oficial é o que fica numa junção. */
+function hrgFreeMail_(e) {
+  return /@(gmail|googlemail|yahoo|ymail|rocketmail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|yandex|uol|bol|terra|ig)\./i.test(String(e || ''));
+}
+/** 'yyyy-mm-dd' com dia e mês trocados (data americana × brasileira)? */
+function hrgDobSwap_(a, b) {
+  return a.length === 10 && b.length === 10 && a.slice(0, 4) === b.slice(0, 4) && a.slice(5, 7) === b.slice(8, 10) && a.slice(8, 10) === b.slice(5, 7);
+}
+/** Qual ficha fica numa junção: e-mail corporativo > veio das importações (EUA/Mastersheet) > ativa > mais preenchida. */
+function hrgDupScore_(corp, src, sit, filled) {
+  return (corp && String(corp).indexOf('@') > 0 && !hrgFreeMail_(corp) ? 8 : 0) +
+         (/NA (Drivers sheet|Master Sheet|roster)|Mastersheet HR/i.test(String(src || '')) ? 4 : 0) +
+         (/^activ/i.test(String(sit || '').trim()) ? 2 : 0) + Math.min(Number(filled) || 0, 999) / 1000;
+}
+/** Descrição de uma linha de Todos pra achar duplicata. g(cabeçalho) → texto da célula. */
+function hrgDupItem_(g, filled) {
+  const corp = g('Corporate E-mail').toLowerCase(), pers = g('Personal E-mail').toLowerCase(), src = g('Source');
+  const dob = hrgDate_(g('Date of Birth'));
+  return {
+    emails: [corp, pers].filter(function (e) { return e.indexOf('@') > 0; }),
+    pkey: hrgPersonKey_(g('Driver Full Name') || (g('First and Second Name') + ' ' + g('Surname')), g('Country Code') || g('Country')),
+    corp: corp.indexOf('@') > 0 && !hrgFreeMail_(corp) ? corp : '',
+    dob: /^\d{4}-\d{2}-\d{2}$/.test(dob) ? dob : '',
+    naImport: /NA (Drivers sheet|Master Sheet|roster)/i.test(src),
+    score: hrgDupScore_(corp, src, g('Situation'), filled),
+  };
+}
+/**
+ * Grupos de fichas da MESMA pessoa: mesmo nome+país (pkey) e, com byEmail, o mesmo e-mail em qualquer coluna.
+ * items[i] = { emails, pkey, corp, dob, naImport, score } (null = linha vazia). Não é a mesma pessoa (→ conflicts, nunca
+ * junta): 2 e-mails corporativos diferentes, ou 2 nascimentos diferentes (sem ser dia/mês trocados) quando nenhuma das
+ * fichas veio da planilha dos EUA. Cada grupo vem ordenado: [a que fica, ...as outras].
+ */
+function hrgDupGroups_(items, byEmail) {
+  const parent = items.map(function (x, i) { return i; });
+  const find = function (i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const first = {};
+  const link = function (key, i) {
+    if (first[key] == null) { first[key] = i; return; }
+    const a = find(first[key]), b = find(i);
+    if (a !== b) parent[b] = a;
+  };
+  items.forEach(function (it, i) {
+    if (!it) return;
+    if (it.pkey) link('p:' + it.pkey, i);
+    if (byEmail) (it.emails || []).forEach(function (e) { if (e) link('e:' + e, i); });
+  });
+  const byRoot = {};
+  items.forEach(function (it, i) { if (it) { const r = find(i); (byRoot[r] = byRoot[r] || []).push(i); } });
+  const groups = [], conflicts = [];
+  Object.keys(byRoot).forEach(function (r) {
+    const g = byRoot[r];
+    if (g.length < 2) return;
+    const corps = {};
+    g.forEach(function (i) { if (items[i].corp) corps[items[i].corp] = true; });
+    let bad = Object.keys(corps).length > 1;
+    for (let a = 0; a < g.length && !bad; a++) {
+      for (let b = a + 1; b < g.length && !bad; b++) {
+        const A = items[g[a]], B = items[g[b]];
+        if (A.dob && B.dob && A.dob !== B.dob && !hrgDobSwap_(A.dob, B.dob) && !A.naImport && !B.naImport) bad = true;
+      }
+    }
+    g.sort(function (a, b) { return (items[b].score - items[a].score) || (a - b); });
+    (bad ? conflicts : groups).push(g);
+  });
+  const byFirst = function (a, b) { return Math.min.apply(null, a) - Math.min.apply(null, b); };
+  return { groups: groups.sort(byFirst), conflicts: conflicts.sort(byFirst) };
+}
+/** keep[i] = false pra 2ª, 3ª… ficha da mesma pessoa (rede de segurança dos leitores). */
+function hrgDupKeepMask_(items) {
+  const keep = items.map(function () { return true; });
+  hrgDupGroups_(items, true).groups.forEach(function (g) { g.slice(1).forEach(function (i) { keep[i] = false; }); });
+  return keep;
+}
+/** getHrGlobal (hr-global.html): tira da lista a 2ª ficha da mesma pessoa. rows = [{ n, v:[...] }] (muda no lugar). Retorna quantas. */
+function hrgHideDupRows_(headers, rows) {
+  const col = hrgColMap_(headers);
+  const keep = hrgDupKeepMask_(rows.map(function (o) {
+    const g = function (h) { const k = col[hrgKey_(h)]; return k == null ? '' : String(o.v[k] == null ? '' : o.v[k]).trim(); };
+    return hrgDupItem_(g, o.v.filter(function (x) { return x !== '' && x != null; }).length);
+  }));
+  let hidden = 0;
+  for (let i = rows.length - 1; i >= 0; i--) if (!keep[i]) { rows.splice(i, 1); hidden++; }
+  return hidden;
+}
+/** Plano 2027: tira a 2ª ficha da mesma pessoa (mesmo e-mail ou nome+país) da lista de motoristas. */
+function p27DedupeDrivers_(drivers) {
+  const list = drivers || [];
+  try {   // v5.99: rede de segurança nunca derruba o Plano 2027 (erro → lista como veio)
+    const keep = hrgDupKeepMask_(list.map(function (d) {
+      const e = String(d.email || '').trim().toLowerCase();
+      return { emails: e ? [e] : [], pkey: hrgPersonKey_(d.name, d.cc || d.country), corp: e && !hrgFreeMail_(e) ? e : '', dob: '',
+               naImport: /NA (Drivers sheet|Master Sheet|roster)/i.test(String(d.src || '')), score: hrgDupScore_(e, d.src, d.sit, 0) };
+    }));
+    return list.filter(function (d, i) { return keep[i]; });
+  } catch (e) { Logger.log('[Plano 2027] dedupe: ' + e); return list; }
+}
+/**
+ * Formulário (saveGlobalDriver_): acha a pessoa pelo NOME (sem acento/caixa/espaço extra) + país quando o e-mail não bate
+ * — ex.: veio da planilha dos EUA com o e-mail oficial e se cadastra com o pessoal. Não casa com: e-mail corporativo
+ * diferente dos dois lados, ou nascimento diferente (a não ser dia/mês trocados, ou ficha vinda da planilha dos EUA, cujas
+ * datas não são confiáveis). Mais de uma ficha com esse nome → a que ficaria numa junção. p = { name, country, dob, corp }.
+ */
+function hrgFindByName_(rows, col, p, tz) {
+  const want = hrgPersonKey_(p.name, p.country);
+  if (!want || want.split('|')[0].indexOf(' ') < 0) return null;   // nome + sobrenome, no mínimo
+  const kN = col[hrgKey_('Driver Full Name')], kC = col['country'], kCC = col[hrgKey_('Country Code')];
+  if (kN == null) return null;
+  const txt = function (r, h) {
+    const k = col[hrgKey_(h)], v = k == null ? '' : r[k];
+    return v instanceof Date ? hrgDate_(v, tz) : String(v == null ? '' : v).replace(/^'/, '').trim();
+  };
+  const corpIn = String(p.corp || '').toLowerCase(), dobIn = String(p.dob || '');
+  let best = null, bestScore = -1;
+  rows.forEach(function (r, i) {
+    if (hrgPersonKey_(r[kN], (kCC != null && r[kCC]) || (kC != null ? r[kC] : '')) !== want) return;
+    const corp = txt(r, 'Corporate E-mail').toLowerCase(), src = txt(r, 'Source');
+    if (corpIn && corp && corp !== corpIn && !hrgFreeMail_(corp) && !hrgFreeMail_(corpIn)) return;
+    const d = hrgDate_(txt(r, 'Date of Birth'));
+    if (dobIn && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== dobIn && !hrgDobSwap_(d, dobIn) && !/NA (Drivers sheet|Master Sheet|roster)/i.test(src)) return;
+    const sc = hrgDupScore_(corp, src, txt(r, 'Situation'), 0);
+    if (sc > bestScore) { best = i; bestScore = sc; }
+  });
+  return best;
+}
+/**
+ * Junta as fichas duplicadas de Todos. opts: { dryRun, byEmail } (sem byEmail = só nome+país, o caso CERTO).
+ * Fica a melhor ficha (hrgDupScore_); as células vazias dela recebem o valor da(s) outra(s) (casa = par Lat/Lng junto);
+ * e-mail da outra que não está na que fica → "Corporate E-mail" (oficial, se vazio) / "Personal E-mail" (se vazio) /
+ * "Driver Notes" ("Also registered as …"); Source junta as duas; valor diferente dos dois lados fica registrado no log
+ * "Respostas do formulário" (Result = "Duplicate merged"). Apaga as outras de baixo pra cima. Retorna o resumo.
+ */
+function hrgDedupe_(ss, opts) {
+  opts = opts || {};
+  const all = hrgEnsureAll_(ss);
+  const sheet = all.sheet, H = all.headers, nC = H.length, col = hrgColMap_(H);
+  const tz = ss.getSpreadsheetTimeZone();
+  const res = { dryRun: !!opts.dryRun, byEmail: !!opts.byEmail, groups: 0, removed: 0, merges: [], conflicts: [] };
+  const last = sheet.getLastRow();
+  if (last < 3) return res;
+  const data = sheet.getRange(2, 1, last - 1, nC).getValues();
+  const K = function (h) { const k = col[hrgKey_(h)]; return k == null ? -1 : k; };
+  const txt = function (v) { return v instanceof Date ? hrgDate_(v, tz) : String(v == null ? '' : v).replace(/^'/, '').trim(); };
+  const blank = function (v) { return txt(v) === ''; };
+  const items = data.map(function (r) {
+    const n = r.filter(function (v) { return !blank(v); }).length;
+    if (!n) return null;
+    return hrgDupItem_(function (h) { const k = K(h); return k < 0 ? '' : txt(r[k]); }, n);
+  });
+  const dg = hrgDupGroups_(items, !!opts.byEmail);
+  const kName = K('Driver Full Name'), kCountry = K('Country'), kRegion = K('Region'), kCorp = K('Corporate E-mail'), kPers = K('Personal E-mail');
+  const kNotes = K('Driver Notes'), kSrc = K('Source'), kUpd = K('Last Updated'), kLat = K('Home Lat'), kLng = K('Home Lng');
+  const noFill = {}, noDiff = {};
+  [kSrc, kUpd, kCorp, kPers, kLat, kLng].forEach(function (k) { if (k >= 0) noFill[k] = true; });
+  HRG_META_HEADERS_.concat(['Last Updated', 'Home Lat', 'Home Lng', 'Age']).forEach(function (h) { const k = K(h); if (k >= 0) noDiff[k] = true; });
+  const rich = [K('FILE LINK'), K('Document URL (do not edit)')].filter(function (k) { return k >= 0; });
+  // v5.99: ficha ATIVA que fica não herda data de saída / motivo da saída de uma ficha inativa (vai só pro log)
+  const kSit = K('Situation'), exitCols = {};
+  ['End Date', 'Feedback'].forEach(function (h) { const k = K(h); if (k >= 0) exitCols[k] = true; });
+  const isAct = function (r) { return kSit >= 0 && /^activ/i.test(txt(r[kSit])); };
+  const nowTxt = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
+  const fills = [], richCopies = [], dels = [], logRows = [];
+  res.conflicts = dg.conflicts.map(function (g) {
+    return { rows: g.map(function (i) { return i + 2; }), country: kCountry >= 0 ? txt(data[g[0]][kCountry]) : '',
+             why: 'e-mails corporativos ou nascimentos diferentes — confira à mão' };
+  });
+  dg.groups.forEach(function (g) {
+    const ki = g[0], before = data[ki], keep = before.slice(), others = g.slice(1);
+    const filled = {}, diffs = [], extra = [], have = {};
+    [kCorp, kPers].forEach(function (k) { if (k >= 0 && !blank(keep[k])) have[txt(keep[k]).toLowerCase()] = true; });
+    others.forEach(function (oi) {
+      const o = data[oi];
+      const exitSkip = isAct(before) && !isAct(o);
+      for (let c = 0; c < nC; c++) {
+        if (noFill[c] || blank(o[c])) continue;
+        if (exitSkip && exitCols[c]) { diffs.push(H[c] + ' (inactive row, not copied): ' + txt(o[c]).slice(0, 80)); continue; }
+        if (blank(keep[c])) { keep[c] = o[c]; filled[c] = true; if (rich.indexOf(c) >= 0) richCopies.push([oi + 2, ki + 2, c + 1]); }
+        else if (!noDiff[c] && txt(keep[c]).toLowerCase() !== txt(o[c]).toLowerCase()) diffs.push(H[c] + ': ' + txt(keep[c]).slice(0, 80) + ' | ' + txt(o[c]).slice(0, 80));
+      }
+      if (kLat >= 0 && kLng >= 0 && blank(keep[kLat]) && blank(keep[kLng]) && !blank(o[kLat]) && !blank(o[kLng])) {
+        keep[kLat] = o[kLat]; keep[kLng] = o[kLng]; filled[kLat] = filled[kLng] = true;
+      }
+      [[kCorp, kCorp >= 0 ? o[kCorp] : ''], [kPers, kPers >= 0 ? o[kPers] : '']].forEach(function (p) {
+        const e = txt(p[1]).toLowerCase();
+        if (e.indexOf('@') < 1 || have[e]) return;
+        have[e] = true;
+        if (kCorp >= 0 && p[0] === kCorp && blank(keep[kCorp]) && !hrgFreeMail_(e)) { keep[kCorp] = e; filled[kCorp] = true; }
+        else if (kPers >= 0 && blank(keep[kPers])) { keep[kPers] = e; filled[kPers] = true; }
+        else extra.push(e);
+      });
+    });
+    if (extra.length) {
+      const kN2 = kNotes >= 0 ? kNotes : K('Feedback');
+      if (kN2 >= 0) keep[kN2] = [txt(keep[kN2]), 'Also registered as ' + extra.join(', ')].filter(String).join(' · ');
+    }
+    const srcs = [];
+    g.forEach(function (i) { txt(data[i][kSrc]).split(/\s*\+\s*/).forEach(function (s) { if (s && srcs.indexOf(s) < 0) srcs.push(s); }); });
+    if (kSrc >= 0) keep[kSrc] = srcs.join(' + ');
+    if (kUpd >= 0) keep[kUpd] = nowTxt;
+    for (let c = 0; c < nC; c++) if (txt(keep[c]) !== txt(before[c])) fills.push([ki + 2, c + 1, hrgCell_(keep[c])]);
+    others.forEach(function (oi) { dels.push(oi + 2); });
+    const changes = ['kept row ' + (ki + 2) + ' (' + (txt(before[kSrc]) || '?') + ')',
+      'removed row(s) ' + others.map(function (oi) { return (oi + 2) + ' (' + (txt(data[oi][kSrc]) || '?') + ')'; }).join(', ')]
+      .concat(Object.keys(filled).length ? ['filled: ' + Object.keys(filled).map(function (c) { return H[c]; }).join(', ')] : [],
+              extra.length ? ['also registered as ' + extra.join(', ')] : [], diffs.length ? ['kept | other: ' + diffs.join(' · ')] : []);
+    logRows.push([nowTxt, 'Duplicate merged', kRegion >= 0 ? txt(keep[kRegion]) : '', kCountry >= 0 ? txt(keep[kCountry]) : '',
+      kName >= 0 ? txt(keep[kName]) : '', kPers >= 0 ? txt(keep[kPers]) : '', kCorp >= 0 ? txt(keep[kCorp]) : '',
+      changes.join('\n'), '', JSON.stringify({ kept: ki + 2, removed: others.map(function (oi) { return oi + 2; }), sources: srcs })]);
+    res.merges.push({ kept: ki + 2, removed: others.map(function (oi) { return oi + 2; }), name: kName >= 0 ? txt(keep[kName]) : '',
+                      country: kCountry >= 0 ? txt(keep[kCountry]) : '', filled: Object.keys(filled).map(function (c) { return H[c]; }),
+                      alsoRegisteredAs: extra.length, differences: diffs.length });
+  });
+  res.groups = dg.groups.length;
+  res.removed = dels.length;
+  if (!opts.dryRun && dels.length) {
+    fills.forEach(function (f) { sheet.getRange(f[0], f[1]).setValue(f[2]); });
+    richCopies.forEach(function (rc) {
+      try { sheet.getRange(rc[1], rc[2]).setRichTextValues(sheet.getRange(rc[0], rc[2]).getRichTextValues()); } catch (e) { Logger.log('[HR Global] link da linha ' + rc[0] + ' não copiado: ' + e); }
+    });
+    dels.sort(function (a, b) { return b - a; }).forEach(function (n) { sheet.deleteRow(n); });
+    const lg = hrgEnsureLog_(ss);
+    logRows.forEach(function (r) { lg.appendRow(r.map(hrgCell_)); });
+  }
+  Logger.log('[HR Global] duplicatas' + (res.dryRun ? ' (prévia)' : '') + ': ' + res.groups + ' grupo(s), ' + res.removed + ' ficha(s) ' +
+             (res.dryRun ? 'a juntar' : 'juntada(s)') + ' (linhas ' + dels.join(', ') + ')' + (res.conflicts.length ? ' · ' + res.conflicts.length + ' pra conferir' : ''));
+  return res;
+}
+/**
+ * ▶ Rodar no editor (v5.99): junta as fichas DUPLICADAS da HR Global (aba Todos) numa só e apaga as outras.
+ * Mesma pessoa = mesmo nome (sem acento/caixa/espaço extra) + mesmo país, OU o mesmo e-mail em qualquer coluna de e-mail.
+ * Fica a ficha com e-mail corporativo/oficial e vinda das importações; nada se perde (ver hrgDedupe_). Cada junção vai
+ * pro log "Respostas do formulário". dedupeHrGlobal(true) / previewDedupeHrGlobal() = só mostra o que faria.
+ */
+function dedupeHrGlobal(dryRun) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const r = hrgDedupe_(hrGlobalSs_(false), { dryRun: dryRun === true, byEmail: true });
+    Logger.log(JSON.stringify(r, null, 1));
+    return r;
+  } finally { lock.releaseLock(); }
+}
+/** ▶ Rodar no editor: prévia do dedupeHrGlobal (não apaga nada). */
+function previewDedupeHrGlobal() { return dedupeHrGlobal(true); }
+
+let _hrgRateMemo = null;
+/**
+ * US$/h da HR Global (aba Todos, "Per Hour Salary (USD)") por e-mail (corporativo ou pessoal) e — só EUA/Canadá — por
+ * nome normalizado (nome repetido com valores diferentes = não usa). É o valor/hora do payroll dos motoristas NA (a
+ * cópia da planilha dos EUA não tem a coluna Pay). Lê a HR Global 1× por execução. 0 = não achou.
+ */
+function hrgRateFor_(email, name) {
+  if (!_hrgRateMemo) {
+    const m = { byEmail: {}, byName: {} };
+    _hrgRateMemo = m;
+    try {
+      const sh = hrGlobalSs_(false).getSheetByName(HR_GLOBAL.allSheet);
+      if (sh && sh.getLastRow() > 1) {
+        const vals = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+        const col = hrgColMap_(vals[0]);
+        let kR = col[hrgKey_('Per Hour Salary (USD)')];
+        if (kR == null) Object.keys(col).forEach(function (h) { if (kR == null && /per hour|hourly/.test(h) && !/previous/.test(h)) kR = col[h]; });
+        const kN = col[hrgKey_('Driver Full Name')], kC = col['country'];
+        const kE = [col[hrgKey_('Corporate E-mail')], col[hrgKey_('Personal E-mail')]];
+        if (kR != null) {
+          for (let i = 1; i < vals.length; i++) {
+            const r = vals[i];
+            const rate = naHourlyRate_(typeof r[kR] === 'string' ? r[kR].replace(/^'/, '') : r[kR]);
+            if (!rate) continue;
+            kE.forEach(function (k) { const e = k == null ? '' : String(r[k] || '').trim().toLowerCase(); if (e && !m.byEmail[e]) m.byEmail[e] = rate; });
+            if (kN != null && isNaCountry_(kC == null ? '' : r[kC])) {
+              const n = hrgNameKey_(r[kN]);
+              if (n) m.byName[n] = (m.byName[n] == null || m.byName[n] === rate) ? rate : 0;
+            }
+          }
+        }
+      }
+    } catch (e) { Logger.log('[Payroll] ⚠ HR Global sem valor/hora pros EUA/Canadá: ' + e); }
+  }
+  const e = String(email || '').trim().toLowerCase();
+  if (e && _hrgRateMemo.byEmail[e]) return _hrgRateMemo.byEmail[e];
+  const n = hrgNameKey_(name);
+  return (n && _hrgRateMemo.byName[n]) || 0;
 }
 
 /**
@@ -13211,7 +13533,7 @@ function syncHrGlobalFromMastersheet_(ss) {
     // mesmo motorista? e-mail primeiro, depois nome+país
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
-    if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(c ? c.name : row[iCountry]); if (idx.byName[key] != null) hit = idx.byName[key]; }
+    if (hit == null && name) { const key = hrgPersonKey_(name, c ? c.name : row[iCountry], true); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99
 
     if (hit == null) {
       newRows.push(out);
@@ -13520,6 +13842,8 @@ function saveGlobalDriver_(data) {
     [cEmail, pEmail].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
     // v5.96: e-mail diferente do que já está na planilha (ex.: veio da planilha dos EUA) → nome + país + nascimento
     let byPerson = false;
+    // v5.99: mesmo nome (sem acento/caixa/espaço extra) + país → mesma ficha (não duplica quem veio dos EUA com o e-mail oficial)
+    if (hit == null) { hit = hrgFindByName_(rows, col, { name: first + ' ' + sur, country: country, dob: dob, corp: cEmail }, tz); byPerson = hit != null; }
     if (hit == null) { hit = hrgFindPerson_(rows, col, { name: first + ' ' + sur, country: country, dob: dob }, tz); byPerson = hit != null; }
 
     vals['Form Submitted At'] = nowTxt;
@@ -13648,6 +13972,9 @@ function getHrGlobal_() {
         rows.push(o);
       });
     }
+    // v5.99: rede de segurança — a 2ª ficha da mesma pessoa (mesmo e-mail ou nome+país) não aparece; dedupeHrGlobal() apaga de vez
+    let dupHidden = 0;
+    try { dupHidden = hrgHideDupRows_(headers, rows); } catch (e) { Logger.log('getHrGlobal_ dedupe: ' + e); }
     // Envios do formulário, do mais novo pro mais antigo (sem o Payload JSON: pesado e repetido)
     let log = { headers: [], rows: [], total: 0 };
     const lg = ss.getSheetByName(HR_GLOBAL.logSheet);
@@ -13665,7 +13992,7 @@ function getHrGlobal_() {
       };
     }
     return { success: true, version: V, at: new Date().toISOString(), sheetUrl: ss.getUrl(), gid: sh.getSheetId(),
-             headers: headers, rows: rows, log: log };
+             headers: headers, rows: rows, log: log, dupHidden: dupHidden };
   } catch (err) {
     Logger.log('getHrGlobal_ erro: ' + err);
     return { success: false, version: V, error: String(err && err.message || err) };
@@ -13924,6 +14251,7 @@ function getPlan2027_() {
 
   let drivers = [];
   try { drivers = p27Drivers_(); } catch (e) { warnings.push('HR Global: ' + (e && e.message || e)); }
+  drivers = p27DedupeDrivers_(drivers);   // v5.99: mesma pessoa 2× na HR Global (form + planilha dos EUA) conta 1
   let fleet = {};
   try { fleet = p27Fleet_(); } catch (e) { warnings.push('Frota (VID Status): ' + (e && e.message || e)); }
 
@@ -14532,6 +14860,7 @@ function hrgMergeUsRows_(ss, items, source, opts) {
   (opts.clearCols || []).forEach(function (h) { const k = col[hrgKey_(h)]; if (k != null) clr.push(k); });
 
   const newRows = [], newLinks = [], fills = [], linkFills = [];
+  const fixedRows = {};   // v5.99: linhas (nº na aba) com endereço corrigido por it.fix
   let same = 0;
   items.forEach(function (it) {
     const v = it.v, url = it.url || '';
@@ -14542,7 +14871,7 @@ function hrgMergeUsRows_(ss, items, source, opts) {
 
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
-    if (hit == null && name) { const key = normCountry_(name) + '|' + normCountry_(country); if (idx.byName[key] != null) hit = idx.byName[key]; }
+    if (hit == null && name) { const key = hrgPersonKey_(name, country, true); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99: nome sem acento/caixa/espaço extra
     // v5.96: quem já respondeu o formulário com outro e-mail/nome do meio → nome + nascimento (não duplica ao rodar de novo)
     if (hit == null && name) hit = hrgFindPerson_(data, col, { name: name, country: country, dob: v['Date of Birth'] }, tz);
 
@@ -14566,6 +14895,16 @@ function hrgMergeUsRows_(ss, items, source, opts) {
       });
       clr.forEach(function (k) {
         if (plain(cur[k]) !== '') { fills.push([hit + 2, k + 1, '']); cur[k] = ''; changed = true; }
+      });
+      // v5.99: it.fix = { cabeçalho: valor(es) que a importação ANTERIOR gravou da célula crua } → se a célula ainda tem
+      // exatamente esse valor (ninguém editou, o formulário não mudou), troca pelo valor corrigido
+      if (it.fix) Object.keys(it.fix).forEach(function (h) {
+        const k = col[hrgKey_(h)];
+        if (k == null || keep[k] || out[k] === '' || plain(cur[k]) === '') return;
+        const was = [].concat(it.fix[h]).map(hrgFixKey_).filter(String);
+        const now = hrgFixKey_(cur[k]);
+        if (was.indexOf(now) < 0 || plain(cur[k]) === plain(out[k])) return;
+        fills.push([hit + 2, k + 1, out[k]]); cur[k] = out[k]; changed = true; fixedRows[hit + 2] = true;
       });
       for (let k = 0; k < nC; k++) {
         if (k === kUpd || k === kSrc || k === kLink || keep[k]) continue;
@@ -14604,7 +14943,7 @@ function hrgMergeUsRows_(ss, items, source, opts) {
   const filledRows = {};
   fills.forEach(function (f) { filledRows[f[0]] = true; });
   linkFills.forEach(function (f) { filledRows[f[0]] = true; });
-  return { added: newRows.length, filled: Object.keys(filledRows).length, same: same };
+  return { added: newRows.length, filled: Object.keys(filledRows).length, same: same, fixed: Object.keys(fixedRows).map(Number) };
 }
 
 // v5.97: ex-motoristas dos EUA pro Plano 2027 ("Inativos" no mapa: vale chamar de volta?).
@@ -14850,7 +15189,10 @@ function portalHrStatus_() {
   try {
     const props = PropertiesService.getScriptProperties();
     const min = function (k) { const t = Number(props.getProperty(k) || 0); return t ? Math.round((Date.now() - t) / 60000) : null; };
-    return { configured: !!props.getProperty(PORTAL_HR.propKey), syncedMinAgo: min(PORTAL_HR.syncedKey), naSyncedMinAgo: min(PORTAL_HR.naSyncedKey) };
+    const st = { configured: !!props.getProperty(PORTAL_HR.propKey), syncedMinAgo: min(PORTAL_HR.syncedKey), naSyncedMinAgo: min(PORTAL_HR.naSyncedKey) };
+    const nc = props.getProperty('NA_CORRECTIONS_COUNT');   // v5.99: correções automáticas da planilha dos EUA (listNaCorrections)
+    if (nc != null && nc !== '') st.naCorrections = Number(nc);
+    return st;
   } catch (e) { return { error: String(e) }; }
 }
 
@@ -14885,7 +15227,360 @@ const NA_DATE_COLS_ = ['Joining Date', 'Training Date', 'Date of Birth', 'Offboa
 // inativos (Offboard/Resigned/Descoped/Backup): só o necessário pra decidir e contatar (chamar de volta)
 const NA_INACTIVE_KEEP_ = ['Status', 'Country', 'Driver Full Name', 'Official Email', 'Personal Email', 'Phone',
   'Home Location', 'Mapping Location', 'Project', 'Role', 'Joining Date', 'License State', 'Offboarded Date', 'Exit Reason'];
-const NA_TAB_HEADERS_ = NA_SRC_COLS_.map(function (c) { return c[0]; }).concat(['Source Tab']);
+// v5.99: colunas DERIVADAS, depois das da planilha dos EUA (as originais ficam como vieram): correções automáticas
+const NA_CLEAN_COLS_ = ['Source Row', 'Clean City', 'Clean State', 'Clean Zip', 'Clean Home Address',
+  'FedEx', 'Garage', 'Parking', 'Airport', 'Local', 'Other Address', 'Corrections'];
+const NA_TAB_HEADERS_ = NA_SRC_COLS_.map(function (c) { return c[0]; }).concat(['Source Tab'], NA_CLEAN_COLS_);
+// v5.99: 1º dia dos motoristas da América do Norte no portal — o payroll não preenche dia útil antes disso
+const NA_PROGRAM_START_ = '2026-12-01';
+
+// ---------- v5.99: correções automáticas da planilha dos EUA (na NOSSA cópia) ----------
+// A planilha dos EUA não é nossa: o que vem errado lá (cidade/estado trocados, vários endereços na mesma célula,
+// ZIP da FedEx no lugar do de casa) é corrigido AQUI, a cada leitura, sem mexer na fonte. As colunas originais
+// ficam na aba NA como vieram; as corrigidas vão nas colunas "Clean …" (depois das da fonte). Cada correção entra
+// no Log (só quando a lista muda) e listNaCorrections() mostra a lista atual pra mandar pro time dos EUA.
+const NA_US_STATES_ = { AL: 'alabama', AK: 'alaska', AZ: 'arizona', AR: 'arkansas', CA: 'california', CO: 'colorado',
+  CT: 'connecticut', DE: 'delaware', DC: 'district of columbia', FL: 'florida', GA: 'georgia', HI: 'hawaii', ID: 'idaho',
+  IL: 'illinois', IN: 'indiana', IA: 'iowa', KS: 'kansas', KY: 'kentucky', LA: 'louisiana', ME: 'maine', MD: 'maryland',
+  MA: 'massachusetts', MI: 'michigan', MN: 'minnesota', MS: 'mississippi', MO: 'missouri', MT: 'montana', NE: 'nebraska',
+  NV: 'nevada', NH: 'new hampshire', NJ: 'new jersey', NM: 'new mexico', NY: 'new york', NC: 'north carolina',
+  ND: 'north dakota', OH: 'ohio', OK: 'oklahoma', OR: 'oregon', PA: 'pennsylvania', RI: 'rhode island', SC: 'south carolina',
+  SD: 'south dakota', TN: 'tennessee', TX: 'texas', UT: 'utah', VT: 'vermont', VA: 'virginia', WA: 'washington',
+  WV: 'west virginia', WI: 'wisconsin', WY: 'wyoming', PR: 'puerto rico' };
+const NA_CA_PROVINCES_ = { AB: 'alberta', BC: 'british columbia', MB: 'manitoba', NB: 'new brunswick',
+  NL: 'newfoundland and labrador', NS: 'nova scotia', NT: 'northwest territories', NU: 'nunavut', ON: 'ontario',
+  PE: 'prince edward island', QC: 'quebec', SK: 'saskatchewan', YT: 'yukon' };
+const NA_FIX_ = {
+  keysProp: 'NA_CORRECTIONS_KEYS', countProp: 'NA_CORRECTIONS_COUNT',
+  baseNoteOld: /^v5\.98: casa da planilha dos EUA/,
+  baseNote: 'v5.99: casa da planilha dos EUA — endereço limpo (o motorista pode trocar no app)',
+};
+
+/** "Ca" | "ca." | "California" → "CA" (Canadá: províncias). Inválido → ''. */
+function naStateCode_(s, isCa) {
+  let t = String(s == null ? '' : s).replace(/[.\s]+$/, '').trim();
+  if (!t) return '';
+  if (/^[A-Za-z]\.\s?[A-Za-z]$/.test(t)) t = t.charAt(0) + t.charAt(t.length - 1);   // v5.99: "D.C." → "DC"
+  const tbl = isCa ? NA_CA_PROVINCES_ : NA_US_STATES_;
+  if (t.length === 2) return tbl[t.toUpperCase()] ? t.toUpperCase() : '';
+  const n = normCountry_(t).replace(/\s+/g, ' ');
+  for (const k in tbl) if (tbl[k] === n) return k;
+  return '';
+}
+/** "fort smith" → "Fort Smith", "LOS ANGELES" → "Los Angeles"; "McAllen", "NRH", "St. Louis" ficam como estão. */
+function naTitle_(s) {
+  s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  if (!/[a-z]/.test(s) && (s.match(/[A-Z]/g) || []).length >= 5) s = s.toLowerCase();
+  return s.split(' ').map(function (w) {
+    return /^[a-z][a-z'.\-]*$/.test(w) ? w.replace(/(^|-)([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }) : w;
+  }).join(' ');
+}
+/** Chave pra comparar cidade: sem acento/pontuação/caixa; St/Mt/Ft = Saint/Mount/Fort. */
+function naCityKey_(s) {
+  return normCountry_(s).replace(/[^a-z0-9 ]+/g, ' ').replace(/\bst\b/g, 'saint').replace(/\bmt\b/g, 'mount')
+    .replace(/\bft\b/g, 'fort').replace(/\s+/g, ' ').trim();
+}
+/** Distância de edição (Levenshtein) — corta em 3 (só interessa ≤ 2). */
+function naLev_(a, b) {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = [];
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const NA_STREET_TYPE_ = /^(st|street|ave|av|avenue|rd|road|dr|drive|blvd|boulevard|ln|lane|way|ct|court|pl|place|ter|terrace|cir|circle|hwy|highway|pkwy|parkway|pike|trl|trail|loop|sq|square|row|plz|plaza)\.?,?$/i;
+const NA_UNIT_ = /^(apt|apartment|ste|suite|unit|bldg|building|fl|floor|rm|room|lot|spc|space|no)\.?$/i;
+/** Segmento sem rótulo que parece rua ("12 N Main St …"). */
+function naStreetLike_(s) { return /^\d+[A-Za-z]?(?:-\d+)?\s+[A-Za-z0-9]/.test(String(s || '')); }
+/** Termina em "ST 12345" / "ST A1A 1A1"? */
+function naHasStateZip_(s) { return /\b[A-Za-z]{2}\.?,?\s+(?:\d{5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)\b/.test(String(s || '')); }
+/** Tipo do pedaço do endereço: home (rótulo "Home add:"), fedex, garage, parking, local, airport ou other. */
+function naSegKind_(seg) {
+  const l = String(seg || '').toLowerCase();
+  if (/^home\s*(?:add(?:ress)?)?\s*[:\-]/.test(l)) return 'home';
+  if (/fed\s*ex/.test(l)) return 'fedex';
+  if (/garage/.test(l)) return 'garage';
+  if (/parking/.test(l)) return 'parking';
+  if (/\(\s*local\s*\)|^local\b/.test(l)) return 'local';
+  if (/air\s*port|aiport|airpt/.test(l)) return 'airport';
+  return 'other';
+}
+/** Célula de endereço → pedaços. Separa por " / " (e quebra de linha, que a leitura já virou " / "), por ". " logo
+ *  depois de um ZIP e antes de rótulos ("fedex:", "Garage address :", "vid parking:", "Home add :"). Junta de volta
+ *  rua + "Cidade ST 12345" que estavam em linhas separadas, e rótulo sozinho com o endereço da linha de baixo. */
+function naSplitAddress_(raw) {
+  let s = String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  s = s.replace(/\b(?:nearest|closest)\s+(?=fed\s*ex)/gi, '');
+  s = s.replace(/\b(vid|van|car)\s+parking\b/gi, '$1_parking');   // "vid parking:" é UM rótulo
+  s = s.replace(/(\b\d{5}(?:-\d{4})?)\s*\.\s+(?=\S)/g, '$1 / ');
+  s = s.replace(/\s+(?=(?:fed\s*ex|garage(?:\s+address)?|\w+_parking|parking|home\s+add(?:ress)?)\s*[:\-]\s*\S)/gi, ' / ');
+  // v5.99: barra colada entre dígitos ("1234 1/2 W 30th St", "Unit 3/4") ou letras soltas ("N/A", "c/o") é do endereço, não separa
+  s = s.replace(/(\d)\/(?=\d)/g, '$1\uE000').replace(/\b([A-Za-z])\/(?=[A-Za-z]\b)/g, '$1\uE000');
+  const parts = s.split(/\s*\/\s*/).map(function (x) { return x.replace(/\uE000/g, '/').replace(/_parking/g, ' parking').replace(/^[\s,;.]+|[\s,;]+$/g, '').trim(); }).filter(String);
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    let p = parts[i];
+    const next = parts[i + 1];
+    if (next != null && /^[^:]{1,30}:$/.test(p)) { p = p + ' ' + next; i++; }                    // "FedEx :" + linha de baixo
+    else if (next != null && naSegKind_(p) !== 'airport' && naStreetLike_(p) && !naHasStateZip_(p) &&
+             naSegKind_(next) === 'other' && !naStreetLike_(next) && naHasStateZip_(next)) { p = p + ', ' + next; i++; }   // rua + "Cidade ST 12345"
+    out.push(p);
+  }
+  return out;
+}
+/** Cidade no fim da parte "rua …cidade" (sem o "ST 12345"). { city, street, sure } — sure=false = chute (última palavra). */
+function naCityFromStreet_(pre) {
+  pre = String(pre || '').replace(/[\s,]+$/, '').trim();
+  const dropUnit = function (toks) {
+    let k = 0;
+    while (k < toks.length) {
+      if (/^#\S+$/.test(toks[k])) { k++; continue; }
+      if (NA_UNIT_.test(toks[k]) && k + 1 < toks.length) { k += 2; continue; }
+      break;
+    }
+    return k;
+  };
+  const c = pre.lastIndexOf(',');
+  if (c > 0) {
+    const toks = pre.slice(c + 1).trim().split(' ').filter(String);
+    const k = dropUnit(toks);
+    if (k < toks.length) return { city: toks.slice(k).join(' '), street: (pre.slice(0, c) + (k ? ' ' + toks.slice(0, k).join(' ') : '')).trim(), sure: true };
+  }
+  // rua grudada na cidade: "Oak DrSpringfield", "Main StNew Town Twp", "Rte 9East Lake"
+  const g = pre.match(/^(.*?\b(?:Dr|St|Rd|Ave|Ln|Blvd|Way|Ct|Pl|Ter|Hwy|Pkwy|Cir|Drive|Street|Road|Avenue|Lane|Court|Place)|.*?\d)([A-Z][a-z][A-Za-z.'\-]*(?: [A-Za-z.'\-]+)*)$/);
+  if (g && /\s/.test(g[1])) return { city: g[2], street: g[1], sure: true, glued: true };
+  const toks = pre.split(' ').filter(String);
+  for (let i = 2; i < toks.length - 1; i++) {
+    if (!NA_STREET_TYPE_.test(toks[i])) continue;
+    let k = i + 1;
+    if (/^(n|s|e|w|ne|nw|se|sw)\.?$/i.test(toks[k]) && k + 1 < toks.length) k++;
+    k += dropUnit(toks.slice(k));
+    if (k < toks.length) return { city: toks.slice(k).join(' '), street: toks.slice(0, k).join(' '), sure: true };
+  }
+  if (toks.length >= 3) return { city: toks[toks.length - 1], street: toks.slice(0, -1).join(' '), sure: false };
+  return { city: '', street: pre, sure: false };
+}
+/** Endereço de casa → { street, city, state, zip, sure }. */
+function naParseHome_(seg, isCa) {
+  const s = String(seg || '').replace(/\s+/g, ' ').replace(/[\s,;.]+$/, '').trim();
+  const tail = '(?:\\s*,?\\s*(?:US|USA|U\\.S\\.A?\\.?|United States(?: of America)?|Canada))?$';
+  const m = isCa ? s.match(new RegExp('^(.*?)[\\s,]+([A-Za-z]{2})\\.?,?\\s+([A-Za-z]\\d[A-Za-z])\\s?(\\d[A-Za-z]\\d)' + tail, 'i'))
+                 : s.match(new RegExp('^(.*?)[\\s,]+([A-Za-z]{2})\\.?,?\\s+(\\d{5})(?:-\\d{4})?' + tail, 'i'));
+  if (!m) {
+    const z = s.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+    return { street: s, city: '', state: '', zip: !isCa && z ? z[1] : '', sure: false };
+  }
+  const st = naStateCode_(m[2], isCa);
+  const cs = naCityFromStreet_(m[1]);
+  return { street: cs.street, city: cs.city, state: st, zip: isCa ? (m[3] + ' ' + m[4]).toUpperCase() : m[3], sure: cs.sure && !!st, glued: !!cs.glued };
+}
+/** ZIP que a v5.98 usava: o ÚLTIMO de 5 dígitos do endereço (às vezes o da FedEx) ou o "License Zip". */
+function naLegacyZip_(v) {
+  const addr = String(v['Home Address'] || '');
+  const zipM = addr.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
+  let zip = zipM ? zipM[1] : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
+  if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+  return zip;
+}
+/**
+ * v5.99: linha da aba NA → endereço corrigido. Conservador: só troca o que tem prova no próprio endereço de casa.
+ * { home, city, state, cityState, zip, fedex, garage, parking, airport, local, other, fixes:[{ field, from, to, why, unresolved }] }
+ */
+function naCleanAddress_(v) {
+  const isCa = /canad/i.test(String(v['Country'] || ''));
+  const rawLoc = String(v['Home Location'] || '').replace(/\s+/g, ' ').trim();
+  const rawAddr = String(v['Home Address'] || '').replace(/\s+/g, ' ').trim();
+  const out = { home: '', city: '', state: '', cityState: '', zip: '', fedex: [], garage: [], parking: [], airport: [], local: [], other: [], fixes: [] };
+  // 1) pedaços do endereço → casa + FedEx/garagem/estacionamento/aeroporto/local
+  const segs = naSplitAddress_(rawAddr);
+  const kinds = segs.map(naSegKind_);
+  let hi = kinds.indexOf('home');
+  if (hi < 0) hi = kinds.findIndex(function (k, i) { return k === 'other' && naStreetLike_(segs[i]); });
+  if (hi < 0) hi = kinds.indexOf('other');
+  const unlabel = function (s) { return s.replace(/^[^:]{0,30}:\s*/, '').trim(); };
+  segs.forEach(function (s, i) {
+    if (i === hi) return;
+    const k = kinds[i];
+    if (k === 'local') out.local.push(s.replace(/\s*\(\s*local\s*\)\s*/i, ' ').replace(/^local\s*[:\-]?\s*/i, '').trim());
+    else if (k === 'fedex' || k === 'garage' || k === 'parking') out[k].push(/^[^:]{0,30}:/.test(s) ? unlabel(s) : s);
+    else if (k === 'airport') out.airport.push(s.replace(/^neare?s?t?\s+airport\s*[:\-]\s*/i, ''));
+    else out.other.push(s);
+  });
+  const homeSeg = hi >= 0 ? (kinds[hi] === 'home' ? unlabel(segs[hi]) : segs[hi]) : '';
+  const hp = homeSeg ? naParseHome_(homeSeg, isCa) : null;
+  // 2) "Cidade, ST" da coluna Home Location (v5.99: sem ", USA"/", Canada" nem ZIP no fim — "Dallas, TX 75201")
+  const locP = rawLoc.replace(/[\s,]+(?:US|USA|U\.S\.A?\.?|United States(?: of America)?|Canada)\.?$/i, '')
+    .replace(/[\s,]+(?:\d{5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)$/, '').trim();
+  let colCity = locP, colStRaw = '';
+  let lm = locP.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*?)\.?$/);
+  if (lm && (lm[2].length === 2 || naStateCode_(lm[2], isCa))) { colCity = lm[1].trim(); colStRaw = lm[2].trim(); }
+  else if ((lm = locP.match(/^(.*\S)\s+([A-Za-z]{2})$/)) && naStateCode_(lm[2], isCa)) { colCity = lm[1].trim(); colStRaw = lm[2]; }
+  const colSt = naStateCode_(colStRaw, isCa);
+  // a cidade da coluna é a do endereço de casa? (igual, erro de digitação ≤ 2 letras, ou "Vernon" × "Mt. Vernon")
+  const a = hp && hp.city ? naCityKey_(hp.city) : '', b = naCityKey_(colCity);
+  const cityMatch = !!a && !!b && (a === b || (Math.min(a.length, b.length) >= 5 && naLev_(a, b) <= 2) || a.slice(-(b.length + 1)) === ' ' + b);
+  // 3) estado: o do endereço de casa manda quando o da coluna é inválido, ou é a mesma cidade com outro estado
+  //    (cidade diferente com estado válido = a coluna fala de outro lugar → fica como está)
+  let state = colSt || colStRaw.toUpperCase();
+  if (hp && hp.state && hp.state !== colSt && (!colSt || !b || cityMatch)) state = hp.state;
+  if (state && !naStateCode_(state, isCa)) out.fixes.push({ field: 'State', from: colStRaw, to: '', unresolved: true, why: 'invalid state code and no home address to confirm it' });
+  // 4) cidade: erro de digitação / caixa / nome de ESTADO no lugar da cidade ("Ohio, OX")
+  let city = naTitle_(colCity);
+  if (cityMatch && a !== b) city = naTitle_(hp.city);
+  else if (hp && hp.city && hp.sure && (!b || (!colSt && colCity.length >= 2 && !!naStateCode_(colCity, isCa)))) city = naTitle_(hp.city);
+  out.city = city;
+  out.state = state;
+  out.cityState = city ? city + (state ? ', ' + state : '') : '';
+  const locFixed = out.cityState && out.cityState !== rawLoc;
+  if (locFixed) out.fixes.push({ field: 'City/State', from: rawLoc, to: out.cityState, why: rawLoc ? 'checked against the home address' : 'taken from the home address' });
+  // 5) ZIP = o do endereço de casa; sem ele, o "License Zip" (como era)
+  let zip = hp && hp.zip ? hp.zip : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
+  if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+  out.zip = zip;
+  const legacyZip = naLegacyZip_(v);
+  if (zip && legacyZip && zip !== legacyZip) out.fixes.push({ field: 'Zip', from: legacyZip, to: zip, why: 'zip of the home address (the sheet had the FedEx/other zip)' });
+  // 6) endereço de casa (só ele, como foi digitado); rua grudada na cidade ("Oak DrSpringfield") vira "rua, Cidade, ST zip"
+  let home = homeSeg;
+  if (hp && hp.glued && hp.sure && hp.street && hp.city && hp.zip) home = hp.street.replace(/[\s,]+$/, '') + ', ' + naTitle_(hp.city) + ', ' + hp.state + ' ' + hp.zip;
+  out.home = home;
+  const trimEnd = function (s) { return String(s).replace(/[\s,;.\/]+$/, ''); };
+  if (rawAddr && trimEnd(home) !== trimEnd(rawAddr)) {
+    out.fixes.push({ field: 'Home Address', from: rawAddr, to: home || '',
+      why: !home ? 'no home address in the cell (only FedEx/airport/local)' : segs.length > 1 ? 'several addresses in one cell: kept the home; FedEx/airport/local/other went to their own columns' : 'label / line break / street glued to the city' });
+  }
+  return out;
+}
+/** Grava as colunas derivadas (Clean …) na linha v da aba NA. */
+function naApplyClean_(v) {
+  const c = naCleanAddress_(v);
+  v['Clean City'] = c.city;
+  v['Clean State'] = c.state;
+  v['Clean Zip'] = c.zip;
+  v['Clean Home Address'] = c.home;
+  v['FedEx'] = c.fedex.join(' / ');
+  v['Garage'] = c.garage.join(' / ');
+  v['Parking'] = c.parking.join(' / ');
+  v['Airport'] = c.airport.join(' / ');
+  v['Local'] = c.local.join(' / ');
+  v['Other Address'] = c.other.join(' / ');
+  v['Corrections'] = c.fixes.map(function (f) { return f.field + ': ' + (f.from || '∅') + ' → ' + (f.unresolved ? '?' : (f.to || '∅')); }).join(' · ').slice(0, 1000);
+  return v;
+}
+/** v5.99: correções atuais das linhas da aba NA → [{ id, who, field, from, to, why, unresolved }]. id = aba · linha · VID (sem nome). */
+function naCorrections_(rows) {
+  const out = [];
+  (rows || []).forEach(function (x) {
+    const v = x.v || {};
+    const id = [v['Source Tab'] || 'NA', v['Source Row'] ? 'row ' + v['Source Row'] : '', v['VID'] ? 'VID ' + v['VID'] : ''].filter(String).join(' · ');
+    // v5.99: ref = quem é (e-mail, só vira hash no naLogCorrections_) — linha que muda de lugar na planilha dos EUA não é correção "nova"
+    const ref = String(v['Official Email'] || v['Personal Email'] || id).trim().toLowerCase();
+    naCleanAddress_(v).fixes.forEach(function (f) {
+      out.push({ id: id, ref: ref, who: String(v['Driver Full Name'] || ''), field: f.field, from: String(f.from || ''), to: String(f.to || ''), why: f.why || '', unresolved: !!f.unresolved });
+    });
+  });
+  return out;
+}
+/** Aba Log da Mastersheet RH (cria com o cabeçalho na 1ª vez). */
+function portalLogSheet_(ss) {
+  let lg = ss.getSheetByName(PORTAL_HR.logTab);
+  if (!lg) {
+    lg = ss.insertSheet(PORTAL_HR.logTab);
+    lg.appendRow(['Quando', 'LATAM', 'NA ativos', 'Linhas NA (cópia)', 'Gravou RH', 'Casas geocodificadas', 'Bases criadas', 'ms', 'Notas']);
+    lg.setFrozenRows(1);
+  }
+  return lg;
+}
+/**
+ * v5.99: põe no Log cada correção NOVA da planilha dos EUA (e quantas sumiram = corrigidas lá). Lista igual à da
+ * sincronização anterior → não escreve nada (sem spam a cada 15 min). Guarda a contagem pro ?action=ping.
+ */
+function naLogCorrections_(ss, rows, props, log) {
+  const list = naCorrections_(rows);
+  const keyOf = function (c) {
+    return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [c.ref || c.id, c.field, c.from, c.to].join('|'), Utilities.Charset.UTF_8)).slice(0, 10);
+  };
+  const keys = list.map(keyOf);
+  const prev = naFixKeysRead_(props);
+  const had = {}, now = {};
+  prev.forEach(function (k) { had[k] = true; });
+  keys.forEach(function (k) { now[k] = true; });
+  const fresh = list.filter(function (c, i) { return !had[keys[i]]; });
+  const gone = prev.filter(function (k) { return !now[k]; }).length;
+  log.naCorrections = list.length;
+  if (fresh.length || gone) {
+    const lg = portalLogSheet_(ss);
+    const line = function (txt) { return [new Date(), '', '', '', '', '', '', '', hrgCell_(String(txt).slice(0, 2000))]; };
+    const out = fresh.map(function (c) {
+      return line('Correção NA · ' + c.id + ' · ' + c.field + ': ' + (c.from || '∅') + ' → ' + (c.unresolved ? '? (não deu pra corrigir sozinho)' : (c.to || '∅')) + (c.why ? ' (' + c.why + ')' : ''));
+    });
+    if (gone) out.push(line('Correções NA: ' + gone + ' não aparece(m) mais (corrigida(s) na planilha dos EUA ou linha removida)'));
+    const start = lg.getLastRow() + 1;
+    hrgEnsureRows_(lg, start + out.length);
+    lg.getRange(start, 1, out.length, 9).setValues(out);
+    log.notes.push('correções da planilha dos EUA: ' + list.length + (fresh.length ? ' (' + fresh.length + ' nova(s) no Log)' : ''));
+  }
+  naFixKeysWrite_(props, Object.keys(now));
+  props.setProperty(NA_FIX_.countProp, String(list.length));
+  return list;
+}
+// v5.99: chaves das correções já logadas em pedaços de ≤ 700 (Script Property aceita ~9 KB por valor; estourar o limite
+// faria o Log repetir TODAS as correções a cada 15 min). NA_CORRECTIONS_KEYS, NA_CORRECTIONS_KEYS_1, _2…
+function naFixKeysRead_(props) {
+  const out = [];
+  for (let i = 0; i < 50; i++) {
+    const s = props.getProperty(NA_FIX_.keysProp + (i ? '_' + i : ''));
+    if (s == null) break;
+    String(s).split(',').forEach(function (k) { if (k) out.push(k); });
+  }
+  return out;
+}
+function naFixKeysWrite_(props, keys) {
+  const n = Math.min(50, Math.ceil(keys.length / 700));
+  for (let i = 0; i < n; i++) props.setProperty(NA_FIX_.keysProp + (i ? '_' + i : ''), keys.slice(i * 700, (i + 1) * 700).join(','));
+  for (let i = n; i < 50; i++) {
+    const k = NA_FIX_.keysProp + (i ? '_' + i : '');
+    if (props.getProperty(k) == null) break;
+    props.deleteProperty(k);
+  }
+}
+/** v5.99: e-mail (minúsculo) → endereço CRU da planilha dos EUA, dos ativos (pra reconhecer a base "Home" antiga). */
+function naRawAddrByEmail_(rows) {
+  const out = {};
+  (rows || []).forEach(function (x) {
+    const e = String(x.v['Official Email'] || '').trim().toLowerCase();
+    if (x.active && e) out[e] = String(x.v['Home Address'] || '').trim();
+  });
+  return out;
+}
+/** v5.99: 1º dia que o payroll pode preencher sozinho pra um motorista NA = o mais tarde entre o início do programa e a entrada dele. */
+function naFillFrom_(join) {
+  let j = '';
+  if (join instanceof Date) j = isNaN(join.getTime()) ? '' : Utilities.formatDate(join, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  else j = hrgDate_(String(join == null ? '' : join).replace(/^'/, '').trim());
+  return /^\d{4}-\d{2}-\d{2}$/.test(j) && j > NA_PROGRAM_START_ ? j : NA_PROGRAM_START_;
+}
+/**
+ * ▶ Rodar no editor (v5.99): lista o que a sincronização corrige sozinha na cópia da planilha dos EUA
+ * (cidade/estado, ZIP, vários endereços na mesma célula…) — em inglês, pronto pra mandar pro time dos EUA
+ * corrigir na planilha deles. A planilha deles nunca é alterada.
+ */
+function listNaCorrections() {
+  const list = naCorrections_(naReadTab_(portalHrSs_(false)));
+  const lines = list.map(function (c) {
+    return '• ' + c.id + (c.who ? ' · ' + c.who : '') + ' · ' + c.field + ': "' + c.from + '" → ' +
+           (c.unresolved ? 'PLEASE CHECK' : '"' + c.to + '"') + (c.why ? ' (' + c.why + ')' : '');
+  });
+  const msg = '[Portal RH] ' + list.length + ' correção(ões) automática(s) da planilha dos EUA' +
+              (list.length ? ' — pra mandar pro time dos EUA:\nUS drivers sheet — fixes applied automatically on our side:\n' + lines.join('\n') : '');
+  Logger.log(msg);
+  return msg;
+}
 
 /**
  * Lê a planilha dos EUA: toda aba que tenha Status + Driver (full) name + Official Email (USA, CANADA…).
@@ -14931,6 +15626,8 @@ function naReadSource_(id) {
       v['License Zip'] = portalVid_(v['License Zip']);
       v['Exit Reason'] = v['Exit Reason'].slice(0, 300);
       v['Source Tab'] = t.getName();
+      v['Source Row'] = i + 2;   // v5.99: linha na planilha dos EUA (identifica a correção sem usar o nome)
+      naApplyClean_(v);          // v5.99: colunas "Clean …" / FedEx / Airport / Local / Corrections
       rows.push({ active: active, v: v });
     }
   });
@@ -15022,11 +15719,11 @@ function naToRhRows_(naActive, H, prevGeo, log, latamEmails) {
     if (seen[email]) return;
     if (latamEmails[email]) { log.notes.push('e-mail NA já existe em LATAM (mantive LATAM): ' + email); return; }
     seen[email] = true;
-    const city = String(v['Home Location'] || '').trim();
-    const addr = String(v['Home Address'] || '').trim();
-    const zipM = addr.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
-    let zip = zipM ? zipM[1] : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
-    if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+    // v5.99: cidade/estado, ZIP e endereço de casa CORRIGIDOS (a célula dos EUA mistura casa + FedEx + aeroporto…)
+    const cl = naCleanAddress_(v);
+    const city = cl.cityState || String(v['Home Location'] || '').trim();
+    const addr = cl.home;
+    const zip = cl.zip;
     const isCa = v['Country'] === 'Canada';
     const key = addr + '|' + city;
     let lat = '', lng = '';
@@ -15137,6 +15834,8 @@ function syncPortalHr_(opts) {
     }
     const naAll = naReadTab_(ss);
     log.naRows = naAll.length;
+    // v5.99: correções da planilha dos EUA (aplicadas na nossa cópia) → Log só quando a lista muda
+    try { naLogCorrections_(ss, naAll, props, log); } catch (e) { log.notes.push('⚠ correções NA: ' + (e && e.message || e)); }
 
     // 2) LATAM (aba HR da Mastersheet, só as colunas do portal)
     const H = PORTAL_HR_COLS_.concat(PORTAL_HR_EXTRA_);
@@ -15165,7 +15864,8 @@ function syncPortalHr_(opts) {
     props.setProperty(PORTAL_HR.syncedKey, String(Date.now()));
 
     // 5) base "Home" (Driver Base Location da Mastersheet) pra motorista NA ativo que ainda não tem base
-    if (naReread || opts.forceNa) log.bases = portalSeedNaBases_(na, H);
+    //    v5.99: + base "Home" que a própria sincronização criou com o endereço bagunçado → endereço limpo (1 vez)
+    if (naReread || opts.forceNa) log.bases = portalSeedNaBases_(na, H, naRawAddrByEmail_(naAll), log);
   } catch (e) {
     log.notes.push('⚠ ' + e.message);
     Logger.log('[Portal RH] ⚠ sincronização falhou: ' + e);
@@ -15174,10 +15874,9 @@ function syncPortalHr_(opts) {
     log.ms = Date.now() - t0;
     if (ss) {
       try {
-        let lg = ss.getSheetByName(PORTAL_HR.logTab);
-        if (!lg) { lg = ss.insertSheet(PORTAL_HR.logTab); lg.appendRow(['Quando', 'LATAM', 'NA ativos', 'Linhas NA (cópia)', 'Gravou RH', 'Casas geocodificadas', 'Bases criadas', 'ms', 'Notas']); lg.setFrozenRows(1); }
+        const lg = portalLogSheet_(ss);
         // linha no Log só quando mudou algo ou deu aviso (⚠) — senão seria 1 linha por hora à toa
-        if (log.wrote || log.bases || log.notes.some(function (n) { return n.indexOf('⚠') >= 0; })) {
+        if (log.wrote || log.bases || log.basesFixed || log.notes.some(function (n) { return n.indexOf('⚠') >= 0; })) {
           lg.appendRow([new Date(), log.latam, log.naActive, log.naRows, log.wrote ? 'sim' : 'não', log.geocoded, log.bases, log.ms, hrgCell_(log.notes.join(' · ').slice(0, 2000))]);
         }
       } catch (e) {}
@@ -15187,18 +15886,46 @@ function syncPortalHr_(opts) {
   return log;
 }
 
-/** Cria a base "Home" (casa da planilha dos EUA) de quem é NA ativo e ainda não tem nenhuma base. Retorna quantas. */
-function portalSeedNaBases_(naRows, H) {
+/**
+ * Cria a base "Home" (casa da planilha dos EUA) de quem é NA ativo e ainda não tem nenhuma base. Retorna quantas.
+ * v5.99: rawByEmail (e-mail → endereço CRU da planilha dos EUA): a base "Home" que a v5.98 criou com a célula
+ * bagunçada (casa + FedEx + aeroporto…) ganha o endereço limpo e a coordenada nova, UMA vez — só se ainda for a
+ * última linha daquele e-mail (trocar a base no app/admin cria linha nova → essa nunca é mexida) e ainda tiver
+ * exatamente o texto cru. Célula com endereço "(Local)" fica como está (a base de hoje já caiu no endereço local,
+ * onde o motorista está trabalhando). Quantas foram corrigidas → log.basesFixed.
+ */
+function portalSeedNaBases_(naRows, H, rawByEmail, log) {
   if (!naRows.length) return 0;
   const ix = function (h) { return H.indexOf(h); };
   const sheet = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.baseSheet);
   if (!sheet) return 0;
-  const has = {};
+  const has = {}, lastOf = {};
+  let data = [];
   if (sheet.getLastRow() > 1) {
-    sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues().forEach(function (r) {
-      const e = String(r[0] || '').trim().toLowerCase();
-      if (e) has[e] = true;
+    data = sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.max(2, Math.min(9, sheet.getLastColumn()))).getValues();
+    data.forEach(function (r, i) {
+      const e = String(r[1] || '').trim().toLowerCase();
+      if (e) { has[e] = true; lastOf[e] = i; }
     });
+  }
+  if (rawByEmail) {
+    let fixed = 0;
+    naRows.forEach(function (r) {
+      const email = String(r[ix('Corporate E-mail')] || '').trim().toLowerCase();
+      const lat = r[ix('Home Lat')], lng = r[ix('Home Lng')];
+      const i = lastOf[email];
+      if (!email || i == null || typeof lat !== 'number' || typeof lng !== 'number') return;
+      const b = data[i];
+      const raw = String(rawByEmail[email] || '').trim(), clean = String(r[ix('Full Adress')] || '').trim();
+      const stored = String(b[4] == null ? '' : b[4]).trim();
+      if (!NA_FIX_.baseNoteOld.test(String(b[8] == null ? '' : b[8])) || !raw || !clean || stored !== raw || stored === clean) return;
+      if (/\(\s*local\s*\)/i.test(raw)) return;
+      sheet.getRange(i + 2, 5, 1, 3).setValues([[clean, lat, lng]]);
+      sheet.getRange(i + 2, 9).setValue(NA_FIX_.baseNote);
+      invalidateDriverBaseCache_(email);
+      fixed++;
+    });
+    if (log) { log.basesFixed = fixed; if (fixed) log.notes.push('base "Home" com endereço limpo: ' + fixed); }
   }
   const add = [];
   naRows.forEach(function (r) {
@@ -15208,7 +15935,7 @@ function portalSeedNaBases_(naRows, H) {
     has[email] = true;
     add.push([new Date(), email, r[ix('Driver Full Name')], 'Home',
       r[ix('Full Adress')] || r[ix('City')] || '', lat, lng, r[ix('Country')],
-      'v5.98: casa da planilha dos EUA (o motorista pode trocar no app)']);
+      'v5.99: casa da planilha dos EUA (o motorista pode trocar no app)']);   // v5.99: endereço/coordenada já limpos
   });
   add.forEach(function (row) { sheet.appendRow(row); invalidateDriverBaseCache_(row[1]); });
   return add.length;
@@ -15268,13 +15995,17 @@ function importNaToHrGlobal() {
     };
     const item = function (v, active) {
       const c = hrgCountry_(v['Country']) || hrgCountry_('US');
-      let city = String(v['Home Location'] || '').trim(), state = '';
-      const m = city.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*)$/);
-      if (m) { city = m[1].trim(); state = m[2].trim(); }
-      const addr = String(v['Home Address'] || '');
-      const zipM = addr.match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/);
-      let zip = zipM ? zipM[1] : String(v['License Zip'] || '').replace(/^(\d{5})-\d{4}$/, '$1');
-      if (/^\d{3,4}$/.test(zip)) zip = ('00000' + zip).slice(-5);
+      // v5.99: cidade/estado/ZIP/endereço CORRIGIDOS; "fix" = o que as importações anteriores gravaram a partir da
+      // célula crua — célula da HR Global que ainda tem exatamente esse valor é trocada pelo corrigido
+      const cl = naCleanAddress_(v);
+      let lcity = String(v['Home Location'] || '').trim(), lstate = '';
+      const m = lcity.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*)$/);
+      if (m) { lcity = m[1].trim(); lstate = m[2].trim(); }
+      const city = cl.city || lcity, state = cl.state || lstate, zip = cl.zip, addr = cl.home;
+      const rawAddr = String(v['Home Address'] || '');
+      let lzip = portalVid_(v['License Zip']).replace(/^(\d{5})-\d{4}$/, '$1');
+      if (/^\d{3,4}$/.test(lzip)) lzip = ('00000' + lzip).slice(-5);
+      const fix = { 'City': lcity, 'State / Province': lstate, 'Zip Code': [naLegacyZip_(v), lzip], 'Full Adress': rawAddr };
       const notes = ['Planilha dos EUA', active ? '' : v['Status'], v['Project'], v['Role'],
                      v['Mapping Location'] ? 'mapping ' + v['Mapping Location'] : '', v['License State'] ? 'DL ' + v['License State'] : '']
                     .filter(String).join(' · ');
@@ -15289,7 +16020,7 @@ function importNaToHrGlobal() {
         'End Date': active ? '' : (v['Offboarded Date'] || ''), 'Feedback': active ? '' : (v['Exit Reason'] || ''),
       };
       if (active) { o[PORTAL_HR.vidHeader] = portalVid_(v['VID']); o['Mapping Location'] = v['Mapping Location'] || ''; }
-      return { url: '', v: o };
+      return { url: '', v: o, fix: fix };
     };
     const act = rows.filter(function (x) { return x.active; }).map(function (x) { return item(x.v, true); });
     const ina = rows.filter(function (x) { return !x.active && !isActiveId(x.v); }).map(function (x) { return item(x.v, false); });
@@ -15297,12 +16028,26 @@ function importNaToHrGlobal() {
     // inativo só rebaixa ficha que veio das importações dos EUA; quem se cadastrou pelo formulário (2027) fica como está
     const r2 = hrgMergeUsRows_(hg, ina, 'NA Drivers sheet', { overwriteCols: ['Situation', 'End Date', 'Feedback'],
       overwriteIf: function (src) { return !/form/i.test(src) && /NA (Master Sheet|roster 2023|Drivers sheet)/i.test(src); } });
+    // v5.99: endereço corrigido (cidade/estado/ZIP) → casa geocodificada de novo nessas linhas
+    let regeo = 0;
+    const fixedRows = (r1.fixed || []).concat(r2.fixed || []);
+    if (fixedRows.length) {
+      const allG = hrgEnsureAll_(hg), colG = hrgColMap_(allG.headers);
+      fixedRows.forEach(function (n) {
+        try { if (hrgGeocodeRowIfMissing_(allG.sheet, colG, n, true)) regeo++; } catch (e) { Logger.log('[HR Global] geocode linha ' + n + ' falhou: ' + e); }
+      });
+    }
     if (r1.added || r2.added) hrgRebuildViews_(hg);
     const g = hrgGeocodeHomes_(hg, { regions: ['NA'], includeInactive: true, max: 3000 });
+    // v5.99: duplicata certa (mesmo nome sem acento/caixa/espaço + mesmo país) → junta numa ficha só
+    let dd = null;
+    try { dd = hrgDedupe_(hg, { byEmail: false }); } catch (e) { Logger.log('[HR Global] ⚠ dedupe falhou: ' + e); }
     const msg = '[HR Global] NA: ativos ' + r1.added + ' novo(s)/' + r1.filled + ' atualizado(s)/' + r1.same + ' iguais · inativos ' +
                 r2.added + ' novo(s)/' + r2.filled + ' atualizado(s)/' + r2.same + ' iguais (' + (rows.length - act.length - ina.length) +
                 ' linha(s) antiga(s) de quem voltou, ignoradas) · casas: ' + g.done + (g.notFound ? ', ' + g.notFound + ' não achada(s)' : '') +
-                (g.remaining ? ', faltam ' + g.remaining + ' (rode de novo)' : '');
+                (g.remaining ? ', faltam ' + g.remaining + ' (rode de novo)' : '') +
+                (fixedRows.length ? ' · endereço corrigido em ' + fixedRows.length + ' ficha(s) (' + regeo + ' casa(s) no mapa de novo)' : '') +
+                (dd ? ' · duplicatas: ' + dd.removed + ' ficha(s) juntada(s)' + (dd.conflicts.length ? ', ' + dd.conflicts.length + ' pra conferir (rode previewDedupeHrGlobal)' : '') : '');
     Logger.log(msg);
     return msg;
   } finally { lock.releaseLock(); }
