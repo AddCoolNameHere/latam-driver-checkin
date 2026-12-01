@@ -1271,17 +1271,57 @@ function saveArLaunchSchedule_(schedule) {
  *   'no_driver' → não conseguiu identificar driver pelo nome
  *   'no_checkin' → driver identificado mas sem check-in no período
  */
+// v5.99: Ramp DATABASE mais robusta e mais rápida (out–nov/2026 voltavam 0 transações; ~40 s por chamada).
+//   • colunas pelo NOME do cabeçalho; se o cabeçalho não bater, vale o layout de sempre
+//     (A=Month, B=Card Last 4, C=Date, D=User, E=Merchant, F=Amount, G=Category, H=Department).
+//     Colaram um export novo COM o cabeçalho dele no meio da aba → as linhas de baixo usam esse cabeçalho.
+//   • data em TEXTO também vale (antes só Date era aceito e o resto sumia calado): yyyy-MM-dd (com ou
+//     sem hora), MM/dd/yyyy (export da Ramp), dd/MM/yyyy quando não é ambíguo (ou quando a aba inteira é
+//     dd/MM), "Sep 15, 2026" e número de série do Sheets. Valor em texto ("$1,234.56", "R$ 1.234,56") também.
+//   • resposta ganha lastTxDate ('yyyy-MM-dd' da transação mais nova da aba inteira, ou null),
+//     skippedRows (linhas com conteúdo mas sem data legível — não entram) e parseInfo (por aba: colunas
+//     usadas, datas em texto, transações por mês 'yyyy-MM'; abas com "ramp" no nome quando falta dado).
+//   • rapidez: lê primeiro só a coluna de data (+ valor); período sem transação nem lê check-ins/RH;
+//     com transação, lê só o bloco de linhas do período. Resultado cacheado: período fechado 30 min,
+//     período que inclui os 2 últimos dias 2 min. Colar linhas novas muda a assinatura da aba → recalcula.
+//   • Script Property RAMP_EXTRA_SHEETS (opcional, nomes separados por vírgula): outras abas no mesmo
+//     formato pra somar (linha idêntica nas duas abas conta 1 vez).
 function getRampData(startDate, endDate) {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
-  const rampSheet = ss.getSheetByName(CONFIG.rampSheet);
-  if (!rampSheet || rampSheet.getLastRow() <= 1) {
-    return { transactions: [], totalCount: 0, totalAmount: 0, locatedCount: 0 };
+  let key = null;
+  try { key = 'ramp|' + (startDate || '') + '|' + (endDate || '') + '|' + rampSignature_(); } catch (e) { key = null; }
+  if (key) {
+    const hit = portalCacheGet_(key);
+    if (hit && Array.isArray(hit.transactions)) return hit;
   }
+  const res = getRampDataLive_(startDate, endDate);
+  if (key && res && Array.isArray(res.transactions)) portalCachePut_(key, res, rampTtlFor_(endDate));
+  return res;
+}
+
+function getRampDataLive_(startDate, endDate) {
+  const ss = masterSs_();
+  const sheets = rampSheetsToRead_(ss);
 
   const start = startDate ? new Date(startDate + 'T00:00:00-03:00') : new Date(0);
   const end = endDate ? new Date(endDate + 'T23:59:59-03:00') : new Date('9999-12-31');
 
-  // 1) Carrega check-ins do período expandido (±2 dias pra cobrir matches "nearby")
+  // 1) Linhas do período (todas as abas lidas) + diagnóstico da aba inteira
+  const scan = rampScan_(ss, sheets, start, end);
+  const out = {
+    transactions: [],
+    totalCount: 0,
+    totalAmount: 0,
+    locatedCount: 0,
+    matchStats: { byCard: 0, byName: 0, none: 0 },
+    periodStart: startDate,
+    periodEnd: endDate,
+    lastTxDate: scan.lastTxDate,     // v5.99: transação mais nova da aba inteira ('yyyy-MM-dd') ou null
+    skippedRows: scan.skippedRows,   // v5.99: linhas com conteúdo mas data ilegível
+    parseInfo: scan.info,            // v5.99: diagnóstico (colunas, datas em texto, transações por mês)
+  };
+  if (!scan.rows.length) return out;   // nada no período → nem lê check-ins nem RH
+
+  // 2) Carrega check-ins do período expandido (±2 dias pra cobrir matches "nearby")
   const expandedStart = new Date(start);
   expandedStart.setDate(expandedStart.getDate() - 2);
   const expandedEnd = new Date(end);
@@ -1292,34 +1332,26 @@ function getRampData(startDate, endDate) {
     Utilities.formatDate(expandedEnd, 'America/Sao_Paulo', 'yyyy-MM-dd')
   );
 
-  // 2) Constrói índice de drivers (TODOS da HR, ativos e inativos) com match por
+  // 3) Índice de drivers (TODOS da HR, ativos e inativos) com match por
   //    cartão (físico + virtual) e por nome normalizado.
   //    Cartão é match preferencial (94% das transações batem assim).
   //    Nome é fallback (cartão não cadastrado, virtual sem mapeamento).
-  const hrIndex = buildHrIndex_();
+  //    v5.99: cacheado 15 min (só texto; o RH muda pouco).
+  const hrIndex = portalCached_('hrIdx', PORTAL_CACHE_.listTtl, buildHrIndex_, function (x) {
+    return !!x && !!x.byName && Object.keys(x.byName).length > 0;
+  });
 
-  // 3) Loop nas transações Ramp
-  const data = rampSheet.getDataRange().getValues();
-  // Header: A=Month, B=Card Last 4, C=Date, D=User, E=Merchant, F=Amount, G=Category, H=Department
-  const transactions = [];
+  // 4) Loop nas transações do período (na ordem da aba)
   let totalAmount = 0;
-  let locatedCount = 0;
-  let matchByCard = 0;
-  let matchByName = 0;
-  let matchNone = 0;
-
-  for (let i = 1; i < data.length; i++) {
-    const row = data[i];
-    const txDate = row[2];
-    if (!(txDate instanceof Date)) continue;
-    if (txDate < start || txDate > end) continue;
-
-    const cardLast4 = row[1];
-    const userName = row[3] || '';
-    const merchant = row[4] || '';
-    const amount = safeNumber(row[5]);
-    const category = row[6] || 'Other';
-    const department = row[7] || '';
+  for (let i = 0; i < scan.rows.length; i++) {
+    const r = scan.rows[i];
+    const txDate = r.date;
+    const cardLast4 = r.card;
+    const userName = r.user || '';
+    const merchant = r.merchant || '';
+    const amount = r.amount;
+    const category = r.category || 'Other';
+    const department = r.department || '';
 
     // Extrai país do department: 'SVDO_Brazil_Ace' → 'Brazil'
     const country = parseCountryFromDept_(department);
@@ -1330,11 +1362,16 @@ function getRampData(startDate, endDate) {
 
     // Camada 1: cartão
     if (cardLast4) {
-      const cardKey = String(cardLast4).trim().replace(/^'/, '').replace(/\.0$/, '');
+      let cardKey = String(cardLast4).trim().replace(/^'/, '').replace(/\.0$/, '');
+      // v5.99: export novo pode trazer "•••• 1234" / "Visa 1234" → tenta os 4 últimos dígitos
+      if (!hrIndex.byCard[cardKey] && /\D/.test(cardKey)) {
+        const last4 = cardKey.match(/(\d{4})\D*$/);
+        if (last4) cardKey = last4[1];
+      }
       if (hrIndex.byCard[cardKey]) {
         matchedDriver = hrIndex.byCard[cardKey];
         matchSource = 'card';
-        matchByCard++;
+        out.matchStats.byCard++;
       }
     }
 
@@ -1344,11 +1381,11 @@ function getRampData(startDate, endDate) {
       if (hrIndex.byName[nKey]) {
         matchedDriver = hrIndex.byName[nKey];
         matchSource = 'name';
-        matchByName++;
+        out.matchStats.byName++;
       }
     }
 
-    if (!matchedDriver) matchNone++;
+    if (!matchedDriver) out.matchStats.none++;
 
     // Tenta achar coordenadas do check-in: usa email do driver matched
     let matchResult = { lat: null, lng: null, status: 'no_driver', email: '', checkinDate: null };
@@ -1357,10 +1394,8 @@ function getRampData(startDate, endDate) {
       matchResult.email = matchedDriver.email;
     }
 
-    const txDateStr = Utilities.formatDate(txDate, 'America/Sao_Paulo', 'yyyy-MM-dd');
-
-    transactions.push({
-      date: txDateStr,
+    out.transactions.push({
+      date: spYmd_(txDate),
       user: userName,
       // Nome correto da HR (em vez do nome bruto da Ramp)
       driverName: matchedDriver ? matchedDriver.fullName : userName,
@@ -1381,22 +1416,328 @@ function getRampData(startDate, endDate) {
     });
 
     totalAmount += amount;
-    if (matchResult.lat && matchResult.lng) locatedCount++;
+    if (matchResult.lat && matchResult.lng) out.locatedCount++;
   }
 
+  out.totalCount = out.transactions.length;
+  out.totalAmount = Math.round(totalAmount * 100) / 100;
+  return out;
+}
+
+// ---------- v5.99: leitura da Ramp DATABASE ----------
+
+// Cabeçalho normalizado (minúsculas, "_" vira espaço) → campo. Âncoras ^$: "Card Holder" não vira cartão.
+const RAMP_COLS_ = {
+  month: /^(month|m[eê]s)$/,
+  card: /^(card last ?4( digits)?|card last four|last ?4( digits)?|last four|card|card number|card #|cart[aã]o|final do cart[aã]o)$/,
+  date: /^(date|data|fecha|transaction date|transaction time|user transaction time|txn date|clearing date|settlement date|settled date|posted date|post date|purchase date|data da transa[cç][aã]o)$/,
+  user: /^(user|user name|cardholder|card holder|cardholder name|card holder name|employee|employee name|spent by|spender|usu[aá]rio|name|full name)$/,
+  merchant: /^(merchant|merchant name|vendor|vendor name|merchant descriptor|estabelecimento|comerciante)$/,
+  amount: /^(amount|amount usd|amount \(usd\)|usd amount|amount in usd|total|total amount|transaction amount|valor|valor usd|monto)$/,
+  category: /^(category|ramp category|merchant category|sk category|sk category name|accounting category|expense category|categoria)$/,
+  department: /^(department|department name|dept|departamento)$/,
+};
+const RAMP_POS_ = { month: 0, card: 1, date: 2, user: 3, merchant: 4, amount: 5, category: 6, department: 7 };
+const RAMP_MONTHS_ = { jan: 1, ene: 1, feb: 2, fev: 2, mar: 3, apr: 4, abr: 4, may: 5, mai: 5, jun: 6, jul: 7,
+  aug: 8, ago: 8, sep: 9, set: 9, oct: 10, out: 10, nov: 11, dec: 12, dez: 12, dic: 12 };
+
+function rampHeaderKey_(h) {
+  return String(h == null ? '' : h).toLowerCase().replace(/[_\s]+/g, ' ').trim();
+}
+
+/** { cols: {campo: índice 0-based | -1}, byHeader, found }. Sem data+valor+(usuário|cartão) no cabeçalho → layout fixo. */
+function rampColumnMap_(headerRow) {
+  const H = (headerRow || []).map(rampHeaderKey_);
+  const cols = {};
+  let found = 0;
+  Object.keys(RAMP_COLS_).forEach(function (f) {
+    cols[f] = -1;
+    for (let i = 0; i < H.length; i++) {
+      if (H[i] && RAMP_COLS_[f].test(H[i])) { cols[f] = i; found++; break; }
+    }
+  });
+  if (cols.date >= 0 && cols.amount >= 0 && (cols.user >= 0 || cols.card >= 0)) return { cols: cols, byHeader: true, found: found };
+  return { cols: Object.assign({}, RAMP_POS_), byHeader: false, found: found };
+}
+
+/** Linha que é um cabeçalho repetido (export colado com o cabeçalho dele)? Devolve o mapa ou null. */
+function rampHeaderRowMap_(row) {
+  const m = rampColumnMap_(row);
+  return m.byHeader && m.found >= 3 ? m : null;
+}
+
+/** Texto de uma célula da coluna de data que parece nome de coluna ("Date", "User", "Amount"...). */
+function rampLooksHeader_(v) {
+  const k = rampHeaderKey_(v);
+  if (!k || /\d/.test(k)) return false;
+  return Object.keys(RAMP_COLS_).some(function (f) { return RAMP_COLS_[f].test(k); });
+}
+
+function rampColLetter_(i) {
+  let n = i + 1, s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+/** Date às 12h de SP (o dia não escorrega com fuso nem no ±1 dia do match). null se inválida. */
+function rampYmdNoon_(y, mo, d) {
+  if (y < 100) y += 2000;
+  if (!(y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d, 15));
+  return dt.getUTCDate() === d ? dt : null;
+}
+
+/**
+ * Data de uma célula da Ramp: Date (como sempre), número de série do Sheets ou texto.
+ * dmy=true → "05/09/2026" ambíguo é dd/MM (decidido pela aba inteira em rampDmyVote_); senão MM/dd (export da Ramp).
+ */
+function rampDate_(v, dmy) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if (typeof v === 'number') {
+    if (!(v > 36526 && v < 73051)) return null;   // 2000–2100
+    const x = new Date(Math.round((Math.floor(v) - 25569) * 86400000));
+    return rampYmdNoon_(x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate());
+  }
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?/i);
+  if (m) {
+    if (m[6]) {   // hora com fuso explícito → o instante real (o dia sai em SP)
+      const z = new Date(m[0].replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+      if (!isNaN(z.getTime())) return z;
+    }
+    return rampYmdNoon_(+m[1], +m[2], +m[3]);
+  }
+  m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)/);
+  if (m) {
+    const a = +m[1], b = +m[2], y = +m[3];
+    if (a > 12) return rampYmdNoon_(y, b, a);
+    if (b > 12) return rampYmdNoon_(y, a, b);
+    return dmy ? rampYmdNoon_(y, b, a) : rampYmdNoon_(y, a, b);
+  }
+  m = s.match(/^([A-Za-zÀ-ÿ]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/);   // Sep 15, 2026
+  if (m && RAMP_MONTHS_[m[1].slice(0, 3).toLowerCase()]) return rampYmdNoon_(+m[3], RAMP_MONTHS_[m[1].slice(0, 3).toLowerCase()], +m[2]);
+  m = s.match(/^(\d{1,2})[\s\-\/]+(?:de\s+)?([A-Za-zÀ-ÿ]{3,})\.?[\s\-\/,]+(?:de\s+)?(\d{4})/i);   // 15-Sep-2026 · 15 de set. de 2026
+  if (m && RAMP_MONTHS_[m[2].slice(0, 3).toLowerCase()]) return rampYmdNoon_(+m[3], RAMP_MONTHS_[m[2].slice(0, 3).toLowerCase()], +m[1]);
+  return null;
+}
+
+/** A aba usa dd/MM? Vota nas datas em texto que não são ambíguas (dia > 12). Empate/sem voto → MM/dd. */
+function rampDmyVote_(vals) {
+  let dmy = 0, mdy = 0;
+  for (let i = 0; i < vals.length; i++) {
+    const v = vals[i];
+    if (typeof v !== 'string') continue;
+    const m = v.trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}/);
+    if (!m) continue;
+    const a = +m[1], b = +m[2];
+    if (a > 12 && b <= 12) dmy++;
+    else if (b > 12 && a <= 12) mdy++;
+  }
+  return dmy > mdy;
+}
+
+/** Valor: número como sempre; texto com moeda/milhar ("$1,234.56", "(12.34)", "R$ 1.234,56") também. */
+function rampAmount_(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return 0;
+  const plain = safeNumber(s);
+  if (plain !== 0 || !/\d/.test(s)) return plain;
+  const neg = /^\(.*\)$/.test(s) || /^[^\d]*-/.test(s);
+  let t = s.replace(/[^\d.,]/g, '');
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  const n = safeNumber(t);
+  return neg ? -n : n;
+}
+
+function rampRowObj_(row, c, date) {
+  const at = function (i) { return i >= 0 && i < row.length ? row[i] : ''; };
   return {
-    transactions: transactions,
-    totalCount: transactions.length,
-    totalAmount: Math.round(totalAmount * 100) / 100,
-    locatedCount: locatedCount,
-    matchStats: {
-      byCard: matchByCard,
-      byName: matchByName,
-      none: matchNone,
-    },
-    periodStart: startDate,
-    periodEnd: endDate,
+    date: date, card: at(c.card), user: at(c.user), merchant: at(c.merchant),
+    amount: rampAmount_(at(c.amount)), category: at(c.category), department: at(c.department),
   };
+}
+
+let _spYmdMemo = {};
+/** 'yyyy-MM-dd' em SP, memoizado pelo instante (transações do mesmo dia repetem a mesma Date). */
+function spYmd_(d) {
+  const k = d.getTime();
+  return _spYmdMemo[k] || (_spYmdMemo[k] = Utilities.formatDate(d, 'America/Sao_Paulo', 'yyyy-MM-dd'));
+}
+
+let _rampSheetsMemo = null;
+/** Aba principal (CONFIG.rampSheet) + as da Script Property RAMP_EXTRA_SHEETS (opcional). */
+function rampSheetsToRead_(ss) {
+  if (_rampSheetsMemo) return _rampSheetsMemo;
+  const list = [];
+  const main = getSheetWithFallback_(ss, CONFIG.rampSheet, ['Ramp Database', 'Ramp DB']);
+  if (main) list.push(main);
+  let extra = '';
+  try { extra = String(PropertiesService.getScriptProperties().getProperty('RAMP_EXTRA_SHEETS') || ''); } catch (e) { extra = ''; }
+  extra.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (name) {
+    const sh = ss.getSheetByName(name);
+    if (sh && !list.some(function (x) { return x.getName() === sh.getName(); })) list.push(sh);
+  });
+  _rampSheetsMemo = list;
+  return list;
+}
+
+/** Assinatura barata das abas lidas (linhas×colunas): colou linha nova → muda → o cache do período vence. */
+function rampSignature_() {
+  const sig = rampSheetsToRead_(masterSs_()).map(function (sh) { return sh.getLastRow() + 'x' + sh.getLastColumn(); }).join(',');
+  return sig || 'none';
+}
+
+/** TTL do resultado: período que inclui os 2 últimos dias depende de check-in recente → 2 min; fechado → 30 min. */
+function rampTtlFor_(endDate) {
+  const lim = Utilities.formatDate(new Date(Date.now() - 2 * 86400000), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  return (!endDate || String(endDate) >= lim) ? PORTAL_CACHE_.checkinTtl : PORTAL_CACHE_.rampTtl;
+}
+
+/**
+ * Varre as abas: { rows: [{date, card, user, merchant, amount, category, department}] do período (ordem
+ * da aba), lastTxDate, skippedRows, info }. Linha idêntica em duas abas (RAMP_EXTRA_SHEETS) conta 1 vez.
+ */
+function rampScan_(ss, sheets, start, end) {
+  const res = { rows: [], lastTxDate: null, skippedRows: 0, info: { tabs: [] } };
+  let lastMs = 0;
+  const seen = {};
+  sheets.forEach(function (sheet, si) {
+    const t = rampScanSheet_(sheet, start, end);
+    const mc = t.info.monthCounts, sorted = {};
+    Object.keys(mc).sort().forEach(function (k) { sorted[k] = mc[k]; });
+    t.info.monthCounts = sorted;   // 'yyyy-MM' em ordem
+    res.info.tabs.push(t.info);
+    res.skippedRows += t.info.skippedRows;
+    if (t.lastMs > lastMs) lastMs = t.lastMs;
+    t.rows.forEach(function (r) {
+      if (sheets.length > 1) {
+        const k = r.date.getTime() + '|' + r.card + '|' + r.user + '|' + r.merchant + '|' + r.amount;
+        if (si === 0) seen[k] = (seen[k] || 0) + 1;
+        else if (seen[k]) { seen[k]--; return; }
+      }
+      res.rows.push(r);
+    });
+  });
+  if (lastMs) res.lastTxDate = Utilities.formatDate(new Date(lastMs), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  // Base parada (> 20 dias) ou linha ilegível → lista as abas com "ramp" no nome (só nomes) pra achar o dado
+  const stale = !res.lastTxDate || res.lastTxDate < Utilities.formatDate(new Date(Date.now() - 20 * 86400000), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  if (stale || res.skippedRows > 0) {
+    try { res.info.rampTabs = ss.getSheets().map(function (s) { return s.getName(); }).filter(function (n) { return /ramp/i.test(n); }); } catch (e) { /* só diagnóstico */ }
+  }
+  return res;
+}
+
+function rampScanSheet_(sheet, start, end) {
+  const lastRow = sheet.getLastRow(), lastCol = sheet.getLastColumn();
+  const info = { sheet: sheet.getName(), rows: Math.max(0, lastRow - 1), byHeader: false, columns: {},
+                 textDateRows: 0, skippedRows: 0, dateOrder: 'MM/dd', monthCounts: {} };
+  const out = { rows: [], lastMs: 0, info: info };
+  if (lastRow < 2 || lastCol < 1) return out;
+
+  const map = rampColumnMap_(sheet.getRange(1, 1, 1, lastCol).getValues()[0]);
+  info.byHeader = map.byHeader;
+  Object.keys(map.cols).forEach(function (f) { if (map.cols[f] >= 0) info.columns[f] = rampColLetter_(map.cols[f]); });
+  const n = lastRow - 1;
+  const dCol = map.cols.date, aCol = map.cols.amount;
+  if (dCol < 0 || dCol >= lastCol) { info.error = 'sem coluna de data'; return out; }
+
+  // Passo 1 (barato): só a coluna de data + a de valor
+  const dv = sheet.getRange(2, dCol + 1, n, 1).getValues();
+  const av = (aCol >= 0 && aCol < lastCol) ? sheet.getRange(2, aCol + 1, n, 1).getValues() : null;
+  for (let i = 0; i < n; i++) {
+    const v = dv[i][0];
+    if (typeof v === 'string' && rampLooksHeader_(v)) return rampScanSheetFull_(sheet, lastRow, lastCol, start, end, out);
+  }
+
+  const dmy = rampDmyVote_(dv.map(function (r) { return r[0]; }));
+  info.dateOrder = dmy ? 'dd/MM' : 'MM/dd';
+  const dates = {};
+  const want = [];
+  for (let i = 0; i < n; i++) {
+    const raw = dv[i][0];
+    const d = rampDate_(raw, dmy);
+    if (!d) {
+      if (rampHasContent_(raw) || (av && rampHasContent_(av[i][0]))) info.skippedRows++;
+      continue;
+    }
+    if (!(raw instanceof Date)) info.textDateRows++;
+    rampTally_(out, d);
+    if (d < start || d > end) continue;
+    dates[i] = d;
+    want.push(i);
+  }
+
+  // Passo 2: só os blocos de linhas do período, com todas as colunas
+  rampBlocks_(want, 300).forEach(function (b) {
+    const vals = sheet.getRange(2 + b[0], 1, b[1] - b[0] + 1, lastCol).getValues();
+    for (let k = b[0]; k <= b[1]; k++) {
+      if (dates[k]) out.rows.push(rampRowObj_(vals[k - b[0]], map.cols, dates[k]));
+    }
+  });
+  return out;
+}
+
+/** Caminho completo (aba com cabeçalho repetido no meio): lê tudo e troca o mapa a cada cabeçalho. */
+function rampScanSheetFull_(sheet, lastRow, lastCol, start, end, out) {
+  const info = out.info;
+  const all = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  let map = rampColumnMap_(all[0]);
+  const maps = new Array(all.length);
+  const texts = [];
+  info.headerRows = 0;
+  for (let i = 1; i < all.length; i++) {
+    const cur = map.cols.date >= 0 ? all[i][map.cols.date] : '';
+    if (!(cur instanceof Date)) {
+      const hm = rampHeaderRowMap_(all[i]);
+      if (hm) { map = hm; info.headerRows++; continue; }
+    }
+    maps[i] = map;
+    const v = map.cols.date >= 0 ? all[i][map.cols.date] : '';
+    if (typeof v === 'string') texts.push(v);
+  }
+  const dmy = rampDmyVote_(texts);
+  info.dateOrder = dmy ? 'dd/MM' : 'MM/dd';
+  info.columnsLast = {};
+  Object.keys(map.cols).forEach(function (f) { if (map.cols[f] >= 0) info.columnsLast[f] = rampColLetter_(map.cols[f]); });
+  for (let i = 1; i < all.length; i++) {
+    const m = maps[i];
+    if (!m) continue;
+    const row = all[i];
+    const raw = m.cols.date >= 0 ? row[m.cols.date] : '';
+    const d = rampDate_(raw, dmy);
+    if (!d) {
+      if (rampHasContent_(raw) || (m.cols.amount >= 0 && rampHasContent_(row[m.cols.amount]))) info.skippedRows++;
+      continue;
+    }
+    if (!(raw instanceof Date)) info.textDateRows++;
+    rampTally_(out, d);
+    if (d < start || d > end) continue;
+    out.rows.push(rampRowObj_(row, m.cols, d));
+  }
+  return out;
+}
+
+function rampHasContent_(v) { return v !== '' && v !== null && v !== undefined; }
+
+/** Conta a transação no mês ('yyyy-MM' em SP, UTC-3 fixo desde 2019) e guarda a mais nova (futuro não conta). */
+function rampTally_(out, d) {
+  const ms = d.getTime();
+  if (ms <= Date.now() + 2 * 86400000 && ms > out.lastMs) out.lastMs = ms;
+  const mk = new Date(ms - 3 * 3600000).toISOString().slice(0, 7);
+  out.info.monthCounts[mk] = (out.info.monthCounts[mk] || 0) + 1;
+}
+
+/** Índices ordenados → blocos contíguos [de, até], juntando buracos de até `gap` linhas. */
+function rampBlocks_(idx, gap) {
+  const blocks = [];
+  for (let i = 0; i < idx.length; i++) {
+    const last = blocks[blocks.length - 1];
+    if (last && idx[i] - last[1] <= gap) last[1] = idx[i];
+    else blocks.push([idx[i], idx[i]]);
+  }
+  return blocks;
 }
 
 // =====================================================================
@@ -1755,6 +2096,361 @@ function buildRawCtsIndex_() {
   return index;
 }
 
+// =====================================================================
+// v5.99: CACHE DO PORTAL — velocidade (perfil ~45 s, lista ~22 s, Ramp ~40 s)
+// =====================================================================
+//
+// Onde ia o tempo: todo request relia do zero a aba KMS inteira do CTS Mirror (dezenas de
+// milhares de linhas + 3 colunas de data como texto exibido), a aba QC do espelho e a
+// VID CALENDAR — e o driver-profile ainda chama o ping (que monta a lista de motoristas
+// inteira) antes da lista e do perfil. Agora:
+//   • resumo da CTS por motorista/mês (o índice SEM os dias): CacheService, 30 min;
+//   • dias do mês corrente e do anterior (gráfico do perfil): 30 min — mês mais antigo, ao vivo;
+//   • índice da VID CALENDAR (+ QC): 30 min · lista de motoristas (getDriversList e o ping): 15 min;
+//   • último check-in de cada motorista: só 2 min (check-in feito agora aparece logo);
+//   • warmPortalCaches() (gatilho de 10 min, 06h–22h SP) recalcula antes de expirar — ninguém
+//     paga a leitura pesada no clique.
+// CacheService guarda no máx. 100 KB por chave: valor grande vai em pedaços de ≤ 90 KB (JSON
+// escapado pra ASCII → 1 caractere = 1 byte). Cache falhou/expirou/pedaço sumiu → lê ao vivo,
+// igual antes. Resultado vazio ou com erro NUNCA é cacheado.
+// ▶ Mudou o FORMATO de algo cacheado? Troque PORTAL_CACHE_.ver (ninguém lê o cache velho).
+// ▶ clearPortalCaches() no editor apaga tudo na hora (ex.: corrigiu a planilha e quer ver já).
+const PORTAL_CACHE_ = {
+  ver: 'pc599a',
+  chunk: 90 * 1024,       // caracteres por pedaço (≤ 90 KB)
+  maxChunks: 40,          // > ~3,6 MB nem tenta (o CacheService guarda no máx. ~1000 chaves no total)
+  ctsTtl: 1800,           // resumo + dias da CTS (o espelho atualiza de hora em hora)
+  vidTtl: 1800,           // VID CALENDAR + QC
+  listTtl: 900,           // lista de motoristas / índice do RH da Ramp
+  checkinTtl: 120,        // o que depende de check-in recente
+  rampTtl: 1800,          // Ramp de período fechado
+  warmEveryMin: 10,
+  warmFromHour: 6, warmToHour: 22,   // America/Sao_Paulo
+  warmRebuildMin: 17,     // no gatilho, CTS/VID/Ramp só são remontados se o cache tiver mais que isso
+};
+let _portalCacheMemo = {};
+
+function portalCacheKey_(key) { return PORTAL_CACHE_.ver + '|' + key; }
+
+/** JSON só com ASCII (acento, seta ⬆ etc. viram \uXXXX): tamanho em caracteres = bytes. */
+function portalCacheJson_(value) {
+  return JSON.stringify(value).replace(/[\u007f-￿]/g, function (c) {
+    return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
+  });
+}
+
+/** Valor do cache (memo da execução primeiro) ou null se não tem / falhou. */
+function portalCacheGet_(key) {
+  if (Object.prototype.hasOwnProperty.call(_portalCacheMemo, key)) return _portalCacheMemo[key];
+  try {
+    const cache = CacheService.getScriptCache();
+    const k = portalCacheKey_(key);
+    const headStr = cache.get(k);
+    if (!headStr) return null;
+    const head = JSON.parse(headStr);
+    const n = Number(head.n) || 0;
+    if (n < 1 || n > PORTAL_CACHE_.maxChunks || !head.t) return null;
+    const keys = [];
+    for (let i = 0; i < n; i++) keys.push(k + '|' + head.t + '|' + i);
+    const got = cache.getAll(keys) || {};
+    let s = '';
+    for (let i = 0; i < n; i++) {
+      const part = got[keys[i]];
+      if (part === null || part === undefined) return null;   // pedaço expirou/foi despejado → "não tem"
+      s += part;
+    }
+    const value = JSON.parse(s);
+    _portalCacheMemo[key] = value;
+    return value;
+  } catch (e) {
+    Logger.log('[Portal Cache] leitura de "' + key + '" falhou — lendo ao vivo: ' + e);
+    return null;
+  }
+}
+
+/** Guarda em pedaços (os pedaços primeiro, o cabeçalho por último). true se guardou. */
+function portalCachePut_(key, value, ttlSec) {
+  if (value === null || value === undefined) return false;
+  _portalCacheMemo[key] = value;
+  try {
+    const s = portalCacheJson_(value);
+    const size = PORTAL_CACHE_.chunk;
+    const n = Math.max(1, Math.ceil(s.length / size));
+    if (n > PORTAL_CACHE_.maxChunks) {
+      Logger.log('[Portal Cache] "' + key + '" tem ' + s.length + ' caracteres — grande demais, não cacheado');
+      return false;
+    }
+    const k = portalCacheKey_(key);
+    const t = Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36);
+    const parts = {};
+    for (let i = 0; i < n; i++) parts[k + '|' + t + '|' + i] = s.substr(i * size, size);
+    const ttl = Math.max(1, Math.min(21600, Math.round(Number(ttlSec)) || 600));
+    const cache = CacheService.getScriptCache();
+    cache.putAll(parts, ttl);
+    cache.put(k, JSON.stringify({ n: n, t: t, at: Date.now(), len: s.length }), ttl);
+    return true;
+  } catch (e) {
+    Logger.log('[Portal Cache] gravar "' + key + '" falhou (segue sem cache): ' + e);
+    return false;
+  }
+}
+
+/** Idade (ms) do que está no cache pra essa chave; Infinity se não tem. */
+function portalCacheAge_(key) {
+  try {
+    const h = CacheService.getScriptCache().get(portalCacheKey_(key));
+    const at = h ? Number(JSON.parse(h).at) || 0 : 0;
+    return at ? Date.now() - at : Infinity;
+  } catch (e) { return Infinity; }
+}
+
+function portalCacheRemove_(key) {
+  delete _portalCacheMemo[key];
+  try { CacheService.getScriptCache().remove(portalCacheKey_(key)); } catch (e) { /* expira sozinho */ }
+}
+
+/** Valor do cache ou monta ao vivo com build() e guarda se ok(valor). Erro do build propaga (não cacheia). */
+function portalCached_(key, ttlSec, build, ok) {
+  const hit = portalCacheGet_(key);
+  if (hit !== null) return hit;
+  const value = build();
+  if (value !== null && value !== undefined && (!ok || ok(value))) portalCachePut_(key, value, ttlSec);
+  return value;
+}
+
+let _masterSsMemo = null;
+/** Mastersheet aberta 1× por execução (cada openById é uma ida ao Sheets). */
+function masterSs_() {
+  if (!_masterSsMemo) _masterSsMemo = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  return _masterSsMemo;
+}
+
+// ---------- CTS: resumo por motorista/mês (sem os dias) + dias por mês ----------
+const CTS_IDLE_KEYS_ = ['Personal', 'Mech.', 'Tech.', 'Weather', 'Disks', 'Travelling', 'Holiday', 'Other', 'total'];
+
+/** Índice completo → resumo compacto { n, at, src, e: { email: { 'M.YYYY': [..] } } }. */
+function packCtsSummary_(index) {
+  const e = {};
+  let n = 0;
+  for (const em in index) {
+    const months = index[em], pm = {};
+    for (const mo in months) {
+      const m = months[mo];
+      pm[mo] = [m.country, m.vid, m.vids, m.tkm, m.km, m.mappingDays,
+        CTS_IDLE_KEYS_.map(function (k) { return m.idleDays[k] || 0; }),
+        m.billableHours, m.tkmSwarm, m.kmSwarm, m.swarmDays, m.tkmChurn, m.kmChurn, m.churnDays];
+    }
+    e[em] = pm;
+    n++;
+  }
+  return { n: n, at: Date.now(), src: _rawCtsSourceUsed, e: e };
+}
+
+/** Resumo compacto → mesmo formato do buildRawCtsIndex_ (todos os campos, menos `days`). */
+function unpackCtsSummary_(p) {
+  const out = {};
+  for (const em in p.e) {
+    const months = p.e[em], o = {};
+    for (const mo in months) {
+      const a = months[mo], idle = {};
+      CTS_IDLE_KEYS_.forEach(function (k, i) { idle[k] = a[6][i]; });
+      o[mo] = {
+        country: a[0], vid: a[1], vids: a[2], tkm: a[3], km: a[4], mappingDays: a[5], idleDays: idle,
+        billableHours: a[7], tkmSwarm: a[8], kmSwarm: a[9], swarmDays: a[10], tkmChurn: a[11], kmChurn: a[12], churnDays: a[13],
+      };
+    }
+    out[em] = o;
+  }
+  return out;
+}
+
+function packCtsDays_(index, month) {
+  const e = {};
+  for (const em in index) {
+    const m = index[em][month];
+    if (m) e[em] = m.days.map(function (d) { return [d.date, d.tkm, d.km, d.status, d.billableHours]; });
+  }
+  return { month: month, e: e };
+}
+
+/** Mês corrente e o anterior ('M.YYYY', mesmo formato do getCurrentMonthKey_). */
+function ctsRecentMonths_() {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return [getCurrentMonthKey_(), (prev.getMonth() + 1) + '.' + prev.getFullYear()];
+}
+
+/** Guarda resumo + dias dos 2 meses recentes. Índice vazio (leitura falhou) não é guardado. */
+function storeCtsCaches_(index) {
+  if (!index || !Object.keys(index).length) return false;
+  // espelho falhou e veio da aba da Mastersheet → guarda pouco (5 min), pra voltar pro espelho logo
+  const ttl = _rawCtsSourceUsed === 'mastersheet' ? 300 : PORTAL_CACHE_.ctsTtl;
+  // dias ANTES do resumo: quem acha o resumo novo acha os dias também
+  ctsRecentMonths_().forEach(function (mo) { portalCachePut_('ctsDays|' + mo, packCtsDays_(index, mo), ttl); });
+  portalCachePut_('ctsSum', packCtsSummary_(index), ttl);
+  return true;
+}
+
+let _ctsSummaryMemo = null;
+/**
+ * Índice da CTS por e-mail/mês SEM os dias (getDriversList_ e perfil). Se o completo já foi montado
+ * nesta execução, usa ele (é um superconjunto). Senão, cache; senão monta ao vivo e guarda.
+ */
+function getCtsSummaryIndex_() {
+  if (_rawCtsCache) return _rawCtsCache;
+  if (_ctsSummaryMemo) return _ctsSummaryMemo;
+  const p = portalCacheGet_('ctsSum');
+  if (p && p.e && p.n > 0) {
+    if (!_rawCtsSourceUsed && p.src) _rawCtsSourceUsed = p.src;
+    _ctsSummaryMemo = unpackCtsSummary_(p);
+    return _ctsSummaryMemo;
+  }
+  const full = buildRawCtsIndex_();
+  storeCtsCaches_(full);
+  return full;
+}
+
+/** Dias (raw) do motorista no mês — cache dos 2 meses recentes; mês antigo ou faltando → índice ao vivo. */
+function getCtsDaysFor_(emailKey, month) {
+  if (!_rawCtsCache) {
+    const p = portalCacheGet_('ctsDays|' + month);
+    if (p && p.e && p.e[emailKey]) {
+      return p.e[emailKey].map(function (r) { return { date: r[0], tkm: r[1], km: r[2], status: r[3], billableHours: r[4] }; });
+    }
+    storeCtsCaches_(buildRawCtsIndex_());
+  }
+  const m = _rawCtsCache && _rawCtsCache[emailKey] && _rawCtsCache[emailKey][month];
+  return m ? m.days : [];
+}
+
+/**
+ * v5.99: lista de motoristas com eficiência (getDriversList e o ping) — cacheada 15 min.
+ * A montagem de verdade é getDriversListLive_ (abaixo).
+ */
+function getDriversList_() {
+  const hit = portalCacheGet_('drvList');
+  if (hit && Array.isArray(hit.d) && hit.d.length) {
+    if (!_rawCtsSourceUsed && hit.src) _rawCtsSourceUsed = hit.src;
+    return hit.d;
+  }
+  const list = getDriversListLive_();
+  if (Array.isArray(list) && list.length) portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, PORTAL_CACHE_.listTtl);
+  return list;
+}
+
+/**
+ * v5.99: último check-in de cada motorista { email: [ts(ms), vehicleStatus, notes] } — cache de 2 min.
+ * Lê só A–P da aba de check-in (não as ~35 colunas). Mesma regra do perfil: maior timestamp por e-mail.
+ */
+function getLastCheckinIndex_() {
+  return portalCached_('lastCk', PORTAL_CACHE_.checkinTtl, function () {
+    const out = {};
+    const sheet = masterSs_().getSheetByName(CONFIG.checkinSheet);
+    if (!sheet || sheet.getLastRow() < 2) return out;
+    const v = sheet.getRange(2, 1, sheet.getLastRow() - 1, Math.min(16, sheet.getLastColumn())).getValues();
+    for (let i = 0; i < v.length; i++) {
+      const ts = v[i][0], em = v[i][3];
+      if (!em || !(ts instanceof Date)) continue;
+      const k = String(em).toLowerCase();
+      const t = ts.getTime();
+      if (!out[k] || t > out[k][0]) out[k] = [t, v[i][13] || null, v[i][15] || null];
+    }
+    return out;
+  }, function (o) { return Object.keys(o).length > 0; });
+}
+
+/**
+ * ▶ Gatilho de 10 min (installWarmCachesTrigger): recalcula o que é pesado ANTES de expirar —
+ * resumo + dias da CTS, VID CALENDAR, lista de motoristas e a Ramp dos 2 meses fechados anteriores.
+ * Fora de 06h–22h (SP) sai na hora. Cada parte tem try/catch: uma falha não derruba as outras.
+ * CTS/VID/Ramp só são remontados se o cache tiver > 17 min (economiza cota de gatilho);
+ * warmPortalCaches(true) no editor força tudo.
+ */
+function warmPortalCaches(force) {
+  const forced = force === true;
+  const hour = Number(Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'H'));
+  if (!forced && (hour < PORTAL_CACHE_.warmFromHour || hour >= PORTAL_CACHE_.warmToHour)) {
+    return { skipped: 'fora do horário (' + hour + 'h SP)' };
+  }
+  const t0 = Date.now();
+  const out = { at: new Date().toISOString() };
+  const stale = function (key) { return forced || portalCacheAge_(key) > PORTAL_CACHE_.warmRebuildMin * 60000; };
+  const step = function (name, fn) {
+    const t = Date.now();
+    try { out[name] = fn(); } catch (e) { out[name] = 'ERRO: ' + e; Logger.log('[Portal Cache] warm ' + name + ' falhou: ' + e); }
+    out[name + 'Ms'] = Date.now() - t;
+  };
+  step('cts', function () {
+    if (!stale('ctsSum')) return 'cache novo';
+    return storeCtsCaches_(buildRawCtsIndex_()) ? 'remontado (' + _rawCtsSourceUsed + ')' : 'vazio — não cacheado';
+  });
+  step('vid', function () {
+    if (!stale('vidIdx')) return 'cache novo';
+    const v = buildVidIndexByEmailLive_();
+    const n = Object.keys(v).length;
+    if (n) portalCachePut_('vidIdx', v, PORTAL_CACHE_.vidTtl);
+    return n ? n + ' motoristas' : 'vazio — não cacheado';
+  });
+  step('drivers', function () {
+    const list = getDriversListLive_();
+    if (!list.length) return 'vazio — não cacheado';
+    portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, PORTAL_CACHE_.listTtl);
+    return list.length + ' motoristas';
+  });
+  step('ramp', function () { return warmRampCaches_(forced); });
+  out.totalMs = Date.now() - t0;
+  Logger.log('[Portal Cache] warm: ' + JSON.stringify(out));
+  return out;
+}
+
+/** Ramp dos 2 meses fechados anteriores (o mês atual inclui hoje → cache de 2 min, não compensa aquecer). */
+function warmRampCaches_(forced) {
+  const pad = function (x) { return ('0' + x).slice(-2); };
+  const now = new Date();
+  const done = [];
+  for (let k = 1; k <= 2; k++) {
+    let y = now.getFullYear(), m = now.getMonth() + 1 - k;
+    while (m < 1) { m += 12; y--; }
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const s = y + '-' + pad(m) + '-01', e = y + '-' + pad(m) + '-' + pad(last);
+    const key = 'ramp|' + s + '|' + e + '|' + rampSignature_();
+    if (!forced && portalCacheAge_(key) < PORTAL_CACHE_.warmRebuildMin * 60000) { done.push(s.slice(0, 7) + ' cache novo'); continue; }
+    const r = getRampDataLive_(s, e);
+    portalCachePut_(key, r, PORTAL_CACHE_.rampTtl);
+    done.push(s.slice(0, 7) + ': ' + r.totalCount + ' tx (base até ' + r.lastTxDate + ')');
+  }
+  return done.join(' · ');
+}
+
+/** ▶ Rodar 1× no editor: instala o gatilho de 10 min do warmPortalCaches e já aquece agora. */
+function installWarmCachesTrigger() {
+  removeWarmCachesTrigger();
+  ScriptApp.newTrigger('warmPortalCaches').timeBased().everyMinutes(PORTAL_CACHE_.warmEveryMin).create();
+  const r = warmPortalCaches(true);
+  Logger.log('[Portal Cache] gatilho de ' + PORTAL_CACHE_.warmEveryMin + ' min instalado (roda das ' +
+    PORTAL_CACHE_.warmFromHour + 'h às ' + PORTAL_CACHE_.warmToHour + 'h SP). Primeiro aquecimento: ' + JSON.stringify(r));
+  return r;
+}
+
+/** ▶ Desliga o aquecimento (o cache continua funcionando, só esfria quando expira). */
+function removeWarmCachesTrigger() {
+  let n = 0;
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'warmPortalCaches') { ScriptApp.deleteTrigger(t); n++; }
+  });
+  Logger.log('[Portal Cache] gatilhos do warmPortalCaches removidos: ' + n);
+  return n;
+}
+
+/** ▶ Apaga o cache do portal na hora (resumo da CTS, VID, lista, RH da Ramp, último check-in). */
+function clearPortalCaches() {
+  const keys = ['ctsSum', 'vidIdx', 'drvList', 'hrIdx', 'lastCk'].concat(ctsRecentMonths_().map(function (m) { return 'ctsDays|' + m; }));
+  keys.forEach(portalCacheRemove_);
+  _ctsSummaryMemo = null;
+  Logger.log('[Portal Cache] apagado: ' + keys.join(', ') + ' (Ramp por período vence sozinha em ≤ 30 min ou ao colar linhas)');
+  return keys;
+}
+
 /**
  * Lista de drivers ativos com eficiência calculada do mês corrente
  * (via RAW CTS DATA). Usado pelo seletor + ranking top/bottom 5.
@@ -1762,10 +2458,10 @@ function buildRawCtsIndex_() {
  * Retorna: [{ name, email, country, vid, efficiency, qcScore, status,
  *             idleTotal, tkm, kmDriven, mappingDays }]
  */
-function getDriversList_() {
+function getDriversListLive_() {   // v5.99: montagem ao vivo — o getDriversList_ (cache de 15 min) fica no bloco CACHE DO PORTAL
   const drivers = getActiveDrivers();
   const vidIndex = buildVidIndexByEmail_();
-  const ctsIndex = buildRawCtsIndex_();
+  const ctsIndex = getCtsSummaryIndex_();   // v5.99: resumo da CTS cacheado (a lista não usa os dias)
   const currentMonth = getCurrentMonthKey_();
 
   // Se mês atual não tem dados ainda (começo do mês), tenta o anterior
@@ -1984,10 +2680,17 @@ function getFleetVids_() {
 }
 
 /**
- * Constrói índice email→info da VID CALENDAR.
+ * v5.99: índice email→info da VID CALENDAR (+ QC da CTS) — cacheado 30 min (perfil, lista, SSDs do check-in).
  */
 function buildVidIndexByEmail_() {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  return portalCached_('vidIdx', PORTAL_CACHE_.vidTtl, buildVidIndexByEmailLive_, function (v) { return !!v && Object.keys(v).length > 0; });
+}
+
+/**
+ * Constrói índice email→info da VID CALENDAR (ao vivo — v5.99: use buildVidIndexByEmail_, que é cacheado).
+ */
+function buildVidIndexByEmailLive_() {
+  const ss = masterSs_();
   const sheet = getSheetWithFallback_(ss, CONFIG.vidCalendarSheet, ['VID CALENDAR', 'VID Calendar', 'VID Monthly Calendar']);
   if (!sheet || sheet.getLastRow() < 14) return {};
 
@@ -2099,7 +2802,7 @@ function buildVidIndexByEmail_() {
  */
 function getDriverProfile_(email) {
   const emailLower = email.toLowerCase();
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = masterSs_();   // v5.99: 1 openById por execução
 
   // ---- 1) Info da HR ----
   const hrData = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
@@ -2141,7 +2844,7 @@ function getDriverProfile_(email) {
   } : null);
 
   // ---- 3) RAW CTS DATA — mês corrente + histórico ----
-  const ctsIndex = buildRawCtsIndex_();
+  const ctsIndex = getCtsSummaryIndex_();   // v5.99: resumo cacheado; os dias do mês vêm de getCtsDaysFor_
   const driverCts = ctsIndex[emailLower] || {};
 
   // Mês mais recente que o driver tem dados (geralmente o atual)
@@ -2167,7 +2870,7 @@ function getDriverProfile_(email) {
       mappingDays: m.mappingDays,
       idleDays: m.idleDays,
       billableHours: Math.round(m.billableHours * 100) / 100,
-      days: m.days.sort((a, b) => (a.date || '').localeCompare(b.date || '')),
+      days: (m.days || getCtsDaysFor_(emailLower, currentMonth)).sort((a, b) => (a.date || '').localeCompare(b.date || '')),   // v5.99
     };
   }
 
@@ -2273,28 +2976,17 @@ function getDriverProfile_(email) {
   }
 
   // 5c) Último check-in (pra info do hero — não pro mapa, que usa getDriverHistory)
+  // v5.99: índice compacto { email: [ts, vehicleStatus, notes] } com cache de 2 min — lê A–P da aba,
+  // não as ~35 colunas; mesma regra (maior timestamp do e-mail).
   try {
-    const checkinSheet = ss.getSheetByName(CONFIG.checkinSheet);
-    if (checkinSheet && checkinSheet.getLastRow() > 1) {
-      const ciData = checkinSheet.getDataRange().getValues();
-      let mostRecentTs = null;
-      let mostRecent = null;
-      for (let i = 1; i < ciData.length; i++) {
-        const ciEmail = ciData[i][3];
-        const ciTs = ciData[i][0];
-        if (!ciEmail || String(ciEmail).toLowerCase() !== emailLower) continue;
-        if (!(ciTs instanceof Date)) continue;
-        if (!mostRecentTs || ciTs > mostRecentTs) {
-          mostRecentTs = ciTs;
-          mostRecent = {
-            date: ciTs.toISOString(),
-            hoursAgo: (Date.now() - ciTs.getTime()) / 3600000,
-            vehicleStatus: ciData[i][13] || null,
-            notes: ciData[i][15] || null,
-          };
-        }
-      }
-      if (mostRecent) lastCheckin = mostRecent;
+    const ck = getLastCheckinIndex_()[emailLower];
+    if (ck) {
+      lastCheckin = {
+        date: new Date(ck[0]).toISOString(),
+        hoursAgo: (Date.now() - ck[0]) / 3600000,
+        vehicleStatus: ck[1],
+        notes: ck[2],
+      };
     }
   } catch (e) {
     Logger.log('Erro buscando último check-in: ' + e);
@@ -2432,7 +3124,7 @@ function buildHrIndex_() {
 function findCheckinByEmail_(email, txDate, checkinsByKey) {
   if (!email) return { lat: null, lng: null, status: 'no_driver', checkinDate: null };
 
-  const txDateStr = Utilities.formatDate(txDate, 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const txDateStr = spYmd_(txDate);   // v5.99: memoizado
 
   // Tenta dia exato primeiro
   let key = email.toLowerCase() + '|' + txDateStr;
@@ -2449,7 +3141,7 @@ function findCheckinByEmail_(email, txDate, checkinsByKey) {
   for (let offset of [-1, 1, -2, 2]) {
     const d = new Date(txDate);
     d.setDate(d.getDate() + offset);
-    const dStr = Utilities.formatDate(d, 'America/Sao_Paulo', 'yyyy-MM-dd');
+    const dStr = spYmd_(d);   // v5.99: memoizado
     key = email.toLowerCase() + '|' + dStr;
     if (checkinsByKey[key]) {
       return {
@@ -2494,11 +3186,13 @@ function parseCountryFromDept_(dept) {
   return 'LATAM';
 }
 
+let _checkinAkMemo = null;   // v5.99: colunas A–K da aba de check-in, 1 leitura por execução
 /**
  * Constrói índice de check-ins do período: { 'nameKey|date': {lat, lng, email, name} }
+ * v5.99: e também { 'email|date': ... } (é por e-mail que findCheckinByEmail_ procura).
  */
 function buildCheckinIndex_(startDate, endDate) {
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = masterSs_();   // v5.99
   const sheet = ss.getSheetByName(CONFIG.checkinSheet);
   const index = {};
   if (!sheet || sheet.getLastRow() <= 1) return index;
@@ -2506,7 +3200,8 @@ function buildCheckinIndex_(startDate, endDate) {
   const start = new Date(startDate + 'T00:00:00-03:00');
   const end = new Date(endDate + 'T23:59:59-03:00');
 
-  const data = sheet.getDataRange().getValues();
+  // v5.99: só A–K (as colunas que o índice usa), não as ~35; memo por execução (o aquecimento faz 2 meses)
+  const data = _checkinAkMemo || (_checkinAkMemo = sheet.getRange(1, 1, sheet.getLastRow(), Math.min(11, sheet.getLastColumn())).getValues());
   for (let i = 1; i < data.length; i++) {
     const ts = data[i][0];
     if (!(ts instanceof Date) || ts < start || ts > end) continue;
@@ -2529,6 +3224,12 @@ function buildCheckinIndex_(startDate, endDate) {
         name: name,
         dateStr: dateStr,
       };
+    }
+    // v5.99: findCheckinByEmail_ procura por "email|data", mas o índice só tinha "nome|data" — nenhuma
+    // transação da Ramp achava o check-in (locatedCount sempre 0). Indexa pelo e-mail também.
+    const emailKey = email ? String(email).trim().toLowerCase() + '|' + dateStr : '';
+    if (emailKey && (!index[emailKey] || ts > index[emailKey]._ts)) {
+      index[emailKey] = { _ts: ts, lat: destLat, lng: destLng, email: email, name: name, dateStr: dateStr };
     }
   }
 
@@ -5051,7 +5752,7 @@ function getDriverSsdsByEmail_(email) {
  */
 function getDriverVehicleIssues_(email) {
   if (!email) return [];
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = masterSs_();   // v5.99
   const sheet = ss.getSheetByName(CONFIG.vehicleIssuesSheet);
   if (!sheet || sheet.getLastRow() < 2) return [];
 
@@ -5968,7 +6669,7 @@ function getDriverAssets_(vid, email) {
   const hasVid = !!vid || vid === 0;
   const target = email ? String(email).trim().toLowerCase() : '';
   if (!hasVid && !target) return null;
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = masterSs_();   // v5.99
   const sheet = getSheetWithFallback_(ss, CONFIG.assetsSheet, ['Assets Management', 'Assets']);
   if (!sheet || sheet.getLastRow() < 2) return null;
 
@@ -6815,7 +7516,7 @@ function getAssetsPhotoFolder_() {
  */
 function getDriverFines_(driverName) {
   if (!driverName) return [];
-  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ss = masterSs_();   // v5.99
   const sheet = getSheetWithFallback_(ss, CONFIG.finesSheet, ['Fines LATAM', 'Fines']);
   if (!sheet || sheet.getLastRow() < 2) return [];
 
