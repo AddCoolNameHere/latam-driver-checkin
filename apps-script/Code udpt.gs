@@ -1294,7 +1294,7 @@ function getRampData(startDate, endDate) {
     if (hit && Array.isArray(hit.transactions)) return hit;
   }
   const res = getRampDataLive_(startDate, endDate);
-  if (key && res && Array.isArray(res.transactions)) portalCachePut_(key, res, rampTtlFor_(endDate));
+  if (key && rampCacheable_(res)) portalCachePut_(key, res, rampTtlFor_(endDate));
   return res;
 }
 
@@ -1587,6 +1587,13 @@ function rampSheetsToRead_(ss) {
 function rampSignature_() {
   const sig = rampSheetsToRead_(masterSs_()).map(function (sh) { return sh.getLastRow() + 'x' + sh.getLastColumn(); }).join(',');
   return sig || 'none';
+}
+
+/** Só cacheia resultado bom que cabe: nenhuma aba com erro de layout e ≤ rampMaxTx transações. */
+function rampCacheable_(res) {
+  if (!res || !Array.isArray(res.transactions) || res.transactions.length > PORTAL_CACHE_.rampMaxTx) return false;
+  const tabs = (res.parseInfo && res.parseInfo.tabs) || [];
+  return !tabs.some(function (t) { return t && t.error; });
 }
 
 /** TTL do resultado: período que inclui os 2 últimos dias depende de check-in recente → 2 min; fechado → 30 min. */
@@ -2124,6 +2131,7 @@ const PORTAL_CACHE_ = {
   listTtl: 900,           // lista de motoristas / índice do RH da Ramp
   checkinTtl: 120,        // o que depende de check-in recente
   rampTtl: 1800,          // Ramp de período fechado
+  rampMaxTx: 6000,        // acima disso (~2,5 MB) nem serializa pro cache (período longo / histórico inteiro)
   warmEveryMin: 10,
   warmFromHour: 6, warmToHour: 22,   // America/Sao_Paulo
   warmRebuildMin: 17,     // no gatilho, CTS/VID/Ramp só são remontados se o cache tiver mais que isso
@@ -2134,7 +2142,7 @@ function portalCacheKey_(key) { return PORTAL_CACHE_.ver + '|' + key; }
 
 /** JSON só com ASCII (acento, seta ⬆ etc. viram \uXXXX): tamanho em caracteres = bytes. */
 function portalCacheJson_(value) {
-  return JSON.stringify(value).replace(/[\u007f-￿]/g, function (c) {
+  return JSON.stringify(value).replace(/[\u007f-\uffff]/g, function (c) {
     return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4);
   });
 }
@@ -2334,8 +2342,16 @@ function getDriversList_() {
     return hit.d;
   }
   const list = getDriversListLive_();
-  if (Array.isArray(list) && list.length) portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, PORTAL_CACHE_.listTtl);
+  const ttl = drvListTtl_();
+  if (ttl && Array.isArray(list) && list.length) portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, ttl);
   return list;
+}
+
+/** TTL da lista recém-montada: 0 (não cacheia) se o índice da CTS veio vazio; 5 min se veio do fallback da Mastersheet. */
+function drvListTtl_() {
+  const idx = _rawCtsCache || _ctsSummaryMemo;
+  if (!idx || !Object.keys(idx).length) return 0;
+  return _rawCtsSourceUsed === 'mastersheet' ? 300 : PORTAL_CACHE_.listTtl;
 }
 
 /**
@@ -2393,8 +2409,9 @@ function warmPortalCaches(force) {
   });
   step('drivers', function () {
     const list = getDriversListLive_();
-    if (!list.length) return 'vazio — não cacheado';
-    portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, PORTAL_CACHE_.listTtl);
+    const ttl = drvListTtl_();
+    if (!list.length || !ttl) return 'vazio/sem CTS — não cacheado';
+    portalCachePut_('drvList', { d: list, src: _rawCtsSourceUsed }, ttl);
     return list.length + ' motoristas';
   });
   step('ramp', function () { return warmRampCaches_(forced); });
@@ -2416,7 +2433,7 @@ function warmRampCaches_(forced) {
     const key = 'ramp|' + s + '|' + e + '|' + rampSignature_();
     if (!forced && portalCacheAge_(key) < PORTAL_CACHE_.warmRebuildMin * 60000) { done.push(s.slice(0, 7) + ' cache novo'); continue; }
     const r = getRampDataLive_(s, e);
-    portalCachePut_(key, r, PORTAL_CACHE_.rampTtl);
+    if (rampCacheable_(r)) portalCachePut_(key, r, PORTAL_CACHE_.rampTtl);
     done.push(s.slice(0, 7) + ': ' + r.totalCount + ' tx (base até ' + r.lastTxDate + ')');
   }
   return done.join(' · ');
