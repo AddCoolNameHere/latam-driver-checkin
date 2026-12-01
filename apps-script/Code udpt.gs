@@ -5720,6 +5720,8 @@ function t_pt(key, fallback) { return fallback; }
  */
 function hotelModeByCountryFromBases_(drivers, month, year) {
   const sheet = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.baseSheet);
+  // v5.99: aba de bases sumiu/renomeada/vazia → [] (o semanal fica com a aba DASHBOARD em vez de 0% em todo país)
+  if (!sheet || sheet.getLastRow() < 2) return [];
   const start = new Date(year, month - 1, 1).getTime(), end = new Date(year, month, 1).getTime();
   const hist = {};   // email → { beforeTs, beforeHotel, inMonth }
   if (sheet && sheet.getLastRow() > 1) {
@@ -6165,10 +6167,12 @@ function buildNaWeeklyReport_() {
 
   body += '<div style="margin-top:22px;font-size:12px;color:#64748B;">' + NA_CTS_LINE_ + '</div>';
 
-  const year = startYmd.slice(0, 4) === endYmd.slice(0, 4) ? ', ' + endYmd.slice(0, 4) : '';
+  // v5.99: semana que vira o ano (28/dez – 3/jan) leva o ano nas duas pontas; senão só no fim
+  const sameYear = startYmd.slice(0, 4) === endYmd.slice(0, 4);
   const html = naEmailShell_({
     title: 'Weekly summary',
-    subtitle: 'Week of ' + naDateLabel_(startYmd) + ' – ' + naDateLabel_(endYmd) + year + ' · ' + N + ' active drivers',
+    subtitle: 'Week of ' + naDateLabel_(startYmd) + (sameYear ? '' : ', ' + startYmd.slice(0, 4)) + ' – ' +
+      naDateLabel_(endYmd) + ', ' + endYmd.slice(0, 4) + ' · ' + N + ' active drivers',
     body: body,
     footer: 'Automated weekly summary, every Monday at about 10:30 AM ET (New Jersey office). ' +
       'Week = the 7 days ending yesterday, in each driver\'s local time; distances in miles; vehicle issues = status on each driver\'s latest check-in.',
