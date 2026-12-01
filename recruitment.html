@@ -1814,10 +1814,13 @@ function naWireChart() {
       <div><i style="background:var(--na-ours)"></i>${escapeHtml(t('naSOurs'))}<span>${r.covered}</span></div>
       <div><i style="background:var(--na-gap)"></i>${escapeHtml(t('naSGap'))}<span>${r.gap}</span></div>
       <div>${escapeHtml(t('naSStarts'))}<span>${r.starts}</span></div>`;
+    tip.hidden = false;   // visível antes de medir (largura/altura reais da caixa)
     const box = el.getBoundingClientRect(), hb = hit.getBoundingClientRect();
-    tip.style.left = Math.max(80, Math.min(box.width - 80, hb.left - box.left + hb.width / 2)) + 'px';
-    tip.style.top = (hb.top - box.top + 24) + 'px';
-    tip.hidden = false;
+    const panel = (el.closest('.panel') || el).getBoundingClientRect();
+    const tw = tip.offsetWidth || 0, th = tip.offsetHeight || 0;
+    // o painel tem overflow:hidden → a caixa nunca passa das bordas dele (senão sai cortada)
+    tip.style.left = Math.max(tw / 2 + 4, Math.min(box.width - tw / 2 - 4, hb.left - box.left + hb.width / 2)) + 'px';
+    tip.style.top = Math.max(hb.top - box.top + 24, panel.top - box.top + th + 12) + 'px';
   });
   svg.addEventListener('mouseleave', () => { tip.hidden = true; clear(); });
 }
