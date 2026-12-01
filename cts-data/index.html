@@ -2507,6 +2507,20 @@ async function load(force) {
   $('updated').textContent = '';
 
   try {
+    // Virada de mês: o mês do calendário ainda não tem dado da CTS (dia 1º = tudo zero, e o
+    // seletor — que só lista meses com dado — mostrava o mês anterior por cima do vazio).
+    // Sem ?month= na URL, o 1º load abre no último mês com dado (o snapshot já sabe qual é).
+    if (!state.periodExplicit && !state.periodResolved) {
+      state.periodResolved = true;
+      const snap = await fetchSnapshot(null, null, state.country);
+      const latest = snap && Array.isArray(snap.months) && snap.months[0];
+      if (latest && latest.month && latest.year && !(latest.month === state.month && latest.year === state.year)) {
+        console.log('[Client Metrics] mês ' + state.month + '.' + state.year + ' sem dado ainda → abre em ' + latest.month + '.' + latest.year);
+        state.month = latest.month;
+        state.year = latest.year;
+      }
+    }
+
     console.log('[Client Metrics] fetching', state.country, state.month + '.' + state.year);
 
     // 1) snapshot estático (instantâneo)  2) Apps Script (lento, sempre fresco)
@@ -2515,6 +2529,17 @@ async function load(force) {
     else d = await fetchMetrics(state.month, state.year, state.country, force);
 
     if (!d || d.success === false) throw new Error((d && d.error) || 'unknown error');
+
+    // Rede de segurança (sem snapshot): o período pedido não está na lista de meses com dado
+    // → pula pro mais recente, uma vez só. Período escolhido pela pessoa (?month= ou seletor) fica.
+    if (!state.periodExplicit && !state.periodFellBack && Array.isArray(d.months) && d.months.length &&
+        !d.months.some(m => m.month === d.month && m.year === d.year)) {
+      state.periodFellBack = true;
+      state.month = d.months[0].month;
+      state.year = d.months[0].year;
+      console.log('[Client Metrics] período sem dado → ' + state.month + '.' + state.year);
+      return await load(force);   // await: o finally só reabilita o Refresh depois do novo load
+    }
 
     state.data = d;
     console.log('[Client Metrics] drivers:', (d.drivers || []).length, '| map types found:', d.mapTypesFound);
@@ -2590,6 +2615,8 @@ function exportCsv() {
   if (deepLinked) state.country = q.get('country');
   if (parseInt(q.get('month'), 10)) state.month = parseInt(q.get('month'), 10);
   if (parseInt(q.get('year'), 10)) state.year = parseInt(q.get('year'), 10);
+  // Sem ?month= na URL → abre no último mês COM dado (dia 1º o mês do calendário ainda está vazio)
+  state.periodExplicit = !!parseInt(q.get('month'), 10);
   const wantView = (q.get('view') || '').toLowerCase();   // 'weekly' | 'idle'
   const wantWeekly = wantView === 'weekly';
   if (q.get('week')) state.weekA = q.get('week');
@@ -2603,6 +2630,7 @@ function exportCsv() {
     const parts = e.target.value.split('.');
     state.month = parseInt(parts[0], 10);
     state.year = parseInt(parts[1], 10);
+    state.periodExplicit = true;   // escolhido pela pessoa: nada de pular pro mês mais recente
     load();
   });
   // Refresh atua na aba que está aberta
