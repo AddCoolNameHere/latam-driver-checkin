@@ -1291,11 +1291,12 @@ function refreshNaIdConfirm() {
   document.getElementById('na-id-confirm-title').textContent = t(sin ? 'naIdSinTitle' : 'naIdSsnTitle');
   document.getElementById('na-id-confirm-text').textContent = t(sin ? 'naIdSinConfirm' : 'naIdSsnConfirm');
   box.style.display = show ? '' : 'none';
-  // A confirmação vale pro número marcado: trocou o número (ou sumiu o aviso) → desmarca.
-  if (!show || check.dataset.for !== raw.replace(/\D/g, '')) check.checked = false;
+  // A confirmação vale pro número E país marcados: trocou o número, o país (SSN ↔ SIN) ou sumiu o aviso → desmarca.
+  if (!show || check.dataset.for !== naIdConfirmTag(raw)) check.checked = false;
 }
+function naIdConfirmTag(raw) { return northAmericaKey() + ':' + String(raw || '').replace(/\D/g, ''); }
 document.getElementById('na-id-confirm-check').addEventListener('change', (e) => {
-  e.target.dataset.for = e.target.checked ? document.getElementById('doc-number-input').value.replace(/\D/g, '') : '';
+  e.target.dataset.for = e.target.checked ? naIdConfirmTag(document.getElementById('doc-number-input').value) : '';
   if (e.target.checked) clearFieldError('doc-number');
 });
 

@@ -662,10 +662,13 @@ function buildPeriods(today) {
  * confirma dias que já passaram (a página nasceu em 23/11 com a de 07–20/11).
  * A quinzena em andamento fica no seletor do admin, mas não é a padrão.
  * ?period=yyyy-mm-dd escolhe a quinzena que contém essa data (link pra quem atrasou).
+ * Pro motorista só vale quinzena que já chegou no último dia (end <= hoje): o
+ * formulário exige resposta em TODOS os dias, então uma quinzena no meio obrigaria
+ * a "confirmar" dias que ainda não aconteceram. O admin (anyPeriod) abre qualquer uma.
  */
-function defaultPeriod(wanted) {
+function defaultPeriod(wanted, anyPeriod) {
   if (wanted) {
-    const p = PERIODS.find(x => x.start <= wanted && wanted <= x.end);
+    const p = PERIODS.find(x => x.start <= wanted && wanted <= x.end && (anyPeriod || x.end <= TODAY));
     if (p) return p;
   }
   return PERIODS.find(p => p.end < TODAY) || PERIODS[PERIODS.length - 1];
@@ -718,7 +721,7 @@ const S = {
   mode: 'driver',          // 'driver' | 'admin'
   view: 'loading',         // driver: 'login' | 'loading' | 'form' | 'done'
   session: null,           // { email, name, country, ... } — mesmo formato do app
-  period: defaultPeriod(new URLSearchParams(location.search).get('period')),
+  period: defaultPeriod(new URLSearchParams(location.search).get('period'), new URLSearchParams(location.search).get('admin') === '1'),
   answers: {},             // 'yyyy-MM-dd' → { worked: bool, hours, reason, note }
   comment: '',
   open: null,              // dia expandido
@@ -1363,10 +1366,15 @@ function adminFiltered() {
   });
 }
 
-/** Link pros motoristas: quinzena fora da padrão (ex.: atrasada) vai junto no ?period=. */
+/**
+ * Link pros motoristas: quinzena fora da padrão (ex.: atrasada) vai junto no ?period=.
+ * Quinzena ainda em andamento não vai (o motorista teria de responder dias futuros):
+ * aí o link é o padrão e a página do motorista abre a última quinzena fechada.
+ */
 function driverLink() {
   const base = location.origin + location.pathname;
-  return periodKey(S.period) === periodKey(defaultPeriod()) ? base : base + '?period=' + S.period.start;
+  const linkable = S.period.end <= TODAY && periodKey(S.period) !== periodKey(defaultPeriod());
+  return linkable ? base + '?period=' + S.period.start : base;
 }
 
 function renderAdmin() {
