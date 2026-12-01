@@ -132,7 +132,7 @@
   // sobe APP_BUILD_MIN aqui E window.SVApp.build no app/index.html, e troca o
   // ?v= do driver-embed.js nas 5 páginas de motorista.
   // Só recarrega com o app na tela Início e visível — nunca no meio de um formulário.
-  const APP_BUILD_MIN = '2026-11-12b';   // 12b: troca de disco
+  const APP_BUILD_MIN = '2026-12-01p';   // 01p: PAUSE/RESUME na home + sem cash pra EUA/Canadá · 12b: troca de disco
   const RELOAD_KEY = 'svapp.shellReloadAt';
   function shellOutdated() {
     try {

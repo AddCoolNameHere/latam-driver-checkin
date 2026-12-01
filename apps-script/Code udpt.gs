@@ -91,6 +91,8 @@ const CONFIG = {
   diskLedgerSheet: 'SSD Tracking',           // v5.86: confirmação disco a disco do relatório semanal (auto-criada)
   diskSwapSheet: 'Disk Swaps',               // v5.88: troca de disco na câmera (botão no app; auto-criada)
   workConfirmSheet: 'Work Confirmations',    // v5.89: motorista confirma dias/horas da quinzena (confirmar-horas.html; auto-criada)
+  pausesSheet: 'Driver Pauses',              // v6.01: PAUSE/RESUME do app dos motoristas (auto-criada)
+  opsLeadsSheet: 'Ops Leads',                // v6.01: lista do "ops lead de hoje" do check-in (auto-criada; o admin preenche)
   assetsPhotoFolderId: '',                  // v5.23: opcional — Drive folder ID pras fotos do form semanal. Se vazio usa parent da spreadsheet
   pmoNotesSheet: 'PMO Notes',                // v5.24: aba pra notes/coments do pmo.html (auto-criada na primeira chamada)
   finesSheet: 'Fines LATAM',
@@ -171,6 +173,8 @@ const EMAIL_CONFIG = {
   // Destinatários: vazio = os mesmos do `recipients`; a Script Property NA_REPORT_RECIPIENTS manda
   // mais que isto (dá pra trocar sem reimplantar). Ver sendNaDailyReport / setupNaReportTriggers.
   naRecipients: '',
+  // v6.01: aviso de PAUSE/RESUME do app vai pra MESMA turma dos relatórios: EUA/Canadá → destinatários NA
+  // (NA_REPORT_RECIPIENTS); resto → `recipients`. A Script Property PAUSE_NOTIFY (vírgulas) soma gente nos dois.
   naTimeZone: 'America/New_York',
   naReportHour: 10,
   naReportMinute: 30,
@@ -330,7 +334,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.00',   // v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.01',   // v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -344,6 +348,7 @@ function doGet(e) {
                     'POST savePMONote', 'POST editPMONote', 'POST deletePMONote',
                     'POST submitArgentinaCash', 'POST submitDriverDocs', 'POST updateAuthUsers',
                     'POST requestAccess', 'POST getAccessRequests', 'POST resolveAccessRequest',
+                    'getOpsLeads', 'getShiftState', 'POST pauseShift', 'POST resumeShift',
                     'previewDailyReport', 'previewNaDailyReport', 'previewNaWeeklyReport',
                     'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'writeAceHours', 'POST writeAceHoursManual',
                     'getPayrollAdjustments', 'POST savePayrollAdjustment', 'POST deletePayrollAdjustment',
@@ -570,6 +575,15 @@ function doGet(e) {
       return jsonResponse({ success: true, drivers: getActiveDriversByCountry_() });
     }
 
+    // v6.01: lista do "ops lead de hoje" (check-in) — aba "Ops Leads": Nome | País (vazio = todos) | Ativo
+    if (action === 'getOpsLeads') {
+      return jsonResponse(getOpsLeads_());
+    }
+    // v6.01: pausa aberta do motorista (home do app: mostra RESUME/CHECKOUT). O app chama com nocache=1.
+    if (action === 'getShiftState') {
+      return jsonResponse(getShiftState_(e.parameter.email));
+    }
+
     // v5.14: lista de SSDs do driver (pro dropdown no check-in)
     if (action === 'getDriverSsds') {
       const email = e.parameter.email;
@@ -730,6 +744,14 @@ function doPost(e) {
       return jsonResponse(data.type === 'getAccessRequests' ? getAccessRequests_(data) : resolveAccessRequest_(data));
     }
 
+    // v6.01: PAUSE / RESUME do app (aba própria "Driver Pauses" + e-mail pra turma dos relatórios)
+    if (data.type === 'pauseShift') {
+      return jsonResponse(pauseShift_(data));
+    }
+    if (data.type === 'resumeShift') {
+      return jsonResponse(resumeShift_(data, 'resume'));
+    }
+
     ensureSheetsExist();
 
     if (data.type === 'checkin') {
@@ -739,6 +761,9 @@ function doPost(e) {
 
     if (data.type === 'checkout') {
       const result = saveCheckout(data);
+      // v6.01: checkout com pausa aberta (não deu RESUME) fecha a pausa — o tempo dela conta como jornada.
+      // Nunca derruba o checkout: o ponto do motorista já está gravado acima.
+      try { resumeShift_(data, 'checkout'); } catch (err) { Logger.log('[Pause] fechar pausa no checkout falhou: ' + err); }
       return jsonResponse({ success: true, message: result.message, mode: result.mode });
     }
 
@@ -5341,6 +5366,18 @@ function saveCheckin(data) {
   row[33] = data.dnmReason || '';   // AH: 'weather' | 'mech' | 'tech' | 'disks' | ''
   // AI(35): tempo estimado de deslocamento até a área (minutos). v5.62
   row[34] = (data.travelTimeMin != null && data.travelTimeMin !== '') ? safeNumber(data.travelTimeMin) : '';
+  // v6.01: ops lead do dia — coluna "Ops Lead" achada pelo NOME (criada no 1º check-in que manda um).
+  // Falhou? O check-in grava sem ele: o que não pode faltar é o ponto do motorista.
+  const opsLead = String(data.opsLead || '').trim().slice(0, 120);
+  if (opsLead) {
+    try {
+      const col = checkinOpsLeadCol_(sheet);
+      while (row.length < col) row.push('');
+      row[col - 1] = accessReqCell_(opsLead);
+    } catch (err) {
+      Logger.log('[Ops Lead] coluna falhou, check-in segue sem: ' + err);
+    }
+  }
 
   // v5.73: appendRow no lugar de insertRowBefore(2) sob lock.
   //
@@ -7941,6 +7978,352 @@ function vidByEmailLight_(ss) {
     if (em && em !== 'no driver' && /@/.test(em) && v) out[em] = (v.match(/\d{4,6}/) || [v])[0];
   });
   return out;
+}
+
+// ================================================================
+// v6.01: PAUSE / RESUME (app dos motoristas) + OPS LEAD DO DIA
+// ================================================================
+/*
+ * PAUSA — pedido do time (dez/2026): depois do check-in, a home do app tem PAUSE. O motorista
+ * conta o que aconteceu (acidente, carro, equipamento…) e a turma dos relatórios recebe e-mail na
+ * hora. Pausado, o app mostra RESUME e CHECKOUT (pra quem não volta). O tempo de pausa CONTA como
+ * jornada remunerada — a jornada continua sendo check-in → checkout; a pausa só fica registrada.
+ *
+ * Aba "Driver Pauses" (auto-criada), uma linha por pausa:
+ *   A Pause ID | B Paused At | C Date (local) | D Driver Email | E Driver Name | F Country | G Reason |
+ *   H What happened | I Lat | J Lng | K Resumed At | L Ended By (resume/checkout) | M Pause (min) |
+ *   N Phone Time | O Email Notice | P Submission ID
+ * Pausa "aberta" = sem Resumed At e com menos de PAUSE_OPEN_MAX_H horas.
+ */
+const PAUSE_OPEN_MAX_H_ = 20;
+const PAUSE_REASONS_ = {
+  accident: { pt: 'Acidente', en: 'Accident', es: 'Accidente', icon: '🚨' },
+  mech:     { pt: 'Problema no carro', en: 'Vehicle problem', es: 'Problema con el auto', icon: '🔧' },
+  tech:     { pt: 'Câmera / equipamento', en: 'Camera / equipment', es: 'Cámara / equipos', icon: '📷' },
+  disks:    { pt: 'Discos', en: 'Disks', es: 'Discos', icon: '💾' },
+  weather:  { pt: 'Clima', en: 'Weather', es: 'Clima', icon: '☁' },
+  other:    { pt: 'Outro motivo', en: 'Other', es: 'Otro motivo', icon: '📝' },
+};
+const PAUSE_HEADERS_ = ['Pause ID', 'Paused At', 'Date (local)', 'Driver Email', 'Driver Name', 'Country', 'Reason',
+  'What happened', 'Lat', 'Lng', 'Resumed At', 'Ended By', 'Pause (min)', 'Phone Time', 'Email Notice', 'Submission ID'];
+
+function pauseReasonLabel_(key) {
+  const r = PAUSE_REASONS_[key];
+  return r ? r.en + ' / ' + r.pt : String(key || '');
+}
+/** Volta da etiqueta gravada ("Accident / Acidente") pra chave (accident). */
+function pauseReasonKey_(label) {
+  const s = String(label || '').trim();
+  const k = Object.keys(PAUSE_REASONS_).filter(function(x) { return pauseReasonLabel_(x) === s || x === s; })[0];
+  return k || 'other';
+}
+
+function getPausesSheet_(ss, create) {
+  let sh = ss.getSheetByName(CONFIG.pausesSheet);
+  if (!sh && create) {
+    sh = ss.insertSheet(CONFIG.pausesSheet);
+    sh.getRange(1, 1, 1, PAUSE_HEADERS_.length).setValues([PAUSE_HEADERS_])
+      .setFontWeight('bold').setBackground('#FEF3C7');
+    sh.setFrozenRows(1);
+    Logger.log('[Pause] aba "' + CONFIG.pausesSheet + '" criada');
+  }
+  return sh;
+}
+
+/** Fuso pra MOSTRAR a hora no e-mail: EUA/Canadá pela coordenada; LATAM pelo país. */
+function pauseTz_(country, lat, lng) {
+  if (isNaCountry_(country)) return naTimeZone_(country, lat, lng);
+  const c = normCountry_(country);
+  const map = {
+    argentina: ['America/Argentina/Buenos_Aires', 'ART'], mexico: ['America/Mexico_City', 'CST'],
+    colombia: ['America/Bogota', 'COT'], peru: ['America/Lima', 'PET'], chile: ['America/Santiago', 'CLT'],
+  };
+  const hit = map[c];
+  return hit ? { tz: hit[0], abbr: hit[1] } : { tz: 'America/Sao_Paulo', abbr: 'BRT' };
+}
+
+/** EUA/Canadá → destinatários NA; resto → recipients. PAUSE_NOTIFY (Script Property) soma gente nos dois. */
+function pauseRecipients_(country) {
+  const base = isNaCountry_(country) ? naReportRecipients_() : EMAIL_CONFIG.recipients;
+  let extra = '';
+  try { extra = String(PropertiesService.getScriptProperties().getProperty('PAUSE_NOTIFY') || '').trim(); } catch (e) {}
+  const seen = {};
+  return (base + ',' + extra).split(/[,;\s]+/).map(function(s) { return s.trim(); })
+    .filter(function(s) { const k = s.toLowerCase(); if (!s || s.indexOf('@') < 0 || seen[k]) return false; seen[k] = 1; return true; })
+    .join(', ');
+}
+
+/**
+ * Pausa aberta mais recente do motorista (ou a do pauseId). Lê só o fim da aba — pausa aberta é
+ * sempre recente. → { id, row, at (Date), reasonKey, note } | null
+ */
+function findOpenPause_(sh, email, pauseId) {
+  if (!sh || sh.getLastRow() < 2) return null;
+  const em = String(email || '').trim().toLowerCase();
+  const last = sh.getLastRow();
+  const n = Math.min(last - 1, 800);
+  const first = last - n + 1;
+  const rows = sh.getRange(first, 1, n, 13).getValues();
+  const now = Date.now();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (String(r[3] || '').trim().toLowerCase() !== em) continue;
+    if (pauseId && String(r[0]) !== String(pauseId)) continue;
+    const at = r[1] instanceof Date ? r[1] : null;
+    if (!at) continue;
+    const open = !(r[10] instanceof Date) && String(r[10] || '').trim() === '';
+    if (!open) { if (pauseId) return null; continue; }
+    if ((now - at.getTime()) / 3600000 > PAUSE_OPEN_MAX_H_) { if (pauseId) return null; continue; }
+    return { id: String(r[0]), row: first + i, at: at, reasonKey: pauseReasonKey_(r[6]), note: String(r[7] || '') };
+  }
+  return null;
+}
+
+function pauseOut_(p) {
+  return p ? { id: p.id, at: p.at.toISOString(), reason: p.reasonKey, note: p.note } : null;
+}
+
+/** POST pauseShift — { driverEmail, driverName, country, reason, note, lat?, lng?, clientTime?, submissionId } */
+function pauseShift_(data) {
+  const email = String(data.driverEmail || data.email || '').trim().toLowerCase();
+  if (!email || email.indexOf('@') < 0) return { success: false, error: 'e-mail do motorista obrigatório' };
+  const reason = String(data.reason || '').trim().toLowerCase();
+  if (!PAUSE_REASONS_[reason]) return { success: false, error: 'motivo da pausa inválido' };
+  const note = String(data.note || '').replace(/\r\n?/g, '\n').trim().slice(0, 2000);
+  if (note.length < 3) return { success: false, error: 'conte o que aconteceu' };
+
+  const cache = CacheService.getScriptCache();
+  const sid = String(data.submissionId || '').slice(0, 80);
+  if (sid) {
+    const hit = cache.get('pause_sub_' + sid);
+    if (hit) return JSON.parse(hit);   // reenvio do mesmo toque (retry) — já gravado
+  }
+
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const sh = getPausesSheet_(ss, true);
+  // Já está pausado (outro celular / toque repetido): devolve a pausa que existe, sem linha nova.
+  const open = findOpenPause_(sh, email);
+  if (open) return { success: true, already: true, pause: pauseOut_(open) };
+
+  const now = new Date();
+  const name = String(data.driverName || '').trim().slice(0, 120);
+  const country = String(data.country || '').trim().slice(0, 60);
+  const lat = isFinite(parseFloat(data.lat)) ? Math.round(parseFloat(data.lat) * 1e6) / 1e6 : '';
+  const lng = isFinite(parseFloat(data.lng)) ? Math.round(parseFloat(data.lng) * 1e6) / 1e6 : '';
+  const tz = pauseTz_(country, lat, lng);
+  const id = 'P-' + Utilities.formatDate(now, 'America/Sao_Paulo', 'yyyyMMdd-HHmmss') + '-' +
+    Math.random().toString(36).slice(2, 6);
+
+  // appendRow é atômico (sem LockService: o lock do script é o mesmo dos relatórios pesados — ver saveCheckin)
+  sh.appendRow([id, now, Utilities.formatDate(now, tz.tz, 'yyyy-MM-dd'), email, accessReqCell_(name), accessReqCell_(country),
+    pauseReasonLabel_(reason), accessReqCell_(note), lat, lng, '', '', '',
+    accessReqCell_(String(data.clientTime || '').slice(0, 60)), '', accessReqCell_(sid)]);
+  const rowNum = sh.getLastRow();
+
+  let mail = '';
+  try {
+    const to = sendPauseEmail_('pause', { name: name || email, email: email, country: country, reason: reason,
+      note: note, at: now, tz: tz, lat: lat, lng: lng });
+    mail = 'Enviado ' + Utilities.formatDate(new Date(), tz.tz, 'dd/MM HH:mm') + ' → ' + to;
+  } catch (err) {
+    mail = 'FALHOU: ' + err;
+    Logger.log('[Pause] e-mail da pausa falhou: ' + err);
+  }
+  try { sh.getRange(rowNum, 15).setValue(accessReqCell_(mail)); } catch (e) {}
+  Logger.log('[Pause] ' + email + ' pausou (' + reason + ') · ' + id + ' · ' + mail);
+
+  const result = { success: true, pause: { id: id, at: now.toISOString(), reason: reason, note: note } };
+  if (sid) { try { cache.put('pause_sub_' + sid, JSON.stringify(result), 21600); } catch (e) {} }
+  return result;
+}
+
+/**
+ * POST resumeShift — { driverEmail, pauseId?, submissionId? }. Também roda no checkout (endedBy='checkout'):
+ * fecha a pausa aberta com a hora do checkout. Sem pausa aberta → { success, resumed:false } (não é erro).
+ */
+function resumeShift_(data, endedBy) {
+  const email = String(data.driverEmail || data.email || '').trim().toLowerCase();
+  if (!email || email.indexOf('@') < 0) return { success: false, error: 'e-mail do motorista obrigatório' };
+  const cache = CacheService.getScriptCache();
+  const sid = endedBy === 'resume' ? String(data.submissionId || '').slice(0, 80) : '';
+  if (sid) {
+    const hit = cache.get('resume_sub_' + sid);
+    if (hit) return JSON.parse(hit);
+  }
+
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const sh = getPausesSheet_(ss, false);
+  const open = sh ? findOpenPause_(sh, email, data.pauseId) : null;
+  if (!open) return { success: true, resumed: false, message: 'nenhuma pausa aberta' };
+
+  const now = new Date();
+  const mins = Math.max(0, Math.round((now.getTime() - open.at.getTime()) / 60000));
+  sh.getRange(open.row, 11, 1, 3).setValues([[now, endedBy, mins]]);
+
+  // País/nome/coordenada da própria linha da pausa (o checkout nem sempre manda país)
+  const r = sh.getRange(open.row, 1, 1, 10).getValues()[0];
+  const country = String(r[5] || data.country || '');
+  const tz = pauseTz_(country, r[8], r[9]);
+  try {
+    sendPauseEmail_(endedBy === 'checkout' ? 'checkout' : 'resume', {
+      name: String(r[4] || data.driverName || email), email: email, country: country, reason: open.reasonKey,
+      note: open.note, at: now, pausedAt: open.at, minutes: mins, tz: tz, lat: r[8], lng: r[9],
+    });
+  } catch (err) {
+    Logger.log('[Pause] e-mail do ' + endedBy + ' falhou: ' + err);
+  }
+  Logger.log('[Pause] ' + email + ' ' + endedBy + ' · ' + open.id + ' · ' + mins + ' min');
+
+  const result = { success: true, resumed: true, pauseId: open.id, minutes: mins, endedBy: endedBy };
+  if (sid) { try { cache.put('resume_sub_' + sid, JSON.stringify(result), 21600); } catch (e) {} }
+  return result;
+}
+
+/** GET getShiftState&email= → { success, pause: {id, at, reason, note} | null } */
+function getShiftState_(email) {
+  const em = String(email || '').trim().toLowerCase();
+  if (!em || em.indexOf('@') < 0) return { success: false, error: 'email obrigatório' };
+  const sh = getPausesSheet_(SpreadsheetApp.openById(CONFIG.spreadsheetId), false);
+  return { success: true, pause: pauseOut_(sh ? findOpenPause_(sh, em) : null) };
+}
+
+function pauseDur_(mins) {
+  const h = Math.floor(mins / 60), m = mins % 60;
+  if (!h) return m + ' min';
+  return h + 'h' + (m ? String(m).padStart(2, '0') : '');
+}
+
+/**
+ * E-mail da pausa / retomada / checkout em pausa. EUA/Canadá em inglês; resto em português.
+ * Retorna a lista de destinatários usada. Lança se o MailApp falhar (quem chama registra).
+ */
+function sendPauseEmail_(kind, x) {
+  const to = pauseRecipients_(x.country);
+  if (!to) throw new Error('sem destinatários');
+  const en = isNaCountry_(x.country);
+  const R = PAUSE_REASONS_[x.reason] || PAUSE_REASONS_.other;
+  const reasonTxt = en ? R.en : R.pt;
+  const fmt = function(d) { return Utilities.formatDate(d, x.tz.tz, en ? 'MMM d, h:mm a' : 'dd/MM HH:mm') + ' ' + x.tz.abbr; };
+  const accident = x.reason === 'accident';
+
+  let subject, title, color;
+  if (kind === 'pause') {
+    subject = (accident ? '🚨 ' : '⏸ ') + (en ? 'Paused' : 'Pausa') + ' · ' + x.name + ' · ' + reasonTxt;
+    title = en ? x.name + ' paused the shift' : x.name + ' pausou o dia';
+    color = accident ? '#B91C1C' : '#B45309';
+  } else if (kind === 'resume') {
+    subject = '▶ ' + (en ? 'Resumed' : 'Retomou') + ' · ' + x.name + ' · ' + (en ? 'paused ' : 'pausa de ') + pauseDur_(x.minutes);
+    title = en ? x.name + ' is back on the road' : x.name + ' retomou o trabalho';
+    color = '#15803D';
+  } else {
+    subject = '⏹ ' + (en ? 'Checked out while paused' : 'Encerrou o dia em pausa') + ' · ' + x.name + ' · ' + pauseDur_(x.minutes);
+    title = en ? x.name + ' checked out without resuming' : x.name + ' fez checkout sem retomar';
+    color = '#334155';
+  }
+
+  const rows = [];
+  const add = function(k, v) { rows.push('<tr><td style="padding:6px 12px 6px 0;color:#64748B;white-space:nowrap;vertical-align:top">' + k + '</td><td style="padding:6px 0;color:#0F172A">' + v + '</td></tr>'); };
+  add(en ? 'Driver' : 'Motorista', escapeHtml_(x.name) + ' <span style="color:#94A3B8">' + escapeHtml_(x.email) + '</span>');
+  if (x.country) add(en ? 'Country' : 'País', escapeHtml_(x.country));
+  add(en ? 'Reason' : 'Motivo', R.icon + ' ' + escapeHtml_(reasonTxt));
+  if (x.note) add(en ? 'What happened' : 'O que aconteceu', escapeHtml_(x.note).replace(/\n/g, '<br>'));
+  if (kind === 'pause') {
+    add(en ? 'Paused at' : 'Pausou às', fmt(x.at));
+  } else {
+    add(en ? 'Paused at' : 'Pausou às', fmt(x.pausedAt));
+    add(kind === 'resume' ? (en ? 'Resumed at' : 'Retomou às') : (en ? 'Checked out at' : 'Checkout às'), fmt(x.at));
+    add(en ? 'Pause length' : 'Tempo de pausa', pauseDur_(x.minutes));
+  }
+  if (x.lat !== '' && x.lat != null && x.lng !== '' && x.lng != null) {
+    add(en ? 'Location' : 'Localização', '<a href="https://www.google.com/maps/search/?api=1&query=' + x.lat + ',' + x.lng +
+      '" style="color:#2C5282">' + (en ? 'Open in Google Maps' : 'Abrir no Google Maps') + '</a>');
+  }
+
+  const foot = en
+    ? 'Pause time counts as paid working time — the shift still runs from check-in to check-out.'
+    : 'O tempo de pausa conta como jornada remunerada — a jornada continua sendo do check-in ao checkout.';
+  const html = '<div style="font-family:' + NA_FONT_ + ';max-width:560px;margin:0 auto;color:#0F172A">' +
+    '<div style="border-left:4px solid ' + color + ';padding:4px 0 4px 14px;margin:8px 0 16px">' +
+    '<div style="font-size:18px;font-weight:700;color:' + color + '">' + escapeHtml_(title) + '</div>' +
+    '<div style="font-size:13px;color:#64748B;margin-top:2px">' + (en ? 'Street View driver app' : 'App dos motoristas Street View') + '</div></div>' +
+    '<table style="border-collapse:collapse;font-size:14px;line-height:1.45">' + rows.join('') + '</table>' +
+    '<p style="font-size:12px;color:#64748B;margin-top:18px">' + escapeHtml_(foot) + '</p></div>';
+
+  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, name: 'Street View · ' + (en ? 'Driver app' : 'App dos motoristas') });
+  return to;
+}
+
+// ---- Ops lead do dia (check-in) ----
+
+function getOpsLeadsSheet_(ss, create) {
+  let sh = ss.getSheetByName(CONFIG.opsLeadsSheet);
+  if (!sh && create) {
+    sh = ss.insertSheet(CONFIG.opsLeadsSheet);
+    sh.getRange(1, 1, 1, 4).setValues([['Name', 'Country (vazio = todos)', 'Active (No = esconde)', 'Notes']])
+      .setFontWeight('bold').setBackground('#E0E7FF');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 240);
+    sh.setColumnWidth(2, 200);
+    sh.setColumnWidth(3, 160);
+    Logger.log('[Ops Lead] aba "' + CONFIG.opsLeadsSheet + '" criada');
+  }
+  return sh;
+}
+
+/** GET getOpsLeads → { success, leads: [{ name, country }] }. Cache de 10 min. País vazio = vale pra todos. */
+function getOpsLeads_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('ops_leads_v601');
+  if (hit) return { success: true, leads: JSON.parse(hit), cached: true };
+  const sh = getOpsLeadsSheet_(SpreadsheetApp.openById(CONFIG.spreadsheetId), true);
+  const leads = [];
+  const seen = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function(r) {
+      const name = String(r[0] || '').trim();
+      if (!name) return;
+      const active = String(r[2] == null ? '' : r[2]).trim().toLowerCase();
+      if (/^(no|não|nao|n|false|0|inativo|inactive)$/.test(active)) return;
+      const country = String(r[1] || '').trim();
+      const k = name.toLowerCase() + '|' + country.toLowerCase();
+      if (seen[k]) return;
+      seen[k] = 1;
+      leads.push({ name: name.slice(0, 120), country: country.slice(0, 120) });
+    });
+  }
+  try { cache.put('ops_leads_v601', JSON.stringify(leads), 600); } catch (e) {}
+  return { success: true, leads: leads };
+}
+
+/** Coluna "Ops Lead" da aba de check-in (1-based), achada pelo nome; cria no fim se não existe. Cache 6h. */
+function checkinOpsLeadCol_(sheet) {
+  const cache = CacheService.getScriptCache();
+  const hit = Number(cache.get('ckin_opslead_col_v601'));
+  if (hit > 0) return hit;
+  const lastCol = sheet.getLastColumn();
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    .map(function(h) { return String(h || '').trim().toLowerCase(); });
+  let col = headers.indexOf('ops lead') + 1;
+  if (!col) {
+    col = Math.max(36, lastCol + 1);
+    sheet.getRange(1, col).setValue('Ops Lead').setFontWeight('bold').setBackground('#E0E7FF');
+    Logger.log('[Ops Lead] coluna criada na ' + col + ' da aba de check-in');
+  }
+  try { cache.put('ckin_opslead_col_v601', String(col), 21600); } catch (e) {}
+  return col;
+}
+
+/**
+ * Rodar UMA vez no editor (opcional — as abas também nascem sozinhas no 1º uso): cria "Ops Leads" e
+ * "Driver Pauses" na Mastersheet. Depois é só preencher a lista de ops leads (Nome | País | Ativo).
+ */
+function setupPausesAndOpsLeads() {
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  getOpsLeadsSheet_(ss, true);
+  getPausesSheet_(ss, true);
+  CacheService.getScriptCache().remove('ops_leads_v601');
+  Logger.log('[v6.01] ok: abas "' + CONFIG.opsLeadsSheet + '" e "' + CONFIG.pausesSheet + '" prontas. ' +
+    'Destinatários da pausa: LATAM → ' + pauseRecipients_('Brazil') + ' · NA → ' + pauseRecipients_('United States'));
 }
 
 // ================================================================
@@ -15762,7 +16145,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.00';
+const P27_V_ = 'v6.01';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',

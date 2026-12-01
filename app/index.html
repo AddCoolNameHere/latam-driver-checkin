@@ -308,6 +308,42 @@ svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-wid
 .today .btn { flex: none; }
 .today-wide { flex-wrap: wrap; }
 .today-wide .btn { width: 100%; }
+/* PAUSE / RESUME (dez/2026): pausa no meio do dia — acidente, carro, equipamento… */
+.today.paused { border-color: #FCD34D; }
+.today.paused .today-ic { background: #FEF3C7; color: #B45309; }
+.today-btns { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.today-note { width: 100%; font-size: 12px; color: var(--c-text-muted); display: flex; align-items: center; gap: 6px; }
+.today-note svg.ic { width: 14px; height: 14px; }
+.btn-warn { background: #FEF3C7; color: #92400E; }
+.btn:disabled { opacity: .6; }
+.sheet { max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.pz-t { font-size: 19px; font-weight: 750; letter-spacing: -.01em; }
+.pz-s { font-size: 13.5px; color: var(--c-text-muted); line-height: 1.45; margin-top: 4px; }
+.pz-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 14px; }
+.pz-opt {
+  min-height: 48px; padding: 8px 12px; border-radius: 12px; text-align: left;
+  display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; line-height: 1.2;
+  background: var(--c-surface); border: 1.5px solid var(--c-border); color: var(--c-text);
+}
+.pz-opt .pz-emo { font-size: 18px; line-height: 1; flex: none; }
+.pz-opt.on { border-color: var(--c-primary); background: var(--c-bg-tint); color: var(--c-primary-dark); }
+.pz-opt.accident.on { border-color: #DC2626; background: #FEF2F2; color: #991B1B; }
+.pz-label { display: block; font-size: 13px; font-weight: 650; margin-bottom: 6px; }
+.pz-note {
+  width: 100%; min-height: 92px; resize: vertical; padding: 10px 12px; border-radius: 12px;
+  border: 1.5px solid var(--c-border); font: inherit; font-size: 16px; color: var(--c-text); background: var(--c-surface);
+}
+.pz-note:focus { outline: none; border-color: var(--c-primary); }
+.pz-paid { display: flex; align-items: center; gap: 8px; margin: 12px 0 14px; padding: 10px 12px; border-radius: 12px; background: #F0FDF4; color: #166534; font-size: 13px; font-weight: 600; }
+.pz-paid svg.ic { width: 16px; height: 16px; }
+.pz-err { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: #FEF2F2; color: #991B1B; font-size: 13px; font-weight: 600; }
+.app-toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(var(--nav-h) + var(--sab) + 14px); z-index: 70;
+  max-width: 420px; margin: 0 auto; padding: 12px 14px; border-radius: 12px;
+  background: #0F172A; color: #fff; font-size: 14px; font-weight: 600; text-align: center;
+  box-shadow: 0 12px 30px rgba(15,23,42,.3); opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s;
+}
+.app-toast.show { opacity: 1; transform: translateY(0); }
 
 .notice {
   display: flex; gap: 10px; align-items: flex-start;
@@ -559,6 +595,7 @@ const KEYS = {
   weeklySnooze: 'svapp.weeklySnooze.v1:',  // + email — até quando o lembrete de sexta está adiado (ms)
   lastSwap: 'svapp.lastSwap.v1:',          // + email (minúsculo) — gravado pelo ../disk-swap.html: { at, full, empty }
   drivers: 'checkin_drivers_v1',  // mesmo cache do check-in (lista de motoristas)
+  pause: 'svapp.pause.v1:',       // + email (minúsculo) — pausa aberta { id, at, reason, note } (dez/2026)
 };
 
 const TABS = {
@@ -604,6 +641,25 @@ const I18N = {
     todayDoneT: 'Check-in feito às {time}',
     todayDoneS: 'No fim do dia, lembre do checkout.',
     todayDoneB: 'Encerrar o dia',
+    pauseB: 'Pausar',
+    pausedT: 'Pausado desde {time}',
+    resumeB: 'Retomar',
+    checkoutB: 'Checkout',
+    pausePaid: 'O tempo de pausa conta como jornada remunerada.',
+    pauseTitle: 'Pausar o dia',
+    pauseSub: 'Conte o que aconteceu — o time recebe um aviso por e-mail na hora.',
+    pauseWhat: 'O que aconteceu?',
+    pauseWhatPh: 'Ex: bati o carro saindo do posto, ninguém se machucou…',
+    pauseGo: 'Pausar agora',
+    pauseSending: 'Enviando…',
+    pauseCancel: 'Cancelar',
+    pauseErrReason: 'Escolha o motivo da pausa.',
+    pauseErrNote: 'Conte rapidinho o que aconteceu.',
+    pauseErrSend: 'Não consegui enviar. Confira a internet e tente de novo.',
+    resumeErr: 'Não consegui retomar. Confira a internet e tente de novo.',
+    resumedOk: 'Bom trabalho! Pausa encerrada.',
+    pzAccident: 'Acidente', pzMech: 'Problema no carro', pzTech: 'Câmera / equipamento',
+    pzDisks: 'Discos', pzWeather: 'Clima', pzOther: 'Outro motivo',
     todayClosedT: 'Dia encerrado',
     todayClosedS: 'Check-in {in} · checkout {out}',
     vacT: 'Você está de férias',
@@ -690,6 +746,25 @@ const I18N = {
     todayDoneT: 'Check-in hecho a las {time}',
     todayDoneS: 'Al final del día, acordate del checkout.',
     todayDoneB: 'Terminar el día',
+    pauseB: 'Pausar',
+    pausedT: 'En pausa desde las {time}',
+    resumeB: 'Retomar',
+    checkoutB: 'Checkout',
+    pausePaid: 'El tiempo de pausa cuenta como jornada paga.',
+    pauseTitle: 'Pausar el día',
+    pauseSub: 'Contá qué pasó — el equipo recibe un aviso por e-mail en el momento.',
+    pauseWhat: '¿Qué pasó?',
+    pauseWhatPh: 'Ej: choqué el auto saliendo de la estación de servicio, nadie se lastimó…',
+    pauseGo: 'Pausar ahora',
+    pauseSending: 'Enviando…',
+    pauseCancel: 'Cancelar',
+    pauseErrReason: 'Elegí el motivo de la pausa.',
+    pauseErrNote: 'Contá brevemente qué pasó.',
+    pauseErrSend: 'No pude enviar. Revisá tu conexión e intentá de nuevo.',
+    resumeErr: 'No pude retomar. Revisá tu conexión e intentá de nuevo.',
+    resumedOk: '¡Buen trabajo! Pausa terminada.',
+    pzAccident: 'Accidente', pzMech: 'Problema con el auto', pzTech: 'Cámara / equipos',
+    pzDisks: 'Discos', pzWeather: 'Clima', pzOther: 'Otro motivo',
     todayClosedT: 'Día terminado',
     todayClosedS: 'Check-in {in} · checkout {out}',
     vacT: 'Estás de vacaciones',
@@ -777,6 +852,25 @@ const I18N = {
     todayDoneT: 'Checked in at {time}',
     todayDoneS: 'Remember to check out at the end of the day.',
     todayDoneB: 'End my day',
+    pauseB: 'Pause',
+    pausedT: 'Paused since {time}',
+    resumeB: 'Resume',
+    checkoutB: 'Check out',
+    pausePaid: 'Pause time counts as paid working time.',
+    pauseTitle: 'Pause your day',
+    pauseSub: 'Tell us what happened — the team gets an email right away.',
+    pauseWhat: 'What happened?',
+    pauseWhatPh: 'E.g. minor fender bender leaving the gas station, nobody hurt…',
+    pauseGo: 'Pause now',
+    pauseSending: 'Sending…',
+    pauseCancel: 'Cancel',
+    pauseErrReason: 'Pick the reason for the pause.',
+    pauseErrNote: 'Briefly tell us what happened.',
+    pauseErrSend: "Couldn't send it. Check your connection and try again.",
+    resumeErr: "Couldn't resume. Check your connection and try again.",
+    resumedOk: 'Back on the road — pause ended.',
+    pzAccident: 'Accident', pzMech: 'Vehicle problem', pzTech: 'Camera / equipment',
+    pzDisks: 'Disks', pzWeather: 'Weather', pzOther: 'Other',
     todayClosedT: 'Day closed',
     todayClosedS: 'Check-in {in} · check-out {out}',
     vacT: "You're on vacation",
@@ -855,6 +949,9 @@ const COUNTRIES = {
 // ÍCONES (traço, 24×24)
 // ================================================================
 const ICONS = {
+  pause: '<rect x="6.5" y="5" width="3.8" height="14" rx="1.2"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2"/>',
+  play: '<path d="M7.5 5.5v13l10.5-6.5z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2.2"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
   box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>',
   checkin: '<path d="M12 21.5s-7-6.2-7-11.7a7 7 0 0 1 14 0c0 5.5-7 11.7-7 11.7z"/><path d="m9 9.6 2.1 2.1L15.2 7.6"/>',
@@ -1156,15 +1253,22 @@ async function revalidateSession() {
 function tabFromHash() {
   const h = location.hash.replace('#', '');
   if (!TABS[h]) return '';
-  if (TABS[h].ar && !isAR()) return 'cash';
+  if (TABS[h].ar && !isAR()) return noCash() ? '' : 'cash';
+  if (h === 'cash' && noCash()) return '';
   return h;
 }
+
+/** EUA/Canadá não trabalham com cash (dez/2026): sem aba Cash nem nada ligado a ela. */
+function noCash() { return isNA(); }
+function navTabs() { return NAV.filter(id => !(id === 'cash' && noCash())); }
 function hashFor(tab) { return location.pathname + location.search + (tab === 'home' ? '' : '#' + tab); }
 
 function renderNav() {
   const nav = document.getElementById('tabbar');
   const icons = { home: 'home', assets: 'box', checkin: 'checkin', cash: 'wallet', docs: 'id' };
-  nav.innerHTML = NAV.map(id => {
+  const ids = navTabs();
+  nav.style.gridTemplateColumns = 'repeat(' + ids.length + ', 1fr)';
+  nav.innerHTML = ids.map(id => {
     if (id === 'checkin') {
       return '<button type="button" class="tab tab-main" data-tab="checkin" aria-label="Check-in">' +
         '<span class="fab" id="fab">' + ic('checkin') + '<span class="fab-ok hidden" id="fab-ok">' + ic('check') + '</span></span>' +
@@ -1283,6 +1387,7 @@ function openTab(tab, opts) {
   opts = opts || {};
   if (!TABS[tab]) tab = 'home';
   if (TABS[tab].ar && !isAR()) tab = 'cash';
+  if (tab === 'cash' && noCash()) tab = 'home';   // EUA/Canadá: sem cash
 
   // Tocar de novo na aba atual = volta pro topo (como nos apps); se a página
   // quebrou ao carregar, recarrega.
@@ -1356,7 +1461,7 @@ function setEvent(kind, ts) {
 window.SVApp = {
   // Versão da casca. O driver-embed.js (APP_BUILD_MIN) recarrega app aberto com
   // build menor — é assim que uma mudança aqui chega em quem deixa o app aberto dias.
-  build: '2026-11-12b',
+  build: '2026-12-01p',   // 01p: PAUSE/RESUME na home + sem cash pra EUA/Canadá
   openTab: (tab) => openTab(tab),
   onEmbedEvent(page, evt) {
     if (!evt || !S.session) return;
@@ -1376,6 +1481,8 @@ window.SVApp = {
       }
       console.log('[Driver App] ' + page + ' enviou ' + evt.type + ' — atualizando o resumo');
       setEvent(kind, Date.now());
+      // Checkout fecha a pausa aberta (o backend v6.01 grava a hora do checkout como fim da pausa).
+      if (kind === 'checkout' && getPause()) { setPause(null); S.pauseChangedAt = Date.now(); }
       renderHome();
       // O check-in passa por uma fila (Worker → planilha): espera ela escoar antes de reler.
       clearTimeout(S.refreshTimer);
@@ -1454,6 +1561,11 @@ async function loadSummary(opts) {
   // Obs: a aba Vehicle Issues NÃO entra aqui — cada check-in "parado no
   // mecânico" abre uma linha nova e ninguém fecha (motorista com 15 "abertas"
   // desde julho). O status do veículo vem do último check-in (vs/vi).
+  // Pausa aberta (v6.01): leitura à parte e SEM cache — não entra na conta de "falhou"
+  // (backend antigo não tem getShiftState e isso não pode virar aviso de erro na home).
+  const t0 = Date.now();
+  const shiftP = api({ action: 'getShiftState', email, nocache: '1' })
+    .catch(err => { console.warn('[Driver App] getShiftState indisponível:', String(err)); return null; });
   const parts = await Promise.allSettled([
     api({ action: 'getBase', email }),
     api({ action: 'getDriverHistory', email, days: '40', ...ncHist }),
@@ -1479,6 +1591,12 @@ async function loadSummary(opts) {
       ? ((ok(4).submissions || []).find(s => norm(s.name) === norm(S.session.name)) || {}).timestamp || null
       : (prev.docsAt || null),
   };
+
+  // Servidor manda na pausa (pausou/retomou em outro celular, ou o checkout fechou) — menos se
+  // o motorista pausou/retomou AQUI depois que essa leitura começou.
+  const shift = await shiftP;
+  if (S.gen !== gen) return;
+  if (shift && !(S.pauseChangedAt > t0)) setPause(shift.pause || null);
 
   S.loading = false;
   S.summaryTried = true;
@@ -1614,11 +1732,24 @@ function renderHome() {
   const today = computeToday(sum);
   const fab = document.getElementById('fab');
   const fabOk = document.getElementById('fab-ok');
+  // Pausa aberta (dez/2026) — some quando o dia fecha (checkout).
+  const pz = today.co ? null : getPause();
   // De férias: o botão do check-in não fica pulsando cobrando.
-  if (fab) fab.classList.toggle('pending', !today.ci && !today.co && !vacation);
-  if (fabOk) fabOk.classList.toggle('hidden', !today.ci && !today.co);
+  if (fab) fab.classList.toggle('pending', !today.ci && !today.co && !vacation && !pz);
+  if (fabOk) fabOk.classList.toggle('hidden', !today.ci && !today.co && !pz);
 
-  if (vacation && !today.ci && !today.co) {
+  if (pz) {
+    // Pausado: RESUME (volta a mapear) ou CHECKOUT (não volta mais hoje). O tempo conta como jornada.
+    const at = toDate(pz.at);
+    html += '<div class="today paused today-wide"><div class="today-ic">' + ic('pause') + '</div><div class="today-txt">' +
+      '<div class="today-title">' + esc(t('pausedT', { time: at ? fmtTime(at) : '—' })) + '</div>' +
+      '<div class="today-sub">' + esc(pauseReasonText(pz.reason)) + (pz.note ? ' · ' + esc(pz.note) : '') + '</div></div>' +
+      '<div class="today-btns">' +
+        '<button type="button" class="btn btn-primary" id="pz-resume">' + ic('play') + esc(t('resumeB')) + '</button>' +
+        '<button type="button" class="btn btn-soft" id="pz-checkout">' + ic('stop') + esc(t('checkoutB')) + '</button>' +
+      '</div>' +
+      '<div class="today-note">' + ic('clock') + esc(t('pausePaid')) + '</div></div>';
+  } else if (vacation && !today.ci && !today.co) {
     html += '<div class="today vacation today-wide"><div class="today-ic" aria-hidden="true">🌴</div><div class="today-txt">' +
       '<div class="today-title">' + esc(t('vacT')) + '</div>' +
       '<div class="today-sub">' + esc(t('vacS')) + '</div></div>' +
@@ -1637,7 +1768,11 @@ function renderHome() {
       '<div class="today-title">' + esc(t('todayDoneT', { time: fmtTime(today.ci.t) })) + '</div>' +
       '<div class="today-sub">' + (today.ci.pending ? '<span class="today-sync">' + esc(t('syncing')) + '</span> · ' : '') +
       esc(t('todayDoneS')) + '</div></div>' +
-      '<button type="button" class="btn btn-soft" data-go="checkin">' + esc(t('todayDoneB')) + '</button></div>';
+      // dez/2026: PAUSE (acidente, carro…) ao lado do "Encerrar o dia" (que agora abre direto no checkout)
+      '<div class="today-btns">' +
+        '<button type="button" class="btn btn-warn" id="pz-open">' + ic('pause') + esc(t('pauseB')) + '</button>' +
+        '<button type="button" class="btn btn-soft" id="day-end">' + esc(t('todayDoneB')) + '</button>' +
+      '</div></div>';
   } else {
     html += '<div class="today pending today-wide"><div class="today-ic">' + ic('clock') + '</div><div class="today-txt">' +
       '<div class="today-title">' + esc(t('todayPendingT')) + '</div>' +
@@ -1869,9 +2004,228 @@ function todoRow(level, icon, title, sub, goTab) {
 
 function bindHome() {
   document.querySelectorAll('#home [data-go]').forEach(b => b.addEventListener('click', () => openTab(b.dataset.go)));
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
+  on('pz-open', openPauseSheet);
+  on('pz-resume', resumePause);
+  on('pz-checkout', goCheckout);
+  on('day-end', goCheckout);
   const r = document.getElementById('home-refresh');
   if (r) r.addEventListener('click', () => loadSummary({ force: true }));
   renderRefresh();
+}
+
+// ================================================================
+// PAUSE / RESUME (dez/2026)
+// ================================================================
+// Depois do check-in o motorista pode PAUSAR (acidente, carro, equipamento…): conta o que
+// aconteceu e o time recebe e-mail na hora (backend v6.01, aba "Driver Pauses"). Pausado,
+// a home mostra RETOMAR e CHECKOUT. O tempo de pausa conta como jornada remunerada.
+const PAUSE_REASONS = [
+  { k: 'accident', emo: '🚨', t: 'pzAccident' },
+  { k: 'mech', emo: '🔧', t: 'pzMech' },
+  { k: 'tech', emo: '📷', t: 'pzTech' },
+  { k: 'disks', emo: '💾', t: 'pzDisks' },
+  { k: 'weather', emo: '☁', t: 'pzWeather' },
+  { k: 'other', emo: '📝', t: 'pzOther' },
+];
+const PAUSE_MAX_MS = 20 * 3600000;   // igual ao backend: pausa com mais de 20h não conta como aberta
+
+function pauseKey() { return S.session ? KEYS.pause + String(S.session.email).toLowerCase() : ''; }
+function getPause() {
+  if (!S.session) return null;
+  const p = lsJson(pauseKey(), null);
+  const at = p && toDate(p.at);
+  if (!p || !p.id || !at || Date.now() - at.getTime() > PAUSE_MAX_MS) return null;
+  return p;
+}
+function setPause(p) {
+  if (!S.session) return;
+  if (p && p.id) lsSet(pauseKey(), JSON.stringify({ id: p.id, at: p.at, reason: p.reason, note: p.note || '' }));
+  else lsDel(pauseKey());
+}
+function pauseReasonText(k) {
+  const r = PAUSE_REASONS.find(x => x.k === k) || PAUSE_REASONS[PAUSE_REASONS.length - 1];
+  return r.emo + ' ' + t(r.t);
+}
+
+/** POST pro backend (via Worker em latamace.com). 2 tentativas com o MESMO submissionId (o backend deduplica). */
+async function postApp(payload) {
+  if (!payload.submissionId) {
+    payload.submissionId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : 'app-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      const res = await fetch(API, { method: 'POST', body: JSON.stringify(payload), signal: ctrl.signal });
+      const data = await res.json();
+      if (!data || data.success !== true) throw new Error((data && data.error) || 'resposta inválida');
+      return data;
+    } catch (err) {
+      lastErr = err;
+      console.warn('[Driver App] ' + payload.type + ' tentativa ' + attempt + '/2 falhou:', String(err));
+      if (attempt < 2) await new Promise(r => setTimeout(r, 2500));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr || new Error('falha no envio');
+}
+
+/** Localização só se o celular já deu permissão (o check-in pede) — não abre pergunta nova no susto. */
+async function quickPosition() {
+  try {
+    if (!navigator.geolocation || !navigator.permissions) return null;
+    const p = await navigator.permissions.query({ name: 'geolocation' });
+    if (p.state !== 'granted') return null;
+    return await new Promise(res => navigator.geolocation.getCurrentPosition(
+      pos => res({ lat: pos.coords.latitude, lng: pos.coords.longitude }), () => res(null),
+      { timeout: 6000, maximumAge: 300000, enableHighAccuracy: false }));
+  } catch (e) { return null; }
+}
+
+function appToast(msg) {
+  let el = document.getElementById('app-toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'app-toast';
+    el.className = 'app-toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(S.toastTimer);
+  S.toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+}
+
+function openPauseSheet() {
+  if (!S.session) return;
+  S.pz = S.pz || { reason: '', note: '' };
+  const sheet = document.getElementById('sheet');
+  sheet.innerHTML = '<div class="sheet-grab"></div>' +
+    '<div class="pz-t">' + esc(t('pauseTitle')) + '</div>' +
+    '<div class="pz-s">' + esc(t('pauseSub')) + '</div>' +
+    '<div class="pz-grid" role="radiogroup" aria-label="' + esc(t('pauseTitle')) + '">' +
+      PAUSE_REASONS.map(r => '<button type="button" role="radio" class="pz-opt' + (r.k === 'accident' ? ' accident' : '') +
+        (S.pz.reason === r.k ? ' on' : '') + '" aria-checked="' + (S.pz.reason === r.k) + '" data-pz="' + r.k + '">' +
+        '<span class="pz-emo" aria-hidden="true">' + r.emo + '</span>' + esc(t(r.t)) + '</button>').join('') +
+    '</div>' +
+    '<label class="pz-label" for="pz-note">' + esc(t('pauseWhat')) + '</label>' +
+    '<textarea class="pz-note" id="pz-note" maxlength="2000" placeholder="' + esc(t('pauseWhatPh')) + '">' + esc(S.pz.note) + '</textarea>' +
+    '<div class="pz-paid">' + ic('clock') + esc(t('pausePaid')) + '</div>' +
+    '<div class="pz-err hidden" id="pz-err" role="alert"></div>' +
+    '<button type="button" class="btn btn-primary btn-block" id="pz-go">' + ic('pause') + esc(t('pauseGo')) + '</button>' +
+    '<button type="button" class="wk-later" id="pz-cancel">' + esc(t('pauseCancel')) + '</button>';
+
+  sheet.querySelectorAll('[data-pz]').forEach(b => b.addEventListener('click', () => {
+    S.pz.reason = b.dataset.pz;
+    sheet.querySelectorAll('[data-pz]').forEach(x => {
+      const on = x.dataset.pz === S.pz.reason;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-checked', String(on));
+    });
+    document.getElementById('pz-err').classList.add('hidden');
+  }));
+  document.getElementById('pz-note').addEventListener('input', (e) => { S.pz.note = e.target.value; });
+  document.getElementById('pz-go').addEventListener('click', submitPause);
+  document.getElementById('pz-cancel').addEventListener('click', () => closeSheet());
+  presentSheet();
+}
+
+async function submitPause() {
+  if (S.pzSending || !S.session) return;
+  const err = document.getElementById('pz-err');
+  const showErr = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
+  const note = String(S.pz.note || '').trim();
+  if (!S.pz.reason) return showErr(t('pauseErrReason'));
+  if (note.length < 3) { document.getElementById('pz-note').focus(); return showErr(t('pauseErrNote')); }
+
+  S.pzSending = true;
+  const btn = document.getElementById('pz-go');
+  btn.disabled = true;
+  btn.textContent = t('pauseSending');
+  err.classList.add('hidden');
+  try {
+    const pos = await quickPosition();
+    const s = S.session;
+    const data = await postApp({
+      type: 'pauseShift', driverEmail: s.email, driverName: s.name, country: s.country,
+      reason: S.pz.reason, note: note, lat: pos ? pos.lat : '', lng: pos ? pos.lng : '',
+      clientTime: new Date().toString(), submissionId: S.pz.sid || (S.pz.sid = 'pz-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8)),
+    });
+    setPause(data.pause || { id: 'local', at: new Date().toISOString(), reason: S.pz.reason, note: note });
+    S.pauseChangedAt = Date.now();
+    console.log('[Driver App] pausa registrada: ' + ((data.pause && data.pause.id) || '?') + (data.already ? ' (já estava pausado)' : ''));
+    S.pz = null;
+    closeSheet();
+    renderHome();
+  } catch (e) {
+    console.warn('[Driver App] pausa falhou:', String(e));
+    showErr(t('pauseErrSend'));
+    btn.disabled = false;
+    btn.innerHTML = ic('pause') + esc(t('pauseGo'));
+  } finally {
+    S.pzSending = false;
+  }
+}
+
+async function resumePause() {
+  const pz = getPause();
+  if (!pz || S.pzSending || !S.session) return;
+  S.pzSending = true;
+  const btn = document.getElementById('pz-resume');
+  if (btn) { btn.disabled = true; btn.textContent = t('pauseSending'); }
+  try {
+    await postApp({ type: 'resumeShift', driverEmail: S.session.email, pauseId: pz.id === 'local' ? '' : pz.id });
+    setPause(null);
+    S.pauseChangedAt = Date.now();
+    console.log('[Driver App] pausa encerrada (resume): ' + pz.id);
+    appToast(t('resumedOk'));
+  } catch (e) {
+    console.warn('[Driver App] resume falhou:', String(e));
+    appToast(t('resumeErr'));
+  } finally {
+    S.pzSending = false;
+    renderHome();
+  }
+}
+
+/** "Checkout" / "Encerrar o dia": abre a aba do check-in já no "Terminando o dia". */
+function goCheckout() {
+  openTab('checkin');
+  let tries = 0;
+  clearInterval(S.goCoTimer);
+  S.goCoTimer = setInterval(() => {
+    tries++;
+    let done = false;
+    try {
+      const f = document.querySelector('#view-checkin iframe');
+      if (f && f.contentWindow && typeof f.contentWindow.svGoCheckout === 'function') {
+        f.contentWindow.svGoCheckout();
+        done = true;
+      }
+    } catch (e) { /* iframe ainda carregando */ }
+    if (done || tries > 60) clearInterval(S.goCoTimer);
+  }, 250);
+}
+
+/** Abre o #sheet (perfil ou pausa) com animação + entrada no histórico (o "voltar" fecha). */
+function presentSheet() {
+  const sheet = document.getElementById('sheet');
+  const bg = document.getElementById('sheet-bg');
+  bg.classList.remove('hidden'); sheet.classList.remove('hidden');
+  sheet.scrollTop = 0;
+  // 2 frames: o primeiro aplica o display, o segundo dispara a transição.
+  requestAnimationFrame(() => requestAnimationFrame(() => { bg.classList.add('open'); sheet.classList.add('open'); }));
+  // Entra no histórico: o "voltar" do Android fecha o painel em vez de trocar de aba.
+  // (openSheet é chamado de novo ao trocar idioma — só empilha na primeira vez.)
+  if (!S.sheetOpen) {
+    S.sheetOpen = true;
+    history.pushState({ tab: S.tab, sheet: true }, '', hashFor(S.tab));
+  }
 }
 
 // ---- Mini-mapa (Leaflet + OSM; carregado só quando há coordenadas) ----
@@ -1977,16 +2331,7 @@ function openSheet() {
     logout();
   });
 
-  const bg = document.getElementById('sheet-bg');
-  bg.classList.remove('hidden'); sheet.classList.remove('hidden');
-  // 2 frames: o primeiro aplica o display, o segundo dispara a transição.
-  requestAnimationFrame(() => requestAnimationFrame(() => { bg.classList.add('open'); sheet.classList.add('open'); }));
-  // Entra no histórico: o "voltar" do Android fecha o painel em vez de trocar de aba.
-  // (openSheet é chamado de novo ao trocar idioma — só empilha na primeira vez.)
-  if (!S.sheetOpen) {
-    S.sheetOpen = true;
-    history.pushState({ tab: S.tab, sheet: true }, '', hashFor(S.tab));
-  }
+  presentSheet();
 }
 /** fromHistory=true: já veio do "voltar" (ou é o logout) — não mexe no histórico de novo. */
 function closeSheet(fromHistory) {

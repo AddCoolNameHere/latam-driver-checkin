@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Daily Check-in · Aceolution LATAM</title>
 <!-- Integração com o app do motorista (/app/). Só age com ?app=1. -->
-<script src="../driver-embed.js?v=20261112swap"></script>
+<script src="../driver-embed.js?v=20261201p"></script>
 <link rel="icon" type="image/png" href="../aceolution-globe.png">
 <!-- Aquece as conexões dos hosts críticos: o fetch dos drivers e o mapa
      começam com o handshake TLS já pago (ajuda em 4G ruim). -->
@@ -856,6 +856,20 @@
     </div>
   </div>
 
+  <!-- dez/2026: ops lead do dia — obrigatório no check-in (mapeando ou não).
+       A lista vem da aba "Ops Leads" da Mastersheet (getOpsLeads); país sem
+       ninguém na lista = o card nem aparece, então nada trava até ela ser preenchida. -->
+  <div id="ops-lead-card" class="card hidden">
+    <div class="step-header">
+      <div class="step-num">2</div>
+      <div class="step-title" data-i18n="opsLeadTitle">Ops lead de hoje</div>
+    </div>
+    <select id="ops-lead-select" aria-label="Ops lead">
+      <option value="" data-i18n="opsLeadChoose">-- Escolha o ops lead --</option>
+    </select>
+    <div style="font-size:11px;color:#94A3B8;margin-top:4px;" data-i18n="opsLeadHint">Quem está acompanhando a operação com você hoje</div>
+  </div>
+
   <!-- v5.17: Card "vai mapear hoje?" - aparece após escolher driver -->
   <div id="will-map-card" class="card hidden">
     <div class="step-header">
@@ -1059,7 +1073,8 @@
       <option value="" data-i18n="ssdLoading">Carregando seus discos...</option>
     </select>
     <div id="ssd-manual-wrap" class="hidden" style="margin-top:8px;">
-      <input type="text" id="ssd-manual" data-i18n-placeholder="ssdManualPlaceholder" placeholder="Digite o código do disco">
+      <input type="text" id="ssd-manual" data-i18n-placeholder="ssdManualPlaceholder" placeholder="Digite o código do disco" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-transform:uppercase;font-family:ui-monospace,Menlo,Consolas,monospace;">
+      <div id="ssd-manual-count" style="font-size:11px;margin-top:4px;display:none;"></div>
       <div style="font-size:11px;color:#94A3B8;margin-top:4px;" data-i18n="ssdManualHint">Use só se o disco não está na lista acima</div>
     </div>
   </div>
@@ -1294,6 +1309,13 @@ const I18N = {
     ssdOther: '➕ Outro / não está na lista',
     ssdManualPlaceholder: 'Digite o código do disco',
     ssdManualHint: 'Use só se o disco não está na lista acima',
+    ssdCodeCount: '{n} de 14 caracteres',
+    ssdCodeOk: '✓ Código no formato certo',
+    ssdCodeInvalid: 'O código do disco tem 14 caracteres (letras e números), ex: S6EPNN0X803192',
+    opsLeadTitle: 'Ops lead de hoje',
+    opsLeadChoose: '-- Escolha o ops lead --',
+    opsLeadHint: 'Quem está acompanhando a operação com você hoje',
+    opsLeadRequired: 'Escolha o ops lead de hoje',
     odometerEnd: '🚗 Hodômetro agora (km)',
     // EUA: carro marca milhas — o número vai como digitado, só muda o rótulo
     odometerStartMi: '🚗 Hodômetro agora (mi)',
@@ -1435,6 +1457,13 @@ const I18N = {
     ssdOther: '➕ Otro / no está en la lista',
     ssdManualPlaceholder: 'Escriba el código del disco',
     ssdManualHint: 'Use solo si el disco no está en la lista de arriba',
+    ssdCodeCount: '{n} de 14 caracteres',
+    ssdCodeOk: '✓ Código con el formato correcto',
+    ssdCodeInvalid: 'El código del disco tiene 14 caracteres (letras y números), ej: S6EPNN0X803192',
+    opsLeadTitle: 'Ops lead de hoy',
+    opsLeadChoose: '-- Elija el ops lead --',
+    opsLeadHint: 'Quién acompaña la operación con usted hoy',
+    opsLeadRequired: 'Elija el ops lead de hoy',
     odometerEnd: '🚗 Odómetro ahora (km)',
     odometerStartMi: '🚗 Odómetro ahora (mi)',
     odometerEndMi: '🚗 Odómetro ahora (mi)',
@@ -1571,6 +1600,13 @@ const I18N = {
     ssdOther: '➕ Other / not in the list',
     ssdManualPlaceholder: 'Type the disk code',
     ssdManualHint: 'Only use if the disk is not in the list above',
+    ssdCodeCount: '{n} of 14 characters',
+    ssdCodeOk: '✓ Code format looks right',
+    ssdCodeInvalid: 'The disk code has 14 characters (letters and numbers), e.g. S6EPNN0X803192',
+    opsLeadTitle: "Today's ops lead",
+    opsLeadChoose: '-- Pick the ops lead --',
+    opsLeadHint: 'Who is overseeing the operation with you today',
+    opsLeadRequired: "Pick today's ops lead",
     odometerEnd: '🚗 Odometer now (km)',
     odometerStartMi: '🚗 Odometer now (mi)',
     odometerEndMi: '🚗 Odometer now (mi)',
@@ -1657,6 +1693,7 @@ let state = {
   dnmEndStatus: null,
   dnmDescription: '',
   dnmNote: '',          // nov/2026: texto do motivo pra travel/other
+  opsLead: '',          // dez/2026: ops lead do dia (nome, da aba "Ops Leads")
 };
 let maps = {};
 let destCircle = null;
@@ -1981,7 +2018,106 @@ document.getElementById('driver-select').addEventListener('change', async (e) =>
   state.checkoutGps = null;
   state.checkoutOdoStart = null;
   state.odoWarnAck = null;
+  state.opsLead = '';
+  renderOpsLeads();   // esconde até escolher "Começando o dia"
+  tryGoCheckout();    // app: botão "Checkout" da pausa pediu o "Terminando o dia"
 });
+
+// ================================================================
+// OPS LEAD DO DIA (dez/2026)
+// ================================================================
+// Lista na aba "Ops Leads" da Mastersheet (Nome | País | Ativo), via getOpsLeads.
+// País vazio na linha = vale pra todos. Motorista de país sem ninguém na lista
+// não vê o card nem é cobrado — então o check-in não trava até a lista existir.
+const OPS_LEADS_CACHE_KEY = 'checkin_ops_leads_v1';
+let opsLeadsAll = null;   // null = ainda não carregou
+
+function opsLeadsForDriver() {
+  if (!state.driver || !Array.isArray(opsLeadsAll)) return [];
+  const k = countryKey(state.driver.country);
+  return opsLeadsAll.filter(l => {
+    if (!l || !l.name) return false;
+    const cs = String(l.country || '').split(/[,;\/]/).map(s => s.trim()).filter(Boolean);
+    return !cs.length || cs.some(c => countryKey(c) === k);
+  });
+}
+
+function opsLeadMissing() { return state.mode !== 'checkout' && opsLeadsForDriver().length > 0 && !state.opsLead; }
+
+function focusOpsLead() {
+  const sel = document.getElementById('ops-lead-select');
+  if (!sel) return;
+  sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  sel.style.borderColor = '#DC2626';
+  sel.focus();
+}
+
+function renderOpsLeads() {
+  const card = document.getElementById('ops-lead-card');
+  const sel = document.getElementById('ops-lead-select');
+  if (!card || !sel) return;
+  const leads = opsLeadsForDriver();
+  card.classList.toggle('hidden', !(state.mode === 'checkin' && leads.length > 0));
+  const keep = state.opsLead;
+  sel.innerHTML = '';
+  const ph = document.createElement('option');
+  ph.value = '';
+  ph.setAttribute('data-i18n', 'opsLeadChoose');   // troca de idioma (applyI18n) atualiza
+  ph.textContent = t('opsLeadChoose');
+  sel.appendChild(ph);
+  leads.forEach(l => {
+    const o = document.createElement('option');
+    o.value = l.name;
+    o.textContent = l.name;
+    sel.appendChild(o);
+  });
+  if (keep && leads.some(l => l.name === keep)) sel.value = keep;
+  else state.opsLead = '';
+}
+
+async function loadOpsLeads() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(OPS_LEADS_CACHE_KEY) || 'null');
+    if (Array.isArray(cached)) { opsLeadsAll = cached; renderOpsLeads(); }
+  } catch (e) { /* cache corrompido — ignora */ }
+  try {
+    const res = await fetch(CONFIG.scriptUrl + '?action=getOpsLeads');
+    const data = await res.json();
+    if (!data || data.success !== true || !Array.isArray(data.leads)) throw new Error((data && data.error) || 'getOpsLeads falhou');
+    opsLeadsAll = data.leads;
+    try { localStorage.setItem(OPS_LEADS_CACHE_KEY, JSON.stringify(data.leads)); } catch (e) {}
+    console.log('[Check-in] ops leads: ' + data.leads.length);
+  } catch (err) {
+    // Backend sem o getOpsLeads (antes da v6.01) ou fora do ar: segue sem o campo.
+    console.warn('[Check-in] ops leads indisponíveis:', err);
+    if (!Array.isArray(opsLeadsAll)) opsLeadsAll = [];
+  }
+  renderOpsLeads();
+}
+
+document.getElementById('ops-lead-select').addEventListener('change', (e) => {
+  state.opsLead = e.target.value;
+  e.target.style.borderColor = '';
+});
+
+// ================================================================
+// APP: "Checkout" direto (dez/2026)
+// ================================================================
+// O botão Checkout da pausa (home do /app/) chama svGoCheckout() aqui dentro;
+// se o motorista ainda não foi selecionado, fica pendente até o change do nome.
+let goCheckoutPending = new URLSearchParams(location.search).get('mode') === 'checkout';
+function tryGoCheckout() {
+  if (!goCheckoutPending || !state.driver) return false;
+  goCheckoutPending = false;
+  document.getElementById('mode-card').classList.remove('hidden');
+  if (state.mode !== 'checkout') selectMode('checkout');
+  setTimeout(() => {
+    const card = document.getElementById('checkout-card');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 120);
+  return true;
+}
+window.svGoCheckout = function () { goCheckoutPending = true; tryGoCheckout(); };
 
 /**
  * Usuário escolheu modo: 'checkin' (fluxo completo) ou 'checkout' (form rápido).
@@ -1997,11 +2133,13 @@ function selectMode(mode) {
     document.getElementById('submit-checkout-btn').classList.add('hidden');
     // v5.17: NÃO mostra base-card direto. Primeiro pergunta "vai mapear?"
     document.getElementById('will-map-card').classList.remove('hidden');
+    renderOpsLeads();   // dez/2026: ops lead do dia (some se o país não tem lista)
     // v5.14: pré-carrega lista de SSDs do driver pra usar no dropdown depois
     loadDriverSsds();
     // (loadBase é chamado SÓ depois que driver responder "Sim, vou mapear")
   } else {
     // Modo checkout: esconde tudo do checkin, mostra só card de checkout
+    document.getElementById('ops-lead-card')?.classList.add('hidden');
     document.getElementById('base-card').classList.add('hidden');
     document.getElementById('travel-card')?.classList.add('hidden');
     document.getElementById('origin-card')?.classList.add('hidden');
@@ -2160,12 +2298,14 @@ function onSsdSelectChange() {
   if (select.value === '__manual__') {
     manualWrap.classList.remove('hidden');
     state.ssdSource = 'manual';
-    state.ssdInUse = manualInput.value.trim();
+    state.ssdInUse = ssdNorm(manualInput.value);
+    renderSsdCount();
     manualInput.focus();
   } else {
     manualWrap.classList.add('hidden');
     state.ssdSource = 'dropdown';
     state.ssdInUse = select.value;
+    renderSsdCount();
   }
   validateForm();
 }
@@ -2177,6 +2317,33 @@ function onSsdSelectChange() {
  * gravado, por isso o envio funcionava). Nenhuma das duas bloqueia: quem
  * barra campo obrigatório é o clique em enviar, com o toast explicando o quê.
  */
+
+/*
+ * Código do SSD digitado à mão (dez/2026): 14 caracteres, letras e números
+ * (ex: S6EPNN0X803192) — é o formato de 246 dos 263 discos cadastrados. Os
+ * 10 PHYF… do México têm 18 e continuam valendo. Disco escolhido da lista
+ * não passa por aqui (já está cadastrado, mesmo com código antigo torto).
+ */
+const SSD_LEN = 14;
+function ssdNorm(s) {
+  return String(s || '').toUpperCase().trim()
+    .replace(/^S\/?N\s*[:#-]\s*/, '')   // "S/N: XXXX" colado da etiqueta
+    .replace(/[\s.\-_]/g, '');
+}
+function ssdCodeValid(code) { return /^[A-Z0-9]{14}$/.test(code) || /^[A-Z0-9]{18}$/.test(code); }
+
+/** Contador "12 de 14" embaixo do campo manual; verde quando o formato fecha. */
+function renderSsdCount() {
+  const el = document.getElementById('ssd-manual-count');
+  if (!el) return;
+  const code = state.ssdSource === 'manual' ? state.ssdInUse : '';
+  if (!code) { el.style.display = 'none'; return; }
+  const ok = ssdCodeValid(code);
+  el.textContent = ok ? t('ssdCodeOk') : t('ssdCodeCount').replace('{n}', code.length);
+  el.style.color = ok ? '#15803D' : '#B45309';
+  el.style.fontWeight = '600';
+  el.style.display = 'block';
+}
 
 /** Check-in: hodômetro inicial + disco (obrigatórios do v5.14) preenchidos? */
 function validateForm() {
@@ -2239,8 +2406,14 @@ function setupV514Listeners() {
   const ssdManual = document.getElementById('ssd-manual');
   if (ssdManual) {
     ssdManual.addEventListener('input', e => {
-      state.ssdInUse = e.target.value.trim();
+      state.ssdInUse = ssdNorm(e.target.value);
+      renderSsdCount();
       validateForm();
+    });
+    // Ao sair do campo, mostra o código já limpo (maiúsculo, sem espaço/traço)
+    ssdManual.addEventListener('blur', e => {
+      const v = ssdNorm(e.target.value);
+      if (v && v !== e.target.value) e.target.value = v;
     });
   }
   // Hodômetro final (checkout)
@@ -2481,6 +2654,7 @@ async function submitDidNotMap() {
   const nonVehicle = DNM_NON_VEHICLE.includes(state.dnmReason);
   const note = String(state.dnmNote || '').trim();
   if (state.dnmReason === 'other' && !note) return toast(t('dnmNoteRequired'), 'error');
+  if (opsLeadMissing()) { focusOpsLead(); return toast(t('opsLeadRequired'), 'error'); }
 
   // Pra mech/tech/disks, valida detalhes obrigatórios
   if (!nonVehicle) {
@@ -2536,6 +2710,7 @@ async function submitDidNotMap() {
       expectedEndDate: state.dnmExpectedEnd || '',
       endStatus: state.dnmEndStatus || '',
     } : null,
+    opsLead: state.opsLead || '',       // dez/2026
   };
 
   try {
@@ -3082,6 +3257,15 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
   if (!state.ssdInUse) {
     return toast(t('fillSsd'), 'error');
   }
+  if (state.ssdSource === 'manual' && !ssdCodeValid(state.ssdInUse)) {
+    const m = document.getElementById('ssd-manual');
+    if (m) { m.scrollIntoView({ behavior: 'smooth', block: 'center' }); m.focus(); }
+    return toast(t('ssdCodeInvalid'), 'error', 6000);
+  }
+  if (opsLeadMissing()) {
+    focusOpsLead();
+    return toast(t('opsLeadRequired'), 'error');
+  }
 
   // v5.14: se status é Minor/Critical e detalhes foram abertos, valida
   let issueDetails = null;
@@ -3156,6 +3340,7 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
     ssdInUse: state.ssdInUse,
     ssdSource: state.ssdSource,
     vehicleIssueDetails: issueDetails,  // null se driver não preencheu
+    opsLead: state.opsLead || '',       // dez/2026
   };
   // Pro checkout de hoje conferir o hodômetro final (vale também se o envio cair na fila)
   rememberOdoStart(state.driver.email, state.odometerStart);
@@ -3173,6 +3358,7 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
 
 applyI18n();
 loadDrivers();
+loadOpsLeads();        // dez/2026: ops lead do dia
 setupV514Listeners();  // v5.14: registra handlers dos campos novos
 setupDnmListeners();   // v5.17: handlers do "Did Not Map" flow
 
