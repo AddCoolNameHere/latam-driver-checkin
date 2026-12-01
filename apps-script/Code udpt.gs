@@ -15986,7 +15986,7 @@ function naStateCode_(s, isCa) {
   for (const k in tbl) if (tbl[k] === n) return k;
   return '';
 }
-/** "fort smith" → "Fort Smith", "LOS ANGELES" → "Los Angeles"; "McAllen", "NRH", "St. Louis" ficam como estão. */
+/** "new york" → "New York", "LOS ANGELES" → "Los Angeles"; "McAllen", "NRH", "St. Louis" ficam como estão. */
 function naTitle_(s) {
   s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   if (!/[a-z]/.test(s) && (s.match(/[A-Z]/g) || []).length >= 5) s = s.toLowerCase();
