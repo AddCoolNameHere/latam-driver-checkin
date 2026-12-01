@@ -869,6 +869,9 @@ const EXTRA_NAMES = { argentina: 'AR', colombia: 'CO', brasil: 'BR', brazil: 'BR
   canada: 'CA', canadá: 'CA' };
 Object.assign(NAME_TO_CODE, EXTRA_NAMES);
 const PREFERRED_ORDER = ['AR', 'CO', 'BR', 'PE', 'CL', 'MX'];
+// Pessoa ativa sem país na HR: vai pra aba "Sem país" (sempre a última), nunca uma aba "??".
+// Código com 4 letras pra não colidir com o fallback de 2 letras do countryCodeOf.
+const NO_COUNTRY = 'NONE';
 
 function countryCodeOf(name) {
   // sem acento/caixa: "Canadá" = "canada", "México" = "mexico"
@@ -876,9 +879,10 @@ function countryCodeOf(name) {
   if (NAME_TO_CODE[n]) return NAME_TO_CODE[n];
   // tenta match parcial (ex: "argentina " com sufixos)
   for (const key in NAME_TO_CODE) { if (n.indexOf(key) === 0) return NAME_TO_CODE[key]; }
-  return n ? n.slice(0, 2).toUpperCase() : '??';
+  return n ? n.slice(0, 2).toUpperCase() : NO_COUNTRY;
 }
 function metaOf(code) {
+  if (code === NO_COUNTRY) return { name: t('noCountry'), flag: '🌐', center: [-15, -60], zoom: 3 };
   return COUNTRY_META[code] || { name: code, flag: '🏳️', center: [-15, -60], zoom: 4 };
 }
 // Aliases de EUA/Canadá ("USA", "EUA", "Estados Unidos"…) viram o nome canônico
@@ -949,6 +953,7 @@ const I18N = {
     filterAdded: '{n} área(s) adicionada(s)', filterNoMatch: 'Nenhuma área com esse nome',
     areasWord: 'áreas', noDates: 'sem datas', countAssigned: 'atribuídas', badgeFmt: '{a} atribuições · {d} motoristas',
     areaNotInPlan: 'Essa área não está no plano deste mês (veja em Áreas por país).',
+    noCountry: 'Sem país',
   },
   es: {
     monthLabel: 'Mes (MyMaps)', noMaps: 'Ningún mapa', uploadBtn: 'Subir MyMaps',
@@ -1006,6 +1011,7 @@ const I18N = {
     filterAdded: '{n} área(s) agregada(s)', filterNoMatch: 'Ninguna área con ese nombre',
     areasWord: 'áreas', noDates: 'sin fechas', countAssigned: 'asignadas', badgeFmt: '{a} asignaciones · {d} conductores',
     areaNotInPlan: 'Esa área no está en el plan de este mes (mírala en Áreas por país).',
+    noCountry: 'Sin país',
   },
   en: {
     monthLabel: 'Month (MyMaps)', noMaps: 'No map', uploadBtn: 'Upload MyMaps',
@@ -1063,6 +1069,7 @@ const I18N = {
     filterAdded: '{n} area(s) added', filterNoMatch: 'No area with that name',
     areasWord: 'areas', noDates: 'no dates', countAssigned: 'assigned', badgeFmt: '{a} assignments · {d} drivers',
     areaNotInPlan: 'That area is not in this month plan (see Country Scopes).',
+    noCountry: 'No country',
   },
 };
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || (I18N.pt[key]) || key; }
@@ -1245,6 +1252,8 @@ async function bootData() {
     // Motoristas (aba "Motoristas" do painel + casas no mapa) — modelo por-motorista
     const driversByCountry = {};
     driversList.forEach(d => {
+      // v5.99 (opcional): pessoa fora de campo (paga por nós, nunca faz check-in) não entra no mapa
+      if (!d || d.nonField) return;
       const email = (d.email || '').toLowerCase();
       const code = countryCodeOf(d.country);
       const ci = checkins[d.email] || checkins[email] || null;
@@ -1281,6 +1290,7 @@ async function bootData() {
     // Monta tabs ordenadas (união dos países com VID e/ou motorista)
     const codes = Array.from(new Set(Object.keys(byCountry).concat(Object.keys(driversByCountry))));
     codes.sort((a, b) => {
+      if (a === NO_COUNTRY || b === NO_COUNTRY) return (a === NO_COUNTRY) - (b === NO_COUNTRY);   // "Sem país" sempre por último
       const ia = PREFERRED_ORDER.indexOf(a), ib = PREFERRED_ORDER.indexOf(b);
       if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
       return metaOf(a).name.localeCompare(metaOf(b).name);
@@ -1322,7 +1332,11 @@ function renderTabs() {
     btn.className = 'country-tab' + (tab.code === state.country ? ' active' : '');
     const total = (state.vidsByCountry[tab.code] || []).length;
     const act = activeCountFor(tab.code);
-    btn.innerHTML = `<span class="flag">${tab.flag}</span> ${escapeHtml(tab.name)} <span class="tab-count" title="${act}/${total}">${act}</span>`;
+    // "Sem país": nome traduzido na hora (troca de idioma) e contagem = pessoas, não VIDs
+    const noCountry = tab.code === NO_COUNTRY;
+    const label = noCountry ? t('noCountry') : tab.name;
+    const cnt = noCountry && !total ? (state.driversByCountry[tab.code] || []).length : act;
+    btn.innerHTML = `<span class="flag">${tab.flag}</span> ${escapeHtml(label)} <span class="tab-count" title="${noCountry && !total ? cnt : act + '/' + total}">${cnt}</span>`;
     btn.addEventListener('click', () => switchCountry(tab.code));
     tabs.appendChild(btn);
   });
@@ -1347,10 +1361,13 @@ async function loadCountry(code) {
     if (state.selectMode) toggleSelectMode(false);
     renderDriverLayers(code);
 
-    // Lista de MyMaps do país (storage) + atribuições de áreas (Scope Assignments), em paralelo
+    // Lista de MyMaps do país (storage) + atribuições de áreas (Scope Assignments), em paralelo.
+    // "Sem país" não tem MyMaps nem escopo: não pergunta nada pro backend.
+    const noCountry = code === NO_COUNTRY;
     const [mapsList] = await Promise.all([
-      state.maps[code] ? Promise.resolve(state.maps[code]) : MapStore.list(code).catch(() => []),
-      loadAssignments(code),
+      state.maps[code] ? Promise.resolve(state.maps[code])
+        : noCountry ? Promise.resolve([]) : MapStore.list(code).catch(() => []),
+      noCountry ? Promise.resolve(state.assignments[code] = []) : loadAssignments(code),
     ]);
     state.maps[code] = mapsList;
     buildMonthSelect(code);
@@ -2768,7 +2785,7 @@ function populateDriverSelect(selectedEmail) {
   sorted.forEach(d => {
     if (d.country !== last) {
       group = document.createElement('optgroup');
-      group.label = d.country;
+      group.label = d.country || t('noCountry');
       sel.appendChild(group);
       last = d.country;
     }
