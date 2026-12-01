@@ -1085,7 +1085,9 @@ function canonDriversByCountry(byCountry) {
   const out = {};
   Object.keys(byCountry).forEach(c => {
     const key = canonCountry(c);
-    const list = Array.isArray(byCountry[c]) ? byCountry[c] : [];
+    // v5.99 (opcional): pessoa fora de campo (nonField) não aparece no dropdown; país vazio = sem optgroup
+    const list = (Array.isArray(byCountry[c]) ? byCountry[c] : []).filter(d => d && !d.nonField);
+    if (!list.length) return;
     out[key] = (out[key] || []).concat(list.map(d =>
       (d && d.country) ? Object.assign({}, d, { country: canonCountry(d.country) }) : d));
   });

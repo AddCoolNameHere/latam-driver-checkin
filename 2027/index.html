@@ -942,6 +942,37 @@ const exitBadge = d => d.exit ? `<span class="badge ex ${d.exit === 'empty' || d
 const exitRank = d => ({ good: 0, project: 0, backup: 1, voluntary: 1, regular: 2 })[d.exit] ?? 3;
 /** "JohnSmith" (nome colado na planilha dos EUA) → "John Smith"; nome com espaço fica como está. */
 const tidyName = n => (/\s/.test(n || '') || !/[a-z][A-Z]/.test(n || '')) ? n : String(n).replace(/([a-z])([A-Z])/g, '$1 $2');
+/** Mesma pessoa 2x na HR Global (mesmo e-mail, ou mesmo nome + país): fica 1 linha só.
+ *  Rede de segurança — o backend também tira os duplicados. Entre as cópias fica a "melhor":
+ *  ativa > com decisão > com coordenada > com e-mail (empate: a 1ª linha da planilha).
+ *  Exceção: 2 INATIVOS com e-mails diferentes e mesmo nome = 2 pessoas (histórico grande dos EUA). */
+function dedupePeople(list) {
+  const score = o => (o.inactive ? 0 : 8) + (o.decision ? 4 : 0) + (o.hasGeo ? 2 : 0) + (o.email ? 1 : 0);
+  const out = [], idx = {};
+  list.forEach(o => {
+    const ek = o.email ? 'e:' + String(o.email).trim().toLowerCase() : '';
+    const nk = norm(o.name).replace(/[^a-z0-9]+/g, '');   // "JohnSmith" = "John Smith"
+    const nmk = nk ? 'n:' + nk + '|' + (o.cc || '') : '';
+    let hit = (ek && idx[ek] != null) ? idx[ek] : null;
+    if (hit == null && nmk && idx[nmk] != null) {
+      const p = out[idx[nmk]];
+      if (!(o.wasInactive && p.wasInactive && o.email && p.email)) hit = idx[nmk];
+    }
+    if (hit == null) hit = out.push(o) - 1;
+    else {
+      const keep = score(o) > score(out[hit]) ? o : out[hit], drop = keep === o ? out[hit] : o;
+      // a cópia que fica herda a coordenada/vaga da outra quando não tem (não some do mapa nem da cobertura)
+      if (!keep.hasGeo && drop.hasGeo) { keep.lat = drop.lat; keep.lng = drop.lng; keep.hasGeo = true; }
+      if (!keep.slot && drop.slot) keep.slot = drop.slot;
+      out[hit] = keep;
+    }
+    if (ek && idx[ek] == null) idx[ek] = hit;
+    if (nmk && idx[nmk] == null) idx[nmk] = hit;
+  });
+  const dup = list.length - out.length;
+  if (dup && dedupePeople.logged !== dup) { dedupePeople.logged = dup; console.log('[Plano 2027] ' + dup + ' pessoa(s) duplicada(s) na HR Global juntada(s)'); }
+  return out;
+}
 
 function buildModel() {
   const d = DATA || {};
@@ -956,7 +987,8 @@ function buildModel() {
   slots.forEach(s => { s.loc = matchLoc(s, scope); if (s.loc) s.loc.slots.push(s); if (s.email) slotByEmail[s.email] = s; });
 
   const decs = d.decisions || {};
-  const drivers = (d.drivers || []).map(x => {
+  // v5.99 (opcional): pessoa fora de campo (paga por nós, nunca mapeia) não entra no plano
+  const drivers = dedupePeople((d.drivers || []).filter(x => x && !x.nonField).map(x => {
     const dc = decs[String(x.key).toLowerCase()] || {};
     const o = Object.assign({}, x, { decision: dc.decision || '', target: dc.target || '', note: dc.note || '', decAt: dc.at || '', decBy: dc.by || '' });
     o.hasGeo = isNum(o.lat) && isNum(o.lng);
@@ -967,7 +999,7 @@ function buildModel() {
     o.inactive = o.wasInactive && o.decision !== 'rehire';   // chamado de volta entra no plano como ativo
     o.slot = (o.email && slotByEmail[o.email]) || null;
     return o;
-  });
+  }));
   const geoByCc = {};
   scope.forEach(l => { if (l.hasGeo) (geoByCc[l.cc] = geoByCc[l.cc] || []).push(l); });
   drivers.forEach(dr => {

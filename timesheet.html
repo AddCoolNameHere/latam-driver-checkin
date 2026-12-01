@@ -171,6 +171,12 @@ table.pay .ui-confirm button { height:24px; padding:0 8px; font-size:12px; }
 .ace-field label { display:block; font-size:13px; font-weight:500; color:var(--c-text); margin-bottom:6px; }
 .ace-field select { height:36px; padding:0 12px; border:1px solid var(--c-border-strong); border-radius:8px; font:400 14px var(--font-sans); background:var(--c-surface); color:var(--c-text); min-width:280px; box-shadow:var(--shadow-xs); transition:border-color .15s, box-shadow .15s; }
 .ace-field select:focus { outline:none; border-color:var(--c-accent); box-shadow:0 0 0 3px var(--ring); }
+/* aviso "X motoristas da América do Norte ficam fora da ACE" */
+.ace-na-note { display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--c-text-muted); margin:-6px 0 14px; }
+.ace-na-note svg { display:block; flex-shrink:0; color:var(--c-text-dim); }
+.ace-na-note[hidden] { display:none; }
+/* valor/hora vindo da HR Global (backend v5.99, opcional): só um sublinhado pontilhado + tooltip */
+.rate-hrg { border-bottom:1px dotted var(--c-text-dim); cursor:help; }
 .ace-result { margin-top:14px; font-size:13px; }
 .ace-result:empty { display:none; }
 .ace-result table { width:100%; border-collapse:separate; border-spacing:0; margin-top:10px; font-size:13px; border:1px solid var(--sv-line); border-radius:10px; overflow:hidden; }
@@ -341,6 +347,7 @@ table.pay .ui-confirm button { height:24px; padding:0 8px; font-size:12px; }
     <div class="ace-panel" id="ace-panel" style="display:none;">
       <h2><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Z"/><path d="M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><span id="ace-title">Sincronizar com a LATAM Timesheet ACE</span></h2>
       <p class="sub" id="ace-sub">Grava a coluna "Hrs Worked" da aba da quinzena que você escolher. A aba precisa já existir na ACE.</p>
+      <div class="ace-na-note" id="ace-na-note" hidden></div>
       <div class="ace-row">
         <div class="ace-field">
           <label id="ace-tab-label">Aba da quinzena na ACE</label>
@@ -370,6 +377,7 @@ const ICON = {
   plus:'<path d="M12 5v14M5 12h14"/>',
   inbox:'<path d="M3 12h5l2 3h4l2-3h5"/><path d="M5 12V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6"/>',
   spinner:'<path d="M12 3a9 9 0 1 0 9 9" />',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>',
 };
 function svgIcon(name, size, sw) { return '<svg width="'+(size||19)+'" height="'+(size||19)+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(sw||1.9)+'" stroke-linecap="round" stroke-linejoin="round">'+(ICON[name]||'')+'</svg>'; }
 
@@ -402,6 +410,9 @@ function canonCountry(c) {
   const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   return COUNTRY_ALIASES[k] || c;
 }
+// A LATAM Timesheet ACE é só LATAM: EUA/Canadá ficam fora do "Sincronizar com a ACE"
+// (continuam na tabela do payroll). Quem não tem país (ex.: pessoa fora de campo) continua indo.
+function isNorthAmerica(c) { const k = canonCountry(c); return k === 'United States' || k === 'Canada'; }
 
 const I18N = {
   pt: {
@@ -428,6 +439,9 @@ const I18N = {
     aceMatched:'casaram', aceWritten:'gravados', aceNotInTab:'não estão na aba',
     aceDryOk:'Prévia (nada gravado). Confira o de→para e clique em Gravar.',
     aceWroteOk:'Gravado na ACE!', aceConfirmWrite:'Gravar {n} horas na aba "{tab}" da ACE?',
+    aceNaOut1:'1 motorista da América do Norte fica fora da ACE (a ACE é só LATAM).',
+    aceNaOutN:'{n} motoristas da América do Norte ficam fora da ACE (a ACE é só LATAM).',
+    rateHrGlobal:'Valor/hora da HR Global',
     catReembolso:'Reembolso', catBonus:'Bônus', catDesconto:'Desconto', catOutro:'Outro',
     modalTitle:'Adicionar valor extra', modalCategory:'Categoria', modalCustomCat:'Nome da categoria',
     modalAmount:'Valor (USD)', modalNote:'Observação (opcional)',
@@ -460,6 +474,9 @@ const I18N = {
     aceMatched:'coincidieron', aceWritten:'escritos', aceNotInTab:'no están en la pestaña',
     aceDryOk:'Vista previa (nada escrito). Revisa el de→para y haz clic en Escribir.',
     aceWroteOk:'¡Escrito en la ACE!', aceConfirmWrite:'¿Escribir {n} horas en la pestaña "{tab}" de la ACE?',
+    aceNaOut1:'1 conductor de Norteamérica queda fuera de la ACE (la ACE es solo LATAM).',
+    aceNaOutN:'{n} conductores de Norteamérica quedan fuera de la ACE (la ACE es solo LATAM).',
+    rateHrGlobal:'Valor/hora de la HR Global',
     catReembolso:'Reembolso', catBonus:'Bono', catDesconto:'Descuento', catOutro:'Otro',
     modalTitle:'Agregar valor extra', modalCategory:'Categoría', modalCustomCat:'Nombre de la categoría',
     modalAmount:'Valor (USD)', modalNote:'Observación (opcional)',
@@ -492,6 +509,9 @@ const I18N = {
     aceMatched:'matched', aceWritten:'written', aceNotInTab:'not in tab',
     aceDryOk:'Preview (nothing written). Check the from→to and click Write.',
     aceWroteOk:'Written to the ACE!', aceConfirmWrite:'Write {n} hours to tab "{tab}" in the ACE?',
+    aceNaOut1:'1 North America driver is left out of the ACE (the ACE is LATAM only).',
+    aceNaOutN:'{n} North America drivers are left out of the ACE (the ACE is LATAM only).',
+    rateHrGlobal:'Hourly rate from HR Global',
     catReembolso:'Reimbursement', catBonus:'Bonus', catDesconto:'Deduction', catOutro:'Other',
     modalTitle:'Add adjustment', modalCategory:'Category', modalCustomCat:'Category name',
     modalAmount:'Amount (USD)', modalNote:'Note (optional)',
@@ -601,6 +621,7 @@ function applyI18n() {
   setTxt('th-reimb', i.thReimb); setTxt('th-ded', i.thDed); setTxt('th-total', i.thTotal);
   setTxt('ace-title', i.aceTitle); setTxt('ace-sub', i.aceSub);
   setTxt('ace-tab-label', i.aceTabLabel); setTxt('ace-preview-txt', i.acePreview); setTxt('ace-write-txt', i.aceWrite);
+  updateAceNaNote();
   const fc = document.getElementById('f-country'); if (fc.options.length) fc.options[0].textContent = i.allCountries;
   document.documentElement.lang = currentLang;
   updateNote();
@@ -671,7 +692,7 @@ function renderTable() {
         <td><span class="country-dot" style="background:${color};"></span>${escapeHtml(d.country || '—')}<div style="margin-top:3px;"><span class="src-pill${srcCls}">${escapeHtml(src)}</span></div></td>
         <td class="num">${hoursCell}</td>
         <td class="num">${tsCell}</td>
-        <td class="num">${fmtRate(r.rate)}</td>
+        <td class="num">${d.rateSource === 'hr-global' ? `<span class="rate-hrg" title="${escapeHtml(i.rateHrGlobal)}">${fmtRate(r.rate)}</span>` : fmtRate(r.rate)}</td>
         <td class="num"><span class="money">${fmtMoney(r.base)}</span></td>
         <td class="num">${r.reimb ? `<span class="money pos">${fmtMoney(r.reimb)}</span>` : '<span style="color:var(--c-text-dim);">—</span>'}</td>
         <td class="num">${r.ded ? `<span class="money neg">${fmtMoney(r.ded)}</span>` : '<span style="color:var(--c-text-dim);">—</span>'}</td>
@@ -720,6 +741,7 @@ async function loadData(forceRefresh) {
     buildFilters();
     hideState();
     applyFilters();
+    updateAceNaNote();
     if (isSuperAdmin) { document.getElementById('ace-panel').style.display = ''; loadAceTabs(); }
   } catch (err) {
     console.error('[Payroll] erro:', err);
@@ -859,10 +881,20 @@ async function loadAceTabs() {
 function aceRows() {
   // horas FINAIS (após edições) + reembolso/desconto por nome, só quem tem nome.
   // ded é negativo no nosso sistema → mando o abs (a ACE subtrai a Deduction).
-  return state.drivers.filter(d => d.name).map(d => {
+  // EUA/Canadá ficam fora (a ACE é só LATAM; eles apareciam como "não estão na aba").
+  return state.drivers.filter(d => d.name && !isNorthAmerica(d.country)).map(d => {
     const r = computeRow(d);
     return { name: d.name, hours: r.hours, reimb: r.reimb, ded: Math.abs(r.ded) };
   });
+}
+function updateAceNaNote() {
+  const el = document.getElementById('ace-na-note');
+  if (!el) return;
+  const n = state.drivers.filter(d => d.name && isNorthAmerica(d.country)).length;
+  el.hidden = !n;
+  if (!n) { el.innerHTML = ''; return; }
+  const i = t();
+  el.innerHTML = svgIcon('info', 14, 2) + '<span>' + escapeHtml(n === 1 ? i.aceNaOut1 : i.aceNaOutN.replace('{n}', n)) + '</span>';
 }
 async function aceSync(confirm) {
   const i = t();

@@ -144,12 +144,14 @@ const COUNTRIES = [
   { key: 'United States', flag: '🇺🇸' }, { key: 'Canada', flag: '🇨🇦' },
 ];
 // EUA/Canadá: aliases ("USA", "EUA", "Estados Unidos"…) viram o nome canônico na
-// ingestão, pra chips/optgroups não rachar. LATAM fica como veio.
+// ingestão, pra chips/optgroups não rachar. LATAM: só a grafia com acento/português vira a
+// chave de COUNTRIES (a SSD Tracking mistura "México" e "Mexico" → o chip do México sumia).
 const COUNTRY_ALIASES = {
   'united states': 'United States', 'united states of america': 'United States',
   'usa': 'United States', 'us': 'United States', 'u.s.': 'United States', 'u.s.a.': 'United States',
   'estados unidos': 'United States', 'eua': 'United States', 'eeuu': 'United States', 'ee.uu.': 'United States',
   'canada': 'Canada',
+  'mexico': 'Mexico', 'brasil': 'Brazil', 'peru': 'Peru', 'colombia': 'Colombia',
 };
 function canonCountry(c) {
   if (c == null) return c;
@@ -317,7 +319,9 @@ async function loadData(force) {
 
 /* Junta índices que todas as abas usam. */
 function prepare(res) {
-  const D = { disks: res.disks || [], events: res.events || [], swaps: res.swaps || [], drivers: res.drivers || [], generatedAt: res.generatedAt };
+  // v5.99 (opcional): pessoa fora de campo (nonField) não confirma disco — fora da lista de motoristas
+  const drivers = (res.drivers || []).filter(d => d && !d.nonField);
+  const D = { disks: res.disks || [], events: res.events || [], swaps: res.swaps || [], drivers: drivers, generatedAt: res.generatedAt };
   [D.disks, D.events, D.swaps, D.drivers].forEach(list => list.forEach(x => { if (x && x.country) x.country = canonCountry(x.country); }));
   D.driverBy = {};
   D.drivers.forEach(d => { D.driverBy[d.email] = d; });
