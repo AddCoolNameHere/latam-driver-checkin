@@ -194,10 +194,10 @@ function doGet(e) {
       // o app dos motoristas faz login por essa lista e mostra "de férias".
       // Chave v2: a lista mudou de formato, não reaproveita o cache antigo.
       const cache = CacheService.getScriptCache();
-      const cached = cache.get('checkin_drivers_v2');
+      const cached = cache.get('checkin_drivers_v3');
       if (cached) return jsonResponse({ success: true, drivers: JSON.parse(cached), cached: true });
       const drivers = getActiveDrivers(true, true);
-      try { cache.put('checkin_drivers_v2', JSON.stringify(drivers), 1800); } catch (e) {}
+      try { cache.put('checkin_drivers_v3', JSON.stringify(drivers), 1800); } catch (e) {}
       return jsonResponse({ success: true, drivers: drivers });
     }
 
@@ -330,7 +330,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.98',   // v5.98: América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + NA nos relatórios/folha/payroll + inativos NA na HR Global + rota POST do Plano 2027 (mapas/decisões)
+        version: 'v5.99',   // v5.99: relatórios NA (10h30 NJ) + não-campo fora da operação + correção automática da planilha dos EUA + dedupe HR Global + payroll NA (valor da HR Global, sem autofill antes do início) + ACE sem NA + cache do portal + Ramp robusto · v5.98: América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + NA nos relatórios/folha/payroll + inativos NA na HR Global + rota POST do Plano 2027 (mapas/decisões)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -343,6 +343,7 @@ function doGet(e) {
                     'POST analyzeDriver', 'POST saveVehicleIssue', 'POST assetWeekly',
                     'POST savePMONote', 'POST editPMONote', 'POST deletePMONote',
                     'POST submitArgentinaCash', 'POST submitDriverDocs', 'POST updateAuthUsers',
+                    'previewDailyReport', 'previewNaDailyReport', 'previewNaWeeklyReport',
                     'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'writeAceHours', 'POST writeAceHoursManual',
                     'getPayrollAdjustments', 'POST savePayrollAdjustment', 'POST deletePayrollAdjustment',
                     'getCrimeOverlay',
@@ -14731,7 +14732,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v5.98';
+const P27_V_ = 'v5.99';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -16577,7 +16578,7 @@ function syncPortalHr_(opts) {
       sh.setFrozenRows(1);
       props.setProperty(PORTAL_HR.hashKey, hash);
       log.wrote = true;
-      try { CacheService.getScriptCache().remove('checkin_drivers_v2'); } catch (e) {}   // login do app vê a mudança já
+      try { CacheService.getScriptCache().remove('checkin_drivers_v3'); } catch (e) {}   // login do app vê a mudança já
     }
     props.setProperty(PORTAL_HR.syncedKey, String(Date.now()));
 
