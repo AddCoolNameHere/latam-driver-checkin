@@ -321,6 +321,214 @@
     #map { min-height: 280px; }
     table.aging-table tbody tr:hover td { background: transparent !important; }
   }
+
+  /* ---------- REGIÃO: LATAM | América do Norte ---------- */
+  .report-side { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+  .region-switch {
+    display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px;
+    background: var(--c-bg-tint); border: 1px solid var(--sv-line, var(--c-border));
+  }
+  .region-switch button {
+    border: 0; background: none; cursor: pointer; white-space: nowrap;
+    padding: 6px 12px; border-radius: 7px;
+    font-family: inherit; font-size: 13px; font-weight: 500; color: var(--c-text-muted);
+    transition: background .12s, color .12s;
+  }
+  .region-switch button:hover { color: var(--c-text); }
+  .region-switch button.on { background: var(--c-surface); color: var(--c-text); box-shadow: var(--shadow-xs); }
+  .region-switch button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+
+  /* ---------- AMÉRICA DO NORTE (base: Plano 2027) ----------
+     Cores das séries (validadas p/ daltonismo, claro e escuro): nossos = azul, a contratar = âmbar,
+     ex-motoristas bons pra chamar = verde-azulado. As mesmas no gráfico, na lista, na tabela e no mapa. */
+  .na-view { --na-ours: #2563EB; --na-gap: #D97706; --na-pool: #0D9488; }
+  [data-theme="dark"] .na-view { --na-ours: #3B82F6; }
+  .na-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+  .na-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+    border-radius: 8px; border: 1px solid var(--sv-line, var(--c-border)); background: var(--c-surface);
+    font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--c-text-muted); white-space: nowrap;
+  }
+  .na-pill .ui-ico { width: 14px; height: 14px; }
+  .na-pill.is-warn { color: var(--c-warn); border-color: color-mix(in srgb, var(--c-warn) 40%, var(--c-border)); }
+  .na-pill select { border: 0; background: transparent; font: inherit; color: var(--c-text); cursor: pointer; padding: 0 2px; }
+  .na-pill select:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: 4px; }
+  a.na-pill { text-decoration: none; color: var(--c-text); }
+  a.na-pill:hover, button.na-pill:hover { border-color: var(--c-border-strong); }
+  button.na-pill { cursor: pointer; color: var(--c-text); }
+  .na-spin {
+    display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;
+    border: 2px solid color-mix(in srgb, var(--c-text) 15%, transparent); border-top-color: var(--c-text);
+    animation: spin .7s linear infinite;
+  }
+  .na-loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 72px 20px; text-align: center; }
+  .na-loading-t { font-size: 15px; font-weight: 600; color: var(--c-text); letter-spacing: -0.01em; }
+  .na-loading-s { font-size: 12.5px; color: var(--c-text-muted); max-width: 460px; line-height: 1.5; }
+  .na-loading-s b { color: var(--c-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .na-progress { width: min(360px, 80%); height: 6px; border-radius: 999px; background: var(--c-bg-tint); overflow: hidden; }
+  .na-progress > div { height: 100%; width: 4%; background: var(--c-primary); border-radius: inherit; transition: width .25s linear; }
+  .na-banner {
+    display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 12px 14px;
+    border-radius: 10px; font-size: 13px; line-height: 1.5;
+    border: 1px solid color-mix(in srgb, var(--c-warn) 40%, var(--c-border));
+    background: color-mix(in srgb, var(--c-warn) 7%, var(--c-surface)); color: var(--c-text);
+  }
+  .na-banner .ui-ico { width: 16px; height: 16px; color: var(--c-warn); flex-shrink: 0; margin-top: 2px; }
+  .na-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
+  .na-empty p { font-size: 13px; color: var(--c-text-muted); max-width: 520px; line-height: 1.5; }
+
+  /* KPI de trimestres */
+  .na-quarters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 2px; }
+  .na-q { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .na-q-l { font-size: 11.5px; font-weight: 500; color: var(--c-text-muted); }
+  .na-q-v { font-size: 22px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; color: var(--c-text); }
+  .na-q.is-zero .na-q-v { color: var(--c-text-dim); }
+  .na-q-bar { display: block; height: 4px; border-radius: 999px; background: var(--c-bg-tint); overflow: hidden; }
+  .na-q-bar i { display: block; height: 100%; background: var(--na-gap); border-radius: inherit; }
+
+  /* destaques */
+  .na-insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .na-ins {
+    display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid var(--sv-line, var(--c-border)); background: var(--c-surface); box-shadow: var(--shadow-xs);
+    font-size: 13px; line-height: 1.5; color: var(--c-text-muted);
+  }
+  .na-ins b { color: var(--c-text); font-weight: 600; }
+  .na-ins-ico { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex-shrink: 0; }
+  .na-ins-ico .ui-ico { width: 15px; height: 15px; }
+  .na-ins--warn .na-ins-ico { background: color-mix(in srgb, var(--na-gap) 14%, transparent); color: var(--na-gap); }
+  .na-ins--danger .na-ins-ico { background: color-mix(in srgb, var(--c-danger) 10%, transparent); color: var(--c-danger); }
+  .na-ins--info .na-ins-ico { background: color-mix(in srgb, var(--na-ours) 12%, transparent); color: var(--na-ours); }
+  .na-ins--success .na-ins-ico { background: color-mix(in srgb, var(--na-pool) 13%, transparent); color: var(--na-pool); }
+
+  /* gráfico mês a mês (1 eixo: motoristas; nossos + a contratar = demanda) */
+  .na-legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--c-text-muted); padding: 0 20px 8px; }
+  .na-legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .na-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .na-legend i.dot { border-radius: 50%; }
+  .na-chart { position: relative; padding: 0 20px 14px; }
+  .na-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .na-grid line { stroke: var(--sv-line-2, var(--c-border)); stroke-width: 1; }
+  .na-axis text { fill: var(--c-text-muted); font-size: 11px; font-family: var(--font-sans); }
+  .na-bar-ours { fill: var(--na-ours); }
+  .na-bar-gap { fill: var(--na-gap); }
+  .na-chart .is-hover { opacity: .78; }
+  .na-hit { fill: transparent; }
+  .na-peak { fill: var(--c-text); font-size: 11.5px; font-weight: 600; font-family: var(--font-sans); }
+  .na-tip {
+    position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
+    transform: translate(-50%, calc(-100% - 8px));
+    background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-border); border-radius: 10px;
+    box-shadow: var(--shadow-md); padding: 9px 11px; font-size: 12px;
+  }
+  .na-tip b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .na-tip div { display: flex; align-items: center; gap: 6px; line-height: 1.7; color: var(--c-text-muted); }
+  .na-tip div span { margin-left: auto; padding-left: 14px; color: var(--c-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .na-tip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+  /* quando começar a recrutar */
+  .na-tl { padding: 0 20px 4px; }
+  .na-tl-row {
+    display: grid; grid-template-columns: 116px minmax(0, 1fr) 34px 82px; align-items: center; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid var(--sv-line-2, var(--c-border));
+  }
+  .na-tl-row:last-child { border-bottom: 0; }
+  .na-tl-m b { display: block; font-size: 13.5px; font-weight: 600; color: var(--c-text); text-transform: capitalize; }
+  .na-tl-m span { font-size: 11.5px; color: var(--c-text-muted); }
+  .na-tl-bar { height: 10px; }
+  .na-tl-bar i { display: block; height: 100%; background: var(--na-gap); border-radius: 0 4px 4px 0; min-width: 3px; }
+  .na-tl-v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c-text); }
+  .na-tl-f { text-align: right; }
+  .na-note { font-size: 12px; color: var(--c-text-muted); padding: 10px 20px 16px; line-height: 1.55; }
+
+  /* mapa NA */
+  #na-map { flex: 1; min-height: 380px; background: var(--c-bg); border-radius: 10px; }
+  #na-map .leaflet-bar { border: 1px solid var(--c-border) !important; border-radius: 8px !important; box-shadow: var(--shadow-sm) !important; overflow: hidden; }
+  #na-map .leaflet-bar a { background: var(--c-surface); color: var(--c-text); border-bottom-color: var(--c-border); width: 28px; height: 28px; line-height: 28px; }
+  #na-map .leaflet-bar a:hover { background: var(--c-bg); }
+  #na-map .leaflet-tooltip {
+    background: var(--c-surface); color: var(--c-text);
+    border: 1px solid var(--c-border); border-radius: 10px;
+    box-shadow: var(--shadow-md); padding: 10px 12px; font-family: var(--font-sans);
+  }
+  #na-map .leaflet-tooltip-top::before { border-top-color: var(--c-surface); }
+  .na-num { background: none; border: 0; }
+  .na-num span {
+    position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); pointer-events: none;
+    color: #fff; font: 700 11px/1 var(--font-sans, system-ui), sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.45);
+  }
+
+  /* tabela por área (estado → áreas → detalhe) */
+  .na-tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .na-chip {
+    border: 1px solid var(--c-border); background: var(--c-surface); border-radius: 999px; padding: 4px 10px;
+    font-family: inherit; font-size: 12.5px; color: var(--c-text-muted); cursor: pointer; white-space: nowrap;
+  }
+  .na-chip:hover { border-color: var(--c-border-strong); }
+  .na-chip.on { border-color: var(--c-primary); color: var(--c-primary); background: color-mix(in srgb, var(--c-primary) 8%, var(--c-surface)); font-weight: 500; }
+  [data-theme="dark"] .na-chip.on { color: var(--c-primary-dark); }
+  .na-chip .n { color: var(--c-text-dim); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .na-chip:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 1px; }
+  table.na-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.na-table th {
+    text-align: left; padding: 9px 8px; font-size: 12px; font-weight: 500; color: var(--c-text-muted); white-space: nowrap;
+    border-top: 1px solid var(--sv-line, var(--c-border)); border-bottom: 1px solid var(--sv-line, var(--c-border));
+  }
+  table.na-table td { padding: 8px; border-bottom: 1px solid var(--sv-line-2, var(--c-border)); font-variant-numeric: tabular-nums; color: var(--c-text); vertical-align: middle; }
+  table.na-table th:first-child, table.na-table td:first-child { padding-left: 20px; }
+  table.na-table th:last-child, table.na-table td:last-child { padding-right: 20px; }
+  table.na-table th.na-m, table.na-table td.na-m { padding: 6px 1px; text-align: center; width: 34px; }
+  table.na-table th.na-m { text-transform: capitalize; }
+  table.na-table td.is-zero { color: var(--c-text-dim); }
+  table.na-table td.na-hire { font-weight: 600; }
+  tr.na-st, tr.na-loc { cursor: pointer; transition: background .12s; }
+  tr.na-st td { font-weight: 500; }
+  tr.na-st:hover td, tr.na-loc:hover td { background: var(--c-bg); }
+  tr.na-loc td:first-child { padding-left: 42px; }
+  tr.na-loc.is-covered td { color: var(--c-text-dim); }
+  tr.na-st:focus-visible, tr.na-loc:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+  tr.na-detail td { background: var(--c-bg); padding: 14px 20px 6px 42px; }
+  tr.na-total td { background: var(--c-bg); font-weight: 600; border-bottom: none; }
+  .na-car { display: inline-block; width: 16px; color: var(--c-text-muted); font-weight: 400; }
+  .na-sub { font-size: 12px; color: var(--c-text-muted); font-weight: 400; margin-left: 4px; }
+  .na-heat { display: inline-block; min-width: 26px; padding: 3px 0; border-radius: 5px; font-size: 12px; font-weight: 500; }
+  .na-dot { color: var(--c-text-dim); }
+  .na-detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 24px; }
+  .na-detail-grid h4 {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+    font-size: 11.5px; font-weight: 600; color: var(--c-text-muted); text-transform: uppercase; letter-spacing: .04em;
+  }
+  .na-detail-grid ul { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+  .na-detail-grid p { font-size: 13px; margin-bottom: 12px; }
+  .na-pool li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .na-mix { padding: 14px 20px 18px; border-top: 1px solid var(--sv-line, var(--c-border)); }
+  .na-mix-t { font-size: 12.5px; font-weight: 500; color: var(--c-text-muted); margin-bottom: 8px; }
+  .na-mix-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 36px; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px; color: var(--c-text); }
+  .na-mix-bar { height: 8px; }
+  .na-mix-bar i { display: block; height: 100%; background: var(--na-pool); border-radius: 0 4px 4px 0; min-width: 3px; }
+  .na-mix-row b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .na-muted { color: var(--c-text-muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .na-progress > div, tr.na-st, tr.na-loc, .region-switch button { transition: none; }
+  }
+  @media (max-width: 980px) {
+    .na-detail-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 680px) {
+    .report-side { width: 100%; justify-content: space-between; }
+    .na-tl-row { grid-template-columns: 96px minmax(0, 1fr) 30px 70px; gap: 8px; }
+    .na-q-v { font-size: 19px; }
+    #na-map { min-height: 300px; }
+    tr.na-detail td { padding-left: 20px; }
+  }
+  @media print {
+    .region-switch, .na-lead-pill, .na-plan-link, .na-tools { display: none !important; }
+    .na-ins { box-shadow: none !important; }
+    #na-map { min-height: 280px; }
+    tr.na-st:hover td, tr.na-loc:hover td { background: transparent !important; }
+    .na-view .two-col .panel, .na-insights, .na-view .kpi-row { break-inside: avoid; }
+  }
 </style>
 
 </head>
@@ -336,7 +544,13 @@
       <h1 class="report-title" id="report-title">Recruitment Status Report</h1>
       <div class="report-subtitle" id="report-subtitle">LATAM Driver Pipeline</div>
     </div>
-    <div class="report-date" id="report-date">—</div>
+    <div class="report-side">
+      <div class="region-switch" id="region-switch" role="group" aria-label="Região">
+        <button type="button" data-region="latam" class="on" aria-pressed="true">LATAM</button>
+        <button type="button" data-region="na" aria-pressed="false">América do Norte</button>
+      </div>
+      <div class="report-date" id="report-date">—</div>
+    </div>
   </div>
 </section>
 
@@ -406,6 +620,59 @@ const I18N = {
     confirmLogout: 'Sair?',
     footerLeft: 'Aceolution · Confidencial · Uso interno',
     footerRight: 'Fonte: Mastersheet › Recruitment',
+    // América do Norte (base: Plano 2027)
+    regionSwitch: 'Região', regionLatam: 'LATAM', regionNa: 'América do Norte',
+    naRegion: 'AMÉRICA DO NORTE · RECRUTAMENTO 2027',
+    naEyebrow: 'Aceolution · Street View América do Norte',
+    naTitle: 'Plano de recrutamento 2027',
+    naSubtitle: 'América do Norte · escopo do Plano 2027 × nossos motoristas',
+    naFooterRight: 'Fonte: Plano 2027 › Escopo + HR Global',
+    naLoading: 'Carregando o Plano 2027…',
+    naLoadingHint: 'Lendo o escopo 2027, as vagas da Google e os motoristas da HR Global. Costuma levar de 20 a 40 s (o servidor pode estar acordando).',
+    naRefreshing: 'Atualizando…', naUpdated: 'Plano 2027 · atualizado {t}', naStale: 'Cópia de {t} — não deu pra atualizar',
+    naNetwork: 'Sem resposta do servidor. Tente de novo.',
+    naNeedDeploy: 'O backend no ar ainda não tem o Plano 2027 (precisa da v5.95 ou mais nova do Apps Script).',
+    naErrTitle: 'Não deu pra carregar o Plano 2027', naRetry: 'Tentar de novo',
+    naEmptyTitle: 'O Plano 2027 ainda não tem escopo da América do Norte',
+    naEmptyText: 'Importe a planilha de escopo “[ACE 2027] Scope & Recruiting” no Plano 2027 (aba Importar) e as contratações aparecem aqui.',
+    naOpenPlan: 'Abrir Plano 2027',
+    naRadius: 'Raio {r} km', naRadiusHint: 'Mesmo raio do Plano 2027: motorista que mora a até {r} km de uma área conta como cobertura dela',
+    naLead: 'Antecedência', naLead0: 'nenhuma', naLead1: '1 mês', naLead2: '2 meses', naLead3: '3 meses',
+    naLeadNote: 'O Plano 2027 não tem prazo de recrutamento e treino — assumimos {n} antes de ir pra rua (ajuste em “Antecedência”, lá em cima).',
+    naLeadNote0: 'Sem antecedência: o recrutamento começa no mesmo mês em que a pessoa precisa estar na rua (ajuste em “Antecedência”, lá em cima).',
+    naKHires: 'Contratações em 2027', naKHiresSub: 'pico de {p} motoristas em {m} · {c} já cobertos pelos nossos',
+    naKQuarter: 'Contratações por trimestre', naKQuarterSub: 'pelo mês em que entram na rua', naQ: 'T{n}',
+    naKPool: 'Chamar de volta primeiro', naKPoolSub: 'ex-motoristas a até {r} km de uma área com falta (peneirados pelo motivo da saída)',
+    naKAreas: 'Áreas com falta', naKAreasOf: 'de {n}', naKAreasSub: '{e} sem nenhum motorista nosso perto',
+    naInsNow: '{n} contratações precisam começar a ser recrutadas já, em {m}, pra estarem na rua em {s}.',
+    naInsLate: '{n} contratações já estão atrasadas pra antecedência escolhida — o recrutamento devia ter começado antes de {m}.',
+    naInsReloc: 'Contratando área por área são {n}. Se quem termina uma área for realocado pra próxima, o mínimo cai pra cerca de {p} (pico simultâneo em {m}).',
+    naInsPool: '{n} ex-motoristas bons pra chamar moram perto das áreas com falta — chamar de volta antes de abrir vaga nova.',
+    naChartTitle: 'Demanda 2027 × nossos motoristas',
+    naChartSub: 'Motoristas por mês no plano: quanto os nossos cobrem e quanto falta contratar',
+    naSOurs: 'Nossos que cobrem', naSGap: 'A contratar', naSNeed: 'Demanda do plano', naSStarts: 'Entram na rua no mês',
+    naTlTitle: 'Quando começar a recrutar', naTlSub: 'Contratações pelo mês em que o recrutamento precisa começar',
+    naNow: 'agora', naLate: 'atrasado', naOnRoad: 'na rua em {m}', naTlEmpty: 'Nenhuma contratação necessária com o plano atual.',
+    naRegTitle: 'Por região dos EUA', naRegSub: 'Áreas do plano agrupadas pelas regiões do censo americano',
+    naRegNe: 'Nordeste', naRegMw: 'Meio-Oeste', naRegS: 'Sul', naRegW: 'Oeste', naRegCa: 'Canadá', naRegOther: 'Outras',
+    naPoolMix: 'Banco pra chamar de volta · por motivo da saída',
+    naColRegion: 'Região', naColAreas: 'Áreas', naColPeak: 'Pico', naColOurs: 'Nossos', naColHire: 'Contratar',
+    naColPool: 'Chamar de volta', naColArea: 'Estado / área', naColRecruit: 'Recrutar a partir de',
+    naMapTitle: 'Mapa das áreas 2027', naMapSub: 'Bolha = pico de motoristas da área · número = a contratar · clique pra abrir na tabela',
+    naLgGap: 'Área com contratações', naLgOk: 'Área coberta pelos nossos', naLgOurs: 'Nossos motoristas', naLgPool: 'Ex-motoristas bons pra chamar',
+    naAreasTitle: 'Plano de contratação por área',
+    naAreasSub: 'Estado → áreas do plano. Cada mês mostra quantas vagas ficam em aberto (demanda − nossos). Clique pra abrir.',
+    naOnlyGaps: 'Só com falta', naAllAreas: 'Todas', naOpenAll: 'Abrir todos', naCloseAll: 'Fechar todos', naNAreas: '{n} áreas',
+    naTotalAll: 'Total (todas as áreas)',
+    naAreasNote: 'Contratações por área = pico 2027 da área − nossos motoristas que já moram perto (mesma conta do “Faltam no pico” do Plano 2027). Cada contratação entra no 1º mês em que a demanda passa do que os nossos cobrem.',
+    naDHires: 'Contratações', naDHireLine: '{n} na rua em {s} · recrutar em {r}', naDNoHires: 'Nenhuma — os nossos cobrem.',
+    naDSlots: 'Vagas da Google', naDSlotsLine: '{o} abertas · {h} em espera · {c} contratadas',
+    naDOurs: 'Nossos perto (≤ {r} km)', naDNone: 'Ninguém nosso perto.',
+    naDPool: 'Chamar de volta primeiro (≤ {r} km)', naDPoolNone: 'Nenhum ex-motorista bom pra chamar perto.', naDMore: '+{n} outros',
+    naKm: '{d} km', naWarn: 'Avisos do backend',
+    naNoGeo: '{n} motorista(s) ativo(s) da América do Norte sem coordenada de casa na HR Global — ficam fora da conta de cobertura.',
+    naExGood: 'Bom histórico', naExRegular: 'Histórico regular', naExProject: 'Fim de projeto / descope', naExVoluntary: 'Saiu por conta própria',
+    naExBackup: 'Backup (não chegou a rodar)', naExEmpty: 'Sem motivo registrado', naExOther: 'Outro motivo',
   },
   es: {
     loginTitle: 'Recruitment Status', loginSub: 'Acceso interno',
@@ -436,6 +703,59 @@ const I18N = {
     confirmLogout: '¿Salir?',
     footerLeft: 'Aceolution · Confidencial · Uso interno',
     footerRight: 'Fuente: Mastersheet › Recruitment',
+    // Norteamérica (base: Plan 2027)
+    regionSwitch: 'Región', regionLatam: 'LATAM', regionNa: 'Norteamérica',
+    naRegion: 'NORTEAMÉRICA · RECLUTAMIENTO 2027',
+    naEyebrow: 'Aceolution · Street View Norteamérica',
+    naTitle: 'Plan de reclutamiento 2027',
+    naSubtitle: 'Norteamérica · alcance del Plan 2027 × nuestros conductores',
+    naFooterRight: 'Fuente: Plan 2027 › Alcance + HR Global',
+    naLoading: 'Cargando el Plan 2027…',
+    naLoadingHint: 'Leyendo el alcance 2027, las vacantes de Google y los conductores de HR Global. Suele tardar de 20 a 40 s (el servidor puede estar despertando).',
+    naRefreshing: 'Actualizando…', naUpdated: 'Plan 2027 · actualizado {t}', naStale: 'Copia de {t} — no se pudo actualizar',
+    naNetwork: 'Sin respuesta del servidor. Intenta de nuevo.',
+    naNeedDeploy: 'El backend en producción todavía no tiene el Plan 2027 (necesita la v5.95 o más nueva del Apps Script).',
+    naErrTitle: 'No se pudo cargar el Plan 2027', naRetry: 'Reintentar',
+    naEmptyTitle: 'El Plan 2027 todavía no tiene alcance de Norteamérica',
+    naEmptyText: 'Importa la planilla de alcance “[ACE 2027] Scope & Recruiting” en el Plan 2027 (pestaña Importar) y las contrataciones aparecen aquí.',
+    naOpenPlan: 'Abrir Plan 2027',
+    naRadius: 'Radio {r} km', naRadiusHint: 'Mismo radio del Plan 2027: un conductor que vive a hasta {r} km de un área cuenta como cobertura de ella',
+    naLead: 'Anticipación', naLead0: 'ninguna', naLead1: '1 mes', naLead2: '2 meses', naLead3: '3 meses',
+    naLeadNote: 'El Plan 2027 no tiene plazo de reclutamiento y capacitación — asumimos {n} antes de salir a la calle (ajústalo en “Anticipación”, arriba).',
+    naLeadNote0: 'Sin anticipación: el reclutamiento empieza el mismo mes en que la persona debe estar en la calle (ajústalo en “Anticipación”, arriba).',
+    naKHires: 'Contrataciones en 2027', naKHiresSub: 'pico de {p} conductores en {m} · {c} ya cubiertos por los nuestros',
+    naKQuarter: 'Contrataciones por trimestre', naKQuarterSub: 'por el mes en que salen a la calle', naQ: 'T{n}',
+    naKPool: 'Llamar de vuelta primero', naKPoolSub: 'ex conductores a hasta {r} km de un área con faltante (filtrados por el motivo de salida)',
+    naKAreas: 'Áreas con faltante', naKAreasOf: 'de {n}', naKAreasSub: '{e} sin ningún conductor nuestro cerca',
+    naInsNow: '{n} contrataciones deben empezar a reclutarse ya, en {m}, para estar en la calle en {s}.',
+    naInsLate: '{n} contrataciones ya están atrasadas para la anticipación elegida — el reclutamiento debió empezar antes de {m}.',
+    naInsReloc: 'Contratando área por área son {n}. Si quien termina un área se reubica en la siguiente, el mínimo baja a cerca de {p} (pico simultáneo en {m}).',
+    naInsPool: '{n} ex conductores buenos para llamar viven cerca de las áreas con faltante — llamarlos de vuelta antes de abrir una vacante nueva.',
+    naChartTitle: 'Demanda 2027 × nuestros conductores',
+    naChartSub: 'Conductores por mes en el plan: cuánto cubren los nuestros y cuánto falta contratar',
+    naSOurs: 'Nuestros que cubren', naSGap: 'A contratar', naSNeed: 'Demanda del plan', naSStarts: 'Salen a la calle en el mes',
+    naTlTitle: 'Cuándo empezar a reclutar', naTlSub: 'Contrataciones por el mes en que el reclutamiento debe empezar',
+    naNow: 'ahora', naLate: 'atrasado', naOnRoad: 'en la calle en {m}', naTlEmpty: 'Ninguna contratación necesaria con el plan actual.',
+    naRegTitle: 'Por región de EE. UU.', naRegSub: 'Áreas del plan agrupadas por las regiones del censo estadounidense',
+    naRegNe: 'Noreste', naRegMw: 'Medio Oeste', naRegS: 'Sur', naRegW: 'Oeste', naRegCa: 'Canadá', naRegOther: 'Otras',
+    naPoolMix: 'Banco para llamar de vuelta · por motivo de salida',
+    naColRegion: 'Región', naColAreas: 'Áreas', naColPeak: 'Pico', naColOurs: 'Nuestros', naColHire: 'Contratar',
+    naColPool: 'Llamar de vuelta', naColArea: 'Estado / área', naColRecruit: 'Reclutar desde',
+    naMapTitle: 'Mapa de las áreas 2027', naMapSub: 'Burbuja = pico de conductores del área · número = a contratar · clic para abrir en la tabla',
+    naLgGap: 'Área con contrataciones', naLgOk: 'Área cubierta por los nuestros', naLgOurs: 'Nuestros conductores', naLgPool: 'Ex conductores buenos para llamar',
+    naAreasTitle: 'Plan de contratación por área',
+    naAreasSub: 'Estado → áreas del plan. Cada mes muestra cuántas vacantes quedan abiertas (demanda − nuestros). Haz clic para abrir.',
+    naOnlyGaps: 'Solo con faltante', naAllAreas: 'Todas', naOpenAll: 'Abrir todos', naCloseAll: 'Cerrar todos', naNAreas: '{n} áreas',
+    naTotalAll: 'Total (todas las áreas)',
+    naAreasNote: 'Contrataciones por área = pico 2027 del área − nuestros conductores que ya viven cerca (la misma cuenta de “Faltan en el pico” del Plan 2027). Cada contratación entra el 1er mes en que la demanda supera lo que cubren los nuestros.',
+    naDHires: 'Contrataciones', naDHireLine: '{n} en la calle en {s} · reclutar en {r}', naDNoHires: 'Ninguna — los nuestros cubren.',
+    naDSlots: 'Vacantes de Google', naDSlotsLine: '{o} abiertas · {h} en espera · {c} contratadas',
+    naDOurs: 'Nuestros cerca (≤ {r} km)', naDNone: 'Nadie nuestro cerca.',
+    naDPool: 'Llamar de vuelta primero (≤ {r} km)', naDPoolNone: 'Ningún ex conductor bueno para llamar cerca.', naDMore: '+{n} más',
+    naKm: '{d} km', naWarn: 'Avisos del backend',
+    naNoGeo: '{n} conductor(es) activo(s) de Norteamérica sin coordenada de casa en HR Global — quedan fuera de la cuenta de cobertura.',
+    naExGood: 'Buen historial', naExRegular: 'Historial regular', naExProject: 'Fin de proyecto / descope', naExVoluntary: 'Se fue por decisión propia',
+    naExBackup: 'Backup (no llegó a operar)', naExEmpty: 'Sin motivo registrado', naExOther: 'Otro motivo',
   },
   en: {
     loginTitle: 'Recruitment Status', loginSub: 'Internal access',
@@ -466,6 +786,59 @@ const I18N = {
     confirmLogout: 'Sign out?',
     footerLeft: 'Aceolution · Confidential · Internal use',
     footerRight: 'Source: Mastersheet › Recruitment',
+    // North America (based on the 2027 Plan)
+    regionSwitch: 'Region', regionLatam: 'LATAM', regionNa: 'North America',
+    naRegion: 'NORTH AMERICA · RECRUITMENT 2027',
+    naEyebrow: 'Aceolution · Street View North America',
+    naTitle: '2027 Recruitment Plan',
+    naSubtitle: 'North America · 2027 Plan scope × our drivers',
+    naFooterRight: 'Source: 2027 Plan › Scope + HR Global',
+    naLoading: 'Loading the 2027 Plan…',
+    naLoadingHint: 'Reading the 2027 scope, the Google slots and the HR Global drivers. Usually takes 20–40 s (the server may be waking up).',
+    naRefreshing: 'Refreshing…', naUpdated: '2027 Plan · updated {t}', naStale: 'Copy from {t} — could not refresh',
+    naNetwork: 'No response from the server. Try again.',
+    naNeedDeploy: 'The live backend does not have the 2027 Plan yet (needs Apps Script v5.95 or newer).',
+    naErrTitle: 'Could not load the 2027 Plan', naRetry: 'Try again',
+    naEmptyTitle: 'The 2027 Plan has no North America scope yet',
+    naEmptyText: 'Import the “[ACE 2027] Scope & Recruiting” sheet in the 2027 Plan (Import tab) and the hires show up here.',
+    naOpenPlan: 'Open 2027 Plan',
+    naRadius: 'Radius {r} km', naRadiusHint: 'Same radius as the 2027 Plan: a driver living within {r} km of an area counts as covering it',
+    naLead: 'Lead time', naLead0: 'none', naLead1: '1 month', naLead2: '2 months', naLead3: '3 months',
+    naLeadNote: 'The 2027 Plan has no recruiting/training lead time — we assume {n} before going on the road (change it in “Lead time” above).',
+    naLeadNote0: 'No lead time: recruiting starts in the same month the person must be on the road (change it in “Lead time” above).',
+    naKHires: 'Hires needed in 2027', naKHiresSub: 'peak of {p} drivers in {m} · {c} already covered by ours',
+    naKQuarter: 'Hires per quarter', naKQuarterSub: 'by the month they go on the road', naQ: 'Q{n}',
+    naKPool: 'Call back first', naKPoolSub: 'former drivers within {r} km of an area with a gap (screened by exit reason)',
+    naKAreas: 'Areas with gaps', naKAreasOf: 'of {n}', naKAreasSub: '{e} with none of our drivers nearby',
+    naInsNow: '{n} hires must start recruiting now, in {m}, to be on the road in {s}.',
+    naInsLate: '{n} hires are already late for the chosen lead time — recruiting should have started before {m}.',
+    naInsReloc: 'Hiring area by area takes {n}. If drivers who finish one area move to the next, the minimum drops to about {p} (simultaneous peak in {m}).',
+    naInsPool: '{n} former drivers worth calling back live near the areas with gaps — call them back before opening new positions.',
+    naChartTitle: '2027 demand × our drivers',
+    naChartSub: 'Drivers per month in the plan: how much ours cover and how much is left to hire',
+    naSOurs: 'Ours covering', naSGap: 'To hire', naSNeed: 'Plan demand', naSStarts: 'Go on the road this month',
+    naTlTitle: 'When to start recruiting', naTlSub: 'Hires by the month recruiting has to start',
+    naNow: 'now', naLate: 'late', naOnRoad: 'on the road in {m}', naTlEmpty: 'No hires needed with the current plan.',
+    naRegTitle: 'By US region', naRegSub: 'Plan areas grouped by US Census regions',
+    naRegNe: 'Northeast', naRegMw: 'Midwest', naRegS: 'South', naRegW: 'West', naRegCa: 'Canada', naRegOther: 'Other',
+    naPoolMix: 'Call-back pool · by exit reason',
+    naColRegion: 'Region', naColAreas: 'Areas', naColPeak: 'Peak', naColOurs: 'Ours', naColHire: 'To hire',
+    naColPool: 'Call back', naColArea: 'State / area', naColRecruit: 'Recruit from',
+    naMapTitle: '2027 areas map', naMapSub: 'Bubble = area peak drivers · number = to hire · click to open in the table',
+    naLgGap: 'Area with hires', naLgOk: 'Area covered by ours', naLgOurs: 'Our drivers', naLgPool: 'Former drivers worth calling back',
+    naAreasTitle: 'Hiring plan by area',
+    naAreasSub: 'State → plan areas. Each month shows how many seats stay open (demand − ours). Click to expand.',
+    naOnlyGaps: 'Gaps only', naAllAreas: 'All', naOpenAll: 'Expand all', naCloseAll: 'Collapse all', naNAreas: '{n} areas',
+    naTotalAll: 'Total (all areas)',
+    naAreasNote: 'Hires per area = the area’s 2027 peak − our drivers already living nearby (same math as “Short at peak” in the 2027 Plan). Each hire starts in the first month demand exceeds what ours cover.',
+    naDHires: 'Hires', naDHireLine: '{n} on the road in {s} · recruit in {r}', naDNoHires: 'None — ours cover it.',
+    naDSlots: 'Google slots', naDSlotsLine: '{o} open · {h} on hold · {c} hired',
+    naDOurs: 'Ours nearby (≤ {r} km)', naDNone: 'None of ours nearby.',
+    naDPool: 'Call back first (≤ {r} km)', naDPoolNone: 'No former driver worth calling nearby.', naDMore: '+{n} more',
+    naKm: '{d} km', naWarn: 'Backend warnings',
+    naNoGeo: '{n} active North America driver(s) without home coordinates in HR Global — left out of the coverage math.',
+    naExGood: 'Good record', naExRegular: 'Average record', naExProject: 'Project ended / descoped', naExVoluntary: 'Left voluntarily',
+    naExBackup: 'Backup (never ran)', naExEmpty: 'No reason on file', naExOther: 'Other reason',
   },
 };
 
@@ -474,8 +847,15 @@ let currentUser = null;
 let recruitmentData = null;
 let mapInstance = null;
 let mapBubbles = [];
+let currentRegion = 'latam';   // 'latam' (Mastersheet › Recruitment) | 'na' (Plano 2027)
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.pt[key] || key; }
+/** t() com {variáveis}. */
+function tf(key, vars) {
+  let s = t(key);
+  if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
+  return s;
+}
 
 function setLang(lang) {
   currentLang = lang;
@@ -483,24 +863,41 @@ function setLang(lang) {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
-  if (recruitmentData) renderContent();
+  if (currentRegion === 'na') renderNa();
+  else if (recruitmentData) renderContent();
 }
 
 function applyI18n() {
   // Atualiza só os elementos do CONTEÚDO da página
   // (topbar é gerenciado pelo common.js, login screen idem)
   const el = (id) => document.getElementById(id);
-  if (el('report-eyebrow'))  el('report-eyebrow').textContent  = t('reportEyebrow');
-  if (el('report-title'))    el('report-title').textContent    = t('reportTitle');
-  if (el('report-subtitle')) el('report-subtitle').textContent = t('reportSubtitle');
+  const na = currentRegion === 'na';
+  if (el('report-eyebrow'))  el('report-eyebrow').textContent  = t(na ? 'naEyebrow' : 'reportEyebrow');
+  if (el('report-title'))    el('report-title').textContent    = t(na ? 'naTitle' : 'reportTitle');
+  if (el('report-subtitle')) el('report-subtitle').textContent = t(na ? 'naSubtitle' : 'reportSubtitle');
   if (el('loading-text'))    el('loading-text').textContent    = t('loadingText');
   if (el('footer-left'))     el('footer-left').textContent     = t('footerLeft');
-  if (el('footer-right'))    el('footer-right').textContent    = t('footerRight');
+  if (el('footer-right'))    el('footer-right').textContent    = t(na ? 'naFooterRight' : 'footerRight');
+  // seletor de região (LATAM | América do Norte) + texto da região no topbar
+  const rs = el('region-switch');
+  if (rs) {
+    rs.setAttribute('aria-label', t('regionSwitch'));
+    rs.querySelectorAll('button[data-region]').forEach(b => {
+      const on = b.dataset.region === currentRegion;
+      b.textContent = t(b.dataset.region === 'na' ? 'regionNa' : 'regionLatam');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  const rg = document.querySelector('.ac-brand-region');
+  if (rg) rg.textContent = na ? t('naRegion') : t('region');
+  document.title = na ? 'Recruitment 2027 · North America · Aceolution' : 'Recruitment Status · LATAM · Aceolution';
   document.documentElement.lang = currentLang;
 }
 
 function startApp(user) {
   currentUser = user;
+  currentRegion = naInitialRegion();
   injectTopbar({
     region: 'LATAM · RECRUITMENT STATUS',
     user: user,
@@ -508,7 +905,7 @@ function startApp(user) {
     showLangSwitch: true,
     lang: currentLang,
     onLangChange: (newLang) => { setLang(newLang); },
-    onRefresh: () => loadData(true),
+    onRefresh: () => (currentRegion === 'na' ? naShow(true) : loadData(true)),
     extras: [{
       html: '🖨 PDF',
       onClick: () => window.print(),
@@ -517,7 +914,11 @@ function startApp(user) {
   });
   document.getElementById('app').style.display = '';
   if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
-  loadData();
+  naWireOnce();
+  applyI18n();
+  if (currentRegion === 'na') naShow();
+  loadData();   // LATAM carrega sempre (cache de 5 min) — trocar de volta fica instantâneo
+  setTimeout(naMaybePrefetch, 4000);
 }
 
 // ---------- LOAD DATA ----------
@@ -531,6 +932,7 @@ async function loadData(forceRefresh) {
     recruitmentData = res.data;
     renderContent();
   } catch (err) {
+    if (currentRegion === 'na') { console.warn('[Recruitment] LATAM não carregou (tela na América do Norte)', err); return; }
     document.getElementById('content').innerHTML =
       '<div class="error-box">' + uiIcon('alert') + '<span>Erro ao carregar dados: ' + escapeHtml(err.message) + '</span></div>';
   }
@@ -538,7 +940,7 @@ async function loadData(forceRefresh) {
 
 // ---------- RENDER ----------
 function renderContent() {
-  if (!recruitmentData) return;
+  if (!recruitmentData || currentRegion === 'na') return;   // a tela da América do Norte é desenhada pelo renderNa()
   const demand = recruitmentData.demand || [];
   const summary = recruitmentData.summary || [];
   const summaryByCountry = {};
@@ -752,6 +1154,838 @@ function renderMap(summaryByCountry) {
 
   // Fit LATAM
   mapInstance.fitBounds([[-55, -118], [33, -34]], { padding: [10, 10] });
+}
+
+// =====================================================================
+// AMÉRICA DO NORTE — plano de recrutamento 2027 (base: Plano 2027, latamace.com/2027/)
+// Mesma chamada da página do plano (POST {type:'getPlan2027'}, sem chave — só LEITURA) e a mesma
+// lógica de lá: vaga da Google ↔ local, motorista ↔ local mais perto dentro do raio do plano (padrão
+// 150 km, lido das preferências do Plano 2027 neste navegador), decisões fica/realocar/sai/chamar de
+// volta e a peneira dos inativos pelo motivo da saída. As funções foram COPIADAS de 2027/index.html
+// (prefixo na*), não importadas — se a regra mudar lá, mudar aqui também.
+// Contratações por área = pico 2027 − nossos que ficam (= "Faltam no pico" do plano). Cada contratação
+// entra no 1º mês em que a demanda passa do que os nossos cobrem. O plano não tem prazo de recrutamento/
+// treino → antecedência assumida de 1 mês (o usuário troca na tela; fica só neste navegador).
+// O texto cru do motivo da saída NUNCA aparece: vira categoria neutra (igual ao plano).
+// =====================================================================
+const NA_CFG = {
+  cacheStore: 'p27.cache.v1',    // mesma cópia { at, data } que o Plano 2027 guarda (mesma origem) → abre na hora
+  prefsStore: 'p27.prefs.v1',    // raio escolhido no Plano 2027
+  regionStore: 'recruitment.region',
+  leadStore: 'recruitment.naLead',
+  seenStore: 'recruitment.naSeen',
+  timeoutMs: 90000,              // 1ª chamada do dia acorda o Apps Script (igual ao plano)
+  expectMs: 40000,               // barra de progresso: 20–40 s é o normal
+  freshMs: 15 * 60 * 1000,       // cópia com menos de 15 min não é buscada de novo sozinha
+  defaultRadius: 150,
+  defaultLead: 1,
+  maxPool: 8,                    // ex-motoristas listados por área no detalhe
+};
+const NA_STATE = { data: null, at: '', loading: false, error: '', needDeploy: false, started: 0, ticker: null,
+  model: null, open: new Set(), openLoc: '', showAll: false, wired: false };
+let naMapInstance = null;
+
+// ---------- utilidades ----------
+function naRead(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function naWrite(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function naLocale() { return currentLang === 'pt' ? 'pt-BR' : currentLang === 'es' ? 'es-ES' : 'en-US'; }
+/** Mês relativo a jan/2027 (0 = jan/27, −1 = dez/26). */
+function naMonth(i) {
+  return new Intl.DateTimeFormat(naLocale(), { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2027, i, 1))).replace('.', '');
+}
+function naMonthYear(i) { return naMonth(i) + '/' + String(new Date(Date.UTC(2027, i, 1)).getUTCFullYear()).slice(2); }
+function naNowIdx() { const n = new Date(); return (n.getFullYear() - 2027) * 12 + n.getMonth(); }
+function naTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return new Date().toDateString() === d.toDateString()
+    ? d.toLocaleTimeString(naLocale(), { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleString(naLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+/** Raio do Plano 2027 (preferência daquela página, mesmo navegador); padrão 150 km. */
+function naRadius() {
+  try { const p = JSON.parse(naRead(NA_CFG.prefsStore) || '{}'); const r = Number(p && p.radius); if (r >= 10 && r <= 2000) return r; } catch (e) {}
+  return NA_CFG.defaultRadius;
+}
+function naLead() {
+  const s = naRead(NA_CFG.leadStore);
+  const n = s === null || s === '' ? NaN : Number(s);
+  return [0, 1, 2, 3].indexOf(n) >= 0 ? n : NA_CFG.defaultLead;
+}
+/** Texto com {variáveis} em negrito (o modelo vem do I18N, as variáveis são escapadas). */
+function naBold(key, vars) {
+  let s = escapeHtml(t(key));
+  Object.keys(vars || {}).forEach(k => { s = s.split('{' + k + '}').join('<b>' + escapeHtml(vars[k]) + '</b>'); });
+  return s;
+}
+/** Mesmo gate do Plano 2027 (superAdminGate 'fuss' ou cargo com a página '/2027/'). */
+function naCanOpenPlan() {
+  const u = String((currentUser && currentUser.username) || '').toLowerCase();
+  const allow = (typeof userPages === 'function') ? userPages(u) : null;
+  if (allow) return allow.indexOf('/2027/') >= 0;
+  return u === 'fuss';
+}
+
+// ---------- lógica copiada do Plano 2027 (2027/index.html) ----------
+const naNorm = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const naIsNum = x => typeof x === 'number' && isFinite(x);
+function naHav(lat1, lng1, lat2, lng2) {
+  const r = x => x * Math.PI / 180, dLat = r(lat2 - lat1), dLng = r(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function naSlotKind(s) {
+  const x = naNorm(s);
+  if (/hired|active|contrat/.test(x)) return 'hired';
+  if (/hold|espera/.test(x)) return 'hold';
+  if (/open|sourc|progress|abiert|abert/.test(x)) return 'open';
+  return 'other';
+}
+const naLocNorm = s => naNorm(s).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+function naMatchLoc(slot, list) {
+  const raw = naNorm(slot.city).trim(), c = naLocNorm(slot.city);
+  if (!c) return null;
+  const same = list.filter(l => l.cc === slot.cc);
+  const first = s => naLocNorm(String(s).split(/[,/]/)[0]);
+  return same.find(l => naNorm(l.location).trim() === raw)
+    || same.find(l => naLocNorm(l.location) === c)
+    || same.find(l => naLocNorm(l.location).startsWith(c + ' ') || c.startsWith(naLocNorm(l.location) + ' '))
+    || same.find(l => (' ' + naLocNorm(l.location) + ' ').indexOf(' ' + c + ' ') >= 0)
+    || same.find(l => first(l.location) && first(l.location) === first(slot.city))
+    || null;
+}
+const naIsInactive = d => /inactiv|inativ/.test(naNorm(d.sit));
+const naDecOf = d => (d.decision && d.decision !== 'undecided') ? d.decision : 'undecided';
+const naFirm = d => d.decision === 'keep' || d.decision === 'relocate' || d.decision === 'rehire';
+const naStays = d => naFirm(d) || (naDecOf(d) === 'undecided' && d.sugg === 'keep');
+// peneira dos inativos pelo motivo da saída (ordem importa: o 1º que casar vence) — calibrada no plano em 30/11/2026
+const NA_EXIT_RX = [
+  ['good', /^(excellent|excelente|very good|good|great|bueno|buena|muy bueno|bom|boa|otimo|ótimo)\.?$/],
+  ['regular', /^(regular|average|ok|okay|medio|médio)\.?$/],
+  ['norehire', /(never|not|no|don'?t|do not|dont|no need to|not need(ed)? to|shouldn'?t|should not|won'?t|will not|cannot|can'?t)[\s-]+(to[\s-]+)?(be[\s-]+)?(re-?\s*)?hir|re-?hire list|rejected .*re-?hire|not eligible|ineligible|black ?list|recontrat|volver a contratar/],
+  ['conduct', /unprofessional|inappropriate|misconduct|\brude|abus|threat|harass|\bfight|punch|violen|theft|stole|steal|fraud|fake|falsif|\blie[ds]?\b|lying|dishonest|drunk|alcohol|\bdui\b|police|arrest|criminal|terminat|\bfired\b|misbehav|bad behaviou?r|behaviou?r (issue|problem)|attitude|aggress|insubordinat|damag|accident|crash|speeding|reckless|violat|non designated area|issues? with (the )?(cts|ops|team)|incident|chase|strike|hassle|sleep|unsafe|safety|complain|smok|protocol|\bpet\b|\bhit\b|decal|personal us|misus/],
+  ['bgv', /bgv|background|b\.g\.v|drug test|\bmvr\b|driving record|licen[sc]e (issue|suspend|invalid|expired|problem)|no (valid )?licen|aptit|quiz|exam\b|failed (the )?test/],
+  ['nostart', /did ?n.?t join|not join|did not join|did ?n.?t (start|show|come|attend|report|turn up)|never (start|join|show|came|report|turn)|withdr|backed out|back out|declin|not interested|no longer interested|lost interest|after (\d+ )?(day|days) (of )?training|during training|training|orient|missed (the |her |his )?flight/],
+  ['perf', /poor perf|bad perf|performance|performer|productiv|non[- ]?respon|(not|no) (responsive|responding|performing|reachable)|not respond|no response|no communication|poor communication|unreachable|no show|no-show|absent|abscond|unreliable|attendance|never mapped|not mapping|did ?n.?t map|irregular|non active|not active|ghost|lazy|quality|ops lead|cts (wanted|asked|requested)|never (picked|reachable)|not pick|tkm|not achiev|target|days off|not working|40 hours|desempe/],
+  ['good', /yes,? ?re-?hire|can (be )?re-?hire|eligible for re-?hire|good (driver|candidate|performer)|very g(oo|u)d driver/],
+  ['project', /de ?-? ?scop|descop|decsop|desocp|des cop|project (end|clos|complet|over|wrap|was)|end of (the )?(project|contract)|contract (end|over|complet)|no (more )?maps?|maps? (complet|finish|done|over)|area (complet|done|finish|over)|completed|campaign|season|ramp ?down|downsiz|reduction|budget|no (more )?work|hired as ttc|moved to ttc|\bttc\b|spl proj|special project|car was not available|no car/],
+  ['backup', /backup|back-up|back up|candidate|standby|wait ?list/],
+  ['voluntary', /better|got (a )?(job|opportunit|another|offer)|new job|another job|other job|full[- ]?time|opportunit|personal|health|medical|sick|\bill\b|illness|cancer|surgery|stroke|hospital|seizure|pregnan|baby|family|mother|father|relocat|mov(ed|ing)|school|college|stud(y|ies)|universit|resign|\bquit|\bleft\b|leav|weather|heat|cold|snow|\bpay\b|salary|\brate\b|money|wage|distance|\bfar\b|commute|travel|hotel|parking|car issue|vehicle|own car|\btime\b|schedule|hours|part[- ]?time|retir|restriction|continue|not able|unable|could not|couldn'?t|can'?t|birthday|wanted to|vacation/],
+];
+const NA_EXIT_GROUP = { good: 'ok', regular: 'ok', project: 'ok', voluntary: 'ok', backup: 'ok', empty: 'ok', other: 'ok', nostart: 'caution', perf: 'caution', bgv: 'no', conduct: 'no', norehire: 'no' };
+function naExitCat(why, notes) {
+  const x = String(why || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (NA_EXIT_RX[2][1].test(String(notes || '').toLowerCase())) return 'norehire';   // "no rehire" nas notas também vale
+  const bare = x.replace(/off ?board(ed|ing)?|\bon\b|\bby\b|\bdated?\b|\bas of\b|[\d\/.\-:,]+/g, '').trim();   // "offboarded 7-6-2023" = sem motivo
+  if (bare.length < 3) return 'empty';
+  for (const [k, r] of NA_EXIT_RX) if (r.test(x)) return k;
+  return 'other';
+}
+/** Melhores candidatos primeiro: bom histórico / fim de projeto / backup / saiu por conta própria antes de "sem motivo". */
+const naExitRank = d => ({ good: 0, project: 0, backup: 1, voluntary: 1, regular: 2 })[d.exit] ?? 3;
+/** "JohnSmith" (nome colado na planilha dos EUA) → "John Smith". */
+const naTidyName = n => (/\s/.test(n || '') || !/[a-z][A-Z]/.test(n || '')) ? n : String(n).replace(/([a-z])([A-Z])/g, '$1 $2');
+
+// ---------- região/estado de cada área ----------
+/** "Westminster, Maryland / York, Pennsylvania" → "Maryland"; "Cody/Worland, Wyoming" → "Wyoming". */
+function naStateOf(loc) {
+  const s = String(loc || ''), k = s.indexOf(',');
+  return (k < 0 ? s : s.slice(k + 1)).split(/[/(]/)[0].trim() || s.trim();
+}
+// regiões do censo americano (nome do estado por extenso, como vem do escopo)
+const NA_US_REGION = (() => {
+  const m = {};
+  const add = (k, list) => list.split(',').forEach(s => { m[s.trim().toLowerCase()] = k; });
+  add('ne', 'Connecticut,Maine,Massachusetts,New Hampshire,Rhode Island,Vermont,New Jersey,New York,Pennsylvania');
+  add('mw', 'Illinois,Indiana,Michigan,Ohio,Wisconsin,Iowa,Kansas,Minnesota,Missouri,Nebraska,North Dakota,South Dakota');
+  add('s', 'Delaware,Florida,Georgia,Maryland,North Carolina,South Carolina,Virginia,District of Columbia,West Virginia,Alabama,Kentucky,Mississippi,Tennessee,Arkansas,Louisiana,Oklahoma,Texas');
+  add('w', 'Arizona,Colorado,Idaho,Montana,Nevada,New Mexico,Utah,Wyoming,Alaska,California,Hawaii,Oregon,Washington');
+  return m;
+})();
+const NA_REGION_ORDER = ['ne', 'mw', 's', 'w', 'ca', 'other'];
+const NA_REGION_KEY = { ne: 'naRegNe', mw: 'naRegMw', s: 'naRegS', w: 'naRegW', ca: 'naRegCa', other: 'naRegOther' };
+function naRegionOf(l) { return l.cc === 'CA' ? 'ca' : (NA_US_REGION[naNorm(l.state)] || 'other'); }
+
+// ---------- modelo ----------
+/** Igual ao buildModel() do Plano 2027 (só a região NA) + o que o recrutamento precisa: contratações por
+ *  área e por mês, quando começar a recrutar (antecedência) e o banco de ex-motoristas pra chamar de volta. */
+function naBuildModel(data, radius, lead) {
+  const isNa = x => String(x.region || '').toUpperCase() === 'NA';
+  const scope = (data.scope || []).filter(isNa).map(s => {
+    const m = (s.m || []).slice(0, 12).map(v => Number(v) || 0); while (m.length < 12) m.push(0);
+    return Object.assign({}, s, { m, peak: Math.max(0, ...m), sum: m.reduce((a, b) => a + b, 0), hasGeo: naIsNum(s.lat) && naIsNum(s.lng),
+      state: naStateOf(s.location), slots: [], cand: [], pool: [], hires: [] });
+  });
+  const byKey = {}; scope.forEach(l => { byKey[l.key] = l; l.region = naRegionOf(l); });
+  const slots = (data.slots || []).filter(isNa).map(s => Object.assign({}, s, { kind: naSlotKind(s.status) }));
+  const slotByEmail = {};
+  slots.forEach(s => { s.loc = naMatchLoc(s, scope); if (s.loc) s.loc.slots.push(s); if (s.email) slotByEmail[s.email] = s; });
+
+  const decs = data.decisions || {};
+  const drivers = (data.drivers || []).filter(isNa).map(x => {
+    const dc = decs[String(x.key).toLowerCase()] || {};
+    const o = Object.assign({}, x, { decision: dc.decision || '', target: dc.target || '' });
+    o.hasGeo = naIsNum(o.lat) && naIsNum(o.lng);
+    o.name = naTidyName(o.name);
+    o.wasInactive = naIsInactive(o);
+    o.exit = o.wasInactive ? naExitCat(o.why, o.notes) : '';
+    o.exitGroup = o.exit ? NA_EXIT_GROUP[o.exit] : '';
+    o.inactive = o.wasInactive && o.decision !== 'rehire';   // chamado de volta entra no plano como ativo
+    o.slot = (o.email && slotByEmail[o.email]) || null;
+    return o;
+  });
+  const geoByCc = {};
+  scope.forEach(l => { if (l.hasGeo) (geoByCc[l.cc] = geoByCc[l.cc] || []).push(l); });
+  drivers.forEach(dr => {
+    dr.nearest = null;
+    if (!dr.hasGeo) return;
+    (geoByCc[dr.cc] || []).forEach(l => {
+      const dist = naHav(dr.lat, dr.lng, l.lat, l.lng);
+      if (!dr.nearest || dist < dr.nearest.dist) dr.nearest = { loc: l, dist };
+    });
+  });
+  // a qual local o motorista "pertence": alvo da realocação > vaga 2027 dele > local mais perto dentro do raio
+  drivers.forEach(dr => {
+    dr.sugg = ''; dr.assigned = null; dr.assignedDist = null;
+    if (dr.inactive) { dr.sugg = 'inactive'; return; }
+    const tgt = dr.target && byKey[dr.target];
+    if (tgt) dr.assigned = tgt;
+    else if (dr.slot && dr.slot.loc) dr.assigned = dr.slot.loc;
+    else if (dr.nearest && dr.nearest.dist <= radius) dr.assigned = dr.nearest.loc;
+    if (dr.assigned) {
+      dr.assignedDist = (dr.hasGeo && dr.assigned.hasGeo) ? naHav(dr.lat, dr.lng, dr.assigned.lat, dr.assigned.lng) : null;
+      dr.assigned.cand.push(dr);
+    } else dr.sugg = !dr.hasGeo ? 'nogeo' : (!dr.nearest ? 'noscope' : 'far');
+  });
+  // vagas por local = pico; decididos (fica/realocar) sentam primeiro, depois os mais perto
+  const rank = dr => (naFirm(dr) || dr.slot) ? 0 : (naDecOf(dr) === 'undecided' ? 1 : 2);
+  scope.forEach(l => {
+    l.cand.sort((a, b) => (rank(a) - rank(b)) || ((a.assignedDist == null ? 1e9 : a.assignedDist) - (b.assignedDist == null ? 1e9 : b.assignedDist)));
+    let seats = l.peak;
+    l.cand.forEach(dr => {
+      if (dr.decision === 'release') { dr.sugg = 'near'; return; }
+      if (seats > 0) { dr.sugg = 'keep'; seats--; } else dr.sugg = naFirm(dr) ? 'keep' : 'excess';
+    });
+    l.covered = l.cand.filter(naStays).length;
+    l.gap = Math.max(0, l.peak - l.covered);
+    l.status = l.peak === 0 ? 'off' : (l.covered >= l.peak ? 'ok' : (l.covered > 0 ? 'partial' : 'empty'));
+    l.hired = l.slots.filter(s => s.kind === 'hired').length;
+    l.open = l.slots.filter(s => s.kind === 'open').length;
+    l.hold = l.slots.filter(s => s.kind === 'hold').length;
+  });
+
+  // contratações: a k-ésima de cada área entra no 1º mês em que a demanda passa dos nossos + (k−1)
+  const hires = [];
+  scope.forEach(l => {
+    l.gapM = l.m.map(v => Math.max(0, v - l.covered));
+    for (let k = 1; k <= l.gap; k++) {
+      const start = l.m.findIndex(v => v - l.covered >= k);
+      const h = { loc: l, start, recruit: start - lead };
+      l.hires.push(h); hires.push(h);
+    }
+  });
+  // banco pra chamar de volta: inativo que passa na peneira (grupo "dá pra chamar"), a até `radius` km da área com falta
+  const poolAll = drivers.filter(d => d.inactive && d.exitGroup === 'ok' && d.hasGeo);
+  scope.forEach(l => {
+    if (!l.gap || !l.hasGeo) return;
+    l.pool = poolAll.filter(d => d.cc === l.cc).map(d => ({ d, dist: naHav(d.lat, d.lng, l.lat, l.lng) }))
+      .filter(o => o.dist <= radius).sort((a, b) => naExitRank(a.d) - naExitRank(b.d) || a.dist - b.dist);
+  });
+  const agg = locs => {
+    const need = [...Array(12)].map((_, i) => locs.reduce((a, l) => a + l.m[i], 0));
+    const pool = new Set(); locs.forEach(l => l.pool.forEach(o => pool.add(o.d.key)));
+    const rec = locs.reduce((a, l) => (l.hires.length ? Math.min(a, l.hires[0].recruit) : a), Infinity);
+    return {
+      locs, need, peak: Math.max(0, ...need), peakIdx: need.indexOf(Math.max(0, ...need)),
+      covered: locs.reduce((a, l) => a + l.covered, 0), gap: locs.reduce((a, l) => a + l.gap, 0),
+      gapM: [...Array(12)].map((_, i) => locs.reduce((a, l) => a + l.gapM[i], 0)),
+      pool: pool.size, recruit: rec === Infinity ? null : rec,
+      areas: locs.filter(l => l.peak > 0).length, areasGap: locs.filter(l => l.gap > 0).length,
+    };
+  };
+  const byState = {};
+  scope.forEach(l => { (byState[l.state] = byState[l.state] || []).push(l); });
+  const states = Object.keys(byState).map(st => {
+    const locs = byState[st].sort((a, b) => b.gap - a.gap || (a.hires.length ? a.hires[0].start : 99) - (b.hires.length ? b.hires[0].start : 99) || a.location.localeCompare(b.location));
+    return Object.assign({ state: st }, agg(locs));
+  }).sort((a, b) => b.gap - a.gap || (a.recruit == null ? 99 : a.recruit) - (b.recruit == null ? 99 : b.recruit) || a.state.localeCompare(b.state));
+  const regions = NA_REGION_ORDER.map(k => Object.assign({ key: k }, agg(scope.filter(l => l.region === k)))).filter(g => g.locs.length);
+  const months = [...Array(12)].map((_, i) => ({
+    need: scope.reduce((a, l) => a + l.m[i], 0),
+    covered: scope.reduce((a, l) => a + Math.min(l.m[i], l.covered), 0),
+    gap: scope.reduce((a, l) => a + l.gapM[i], 0),
+    starts: hires.filter(h => h.start === i).length,
+  }));
+  const recruitBy = {};
+  hires.forEach(h => { recruitBy[h.recruit] = (recruitBy[h.recruit] || 0) + 1; });
+  const active = drivers.filter(d => !d.inactive);
+  // banco pra chamar de volta por motivo da saída (cada ex-motorista conta 1 vez)
+  const poolDr = new Map();
+  scope.forEach(l => l.pool.forEach(o => poolDr.set(o.d.key, o.d)));
+  const poolMix = {};
+  poolDr.forEach(d => { poolMix[d.exit] = (poolMix[d.exit] || 0) + 1; });
+  return {
+    scope, slots, drivers, active, hires, months, recruitBy, states, regions, total: agg(scope), poolMix,
+    quarters: [0, 1, 2, 3].map(q => hires.filter(h => Math.floor(h.start / 3) === q).length),
+    radius, lead, noGeoActive: active.filter(d => !d.hasGeo).length,
+    warnings: Array.isArray(data.warnings) ? data.warnings : [],
+  };
+}
+
+// ---------- carga (POST getPlan2027, igual ao Plano 2027) ----------
+async function naPost(payload) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), NA_CFG.timeoutMs);
+  try {
+    const r = await fetch(CONFIG.scriptUrl, { method: 'POST', body: JSON.stringify(payload), signal: ctrl.signal });
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+/** POST que entende backend velho (sem o Plano 2027) e erro de rede. */
+async function naCall(payload) {
+  let res;
+  try { res = await naPost(payload); } catch (e) { throw Object.assign(new Error(t('naNetwork')), { network: true }); }
+  if (!res || (!res.success && !res.version)) throw Object.assign(new Error(t('naNeedDeploy')), { needDeploy: true });
+  if (!res.success) throw new Error(res.error || 'Erro do backend');
+  return res;
+}
+function naLoadCache() {
+  try { const c = JSON.parse(naRead(NA_CFG.cacheStore) || 'null'); if (c && c.data && Array.isArray(c.data.scope)) return c; } catch (e) {}
+  return null;
+}
+function naBuild() {
+  try { NA_STATE.model = NA_STATE.data ? naBuildModel(NA_STATE.data, naRadius(), naLead()) : null; }
+  catch (e) { console.error('[Recruitment NA] erro no modelo', e); NA_STATE.model = null; NA_STATE.error = String((e && e.message) || e); }
+}
+async function naLoad() {
+  if (NA_STATE.loading) return;
+  NA_STATE.loading = true; NA_STATE.error = ''; NA_STATE.started = Date.now();
+  naStartTicker();
+  if (currentRegion === 'na') renderNa();
+  // 2 tentativas: a 1ª do dia pode estourar o tempo enquanto o Apps Script acorda
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const res = await naCall({ type: 'getPlan2027' });
+      if (!Array.isArray(res.scope)) throw Object.assign(new Error(t('naNeedDeploy')), { needDeploy: true });
+      NA_STATE.data = res; NA_STATE.at = res.at || new Date().toISOString(); NA_STATE.needDeploy = false; NA_STATE.error = '';
+      naWrite(NA_CFG.cacheStore, JSON.stringify({ at: NA_STATE.at, data: res }));   // mesmo formato da cópia do Plano 2027
+      console.log('[Recruitment NA] Plano 2027 carregado em ' + Math.round((Date.now() - NA_STATE.started) / 100) / 10 + ' s');
+      break;
+    } catch (e) {
+      console.warn('[Recruitment NA] getPlan2027 (tentativa ' + attempt + ')', e);
+      if (attempt < 2 && e.network) continue;   // só erro de rede/tempo tenta de novo
+      NA_STATE.error = e.message || String(e); NA_STATE.needDeploy = !!e.needDeploy;
+      break;
+    }
+  }
+  NA_STATE.loading = false;
+  naStopTicker();
+  if (NA_STATE.data) naBuild();
+  if (currentRegion === 'na') renderNa();
+}
+function naShow(force) {
+  naWrite(NA_CFG.seenStore, '1');
+  if (!NA_STATE.data) {
+    const c = naLoadCache();
+    if (c) { NA_STATE.data = c.data; NA_STATE.at = c.at || ''; }
+  }
+  if (NA_STATE.data && !NA_STATE.model) naBuild();
+  const age = NA_STATE.at ? Date.now() - new Date(NA_STATE.at).getTime() : Infinity;
+  // naLoad() já desenha (com a cópia + "Atualizando…", ou a barra de progresso); se já está buscando, só desenha
+  if ((force || !NA_STATE.data || !(age < NA_CFG.freshMs) || NA_STATE.error) && !NA_STATE.loading) { naLoad(); return; }
+  renderNa();
+}
+/** Quem já abriu a América do Norte: busca o plano em segundo plano pra troca ficar instantânea. */
+function naMaybePrefetch() {
+  if (currentRegion === 'na' || NA_STATE.loading || naRead(NA_CFG.seenStore) !== '1') return;
+  if (!NA_STATE.data) {
+    const c = naLoadCache();
+    if (c) { NA_STATE.data = c.data; NA_STATE.at = c.at || ''; }
+  }
+  const age = NA_STATE.at ? Date.now() - new Date(NA_STATE.at).getTime() : Infinity;
+  if (!(age < NA_CFG.freshMs)) naLoad();
+}
+function naStartTicker() { naStopTicker(); NA_STATE.ticker = setInterval(naTick, 250); }
+function naStopTicker() { if (NA_STATE.ticker) clearInterval(NA_STATE.ticker); NA_STATE.ticker = null; }
+function naTick() {
+  if (!NA_STATE.loading) return;
+  const ms = Date.now() - NA_STATE.started, s = Math.floor(ms / 1000);
+  const bar = document.getElementById('na-prog-bar');
+  if (bar) bar.style.width = Math.min(94, 4 + 90 * (1 - Math.exp(-1.6 * ms / NA_CFG.expectMs))).toFixed(1) + '%';
+  const sec = document.getElementById('na-prog-s');
+  if (sec) sec.textContent = s + ' s';
+  const ref = document.getElementById('na-refresh-s');
+  if (ref) ref.textContent = s + ' s';
+}
+
+// ---------- troca de região ----------
+function naInitialRegion() {
+  let r = '';
+  try { r = (new URLSearchParams(location.search).get('region') || '').toLowerCase(); } catch (e) {}
+  if (!r && /^#na$/i.test(location.hash)) r = 'na';
+  if (!r) r = naRead(NA_CFG.regionStore) || '';
+  return r === 'na' ? 'na' : 'latam';
+}
+function setRegion(r) {
+  r = r === 'na' ? 'na' : 'latam';
+  if (r === currentRegion) return;
+  currentRegion = r;
+  naWrite(NA_CFG.regionStore, r);
+  try {
+    const u = new URL(location.href);
+    if (r === 'na') u.searchParams.set('region', 'na'); else u.searchParams.delete('region');
+    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch (e) {}
+  if (mapInstance) { mapInstance.remove(); mapInstance = null; mapBubbles = []; }
+  if (naMapInstance) { naMapInstance.remove(); naMapInstance = null; }
+  applyI18n();
+  if (r === 'na') { naShow(); return; }
+  if (recruitmentData) { renderContent(); return; }
+  document.getElementById('content').innerHTML =
+    `<div class="loading"><div class="spinner"></div><div id="loading-text">${escapeHtml(t('loadingText'))}</div></div>`;
+  loadData();
+}
+/** Eventos da tela NA (delegados: o #content fica, só o miolo é redesenhado). */
+function naWireOnce() {
+  if (NA_STATE.wired) return;
+  NA_STATE.wired = true;
+  const rs = document.getElementById('region-switch');
+  if (rs) rs.addEventListener('click', e => {
+    const b = e.target.closest('button[data-region]');
+    if (b) setRegion(b.dataset.region);
+  });
+  const content = document.getElementById('content');
+  const act = a => {
+    const M = NA_STATE.model, k = a.dataset.naAct;
+    if (k === 'retry') { naShow(true); return; }
+    if (!M) return;
+    if (k === 'state') {
+      const st = a.dataset.v;
+      if (NA_STATE.open.has(st)) NA_STATE.open.delete(st); else NA_STATE.open.add(st);
+    } else if (k === 'loc') {
+      NA_STATE.openLoc = NA_STATE.openLoc === a.dataset.key ? '' : a.dataset.key;
+    } else if (k === 'showAll') {
+      NA_STATE.showAll = a.dataset.v === '1';
+    } else if (k === 'openAll') {
+      const shown = NA_STATE.showAll ? M.states : M.states.filter(g => g.gap > 0);
+      if (a.dataset.v === '1') shown.forEach(g => NA_STATE.open.add(g.state)); else { NA_STATE.open.clear(); NA_STATE.openLoc = ''; }
+    } else return;
+    naRenderAreas();
+  };
+  content.addEventListener('click', e => {
+    if (currentRegion !== 'na') return;
+    const a = e.target.closest('[data-na-act]');
+    if (a && a.tagName !== 'SELECT') act(a);
+  });
+  content.addEventListener('keydown', e => {
+    if (currentRegion !== 'na' || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const a = e.target.closest('tr[data-na-act]');
+    if (!a || a !== e.target) return;
+    e.preventDefault();
+    act(a);
+    const again = [...document.querySelectorAll('tr[data-na-act]')].find(x => x.dataset.naAct === a.dataset.naAct && (x.dataset.v || x.dataset.key) === (a.dataset.v || a.dataset.key));
+    if (again) again.focus();
+  });
+  content.addEventListener('change', e => {
+    if (currentRegion !== 'na') return;
+    const s = e.target.closest('select[data-na-act="lead"]');
+    if (!s) return;
+    naWrite(NA_CFG.leadStore, s.value);
+    naBuild();
+    renderNa();
+  });
+  // tema claro/escuro: o Leaflet não lê var() → redesenha o mapa com as cores novas
+  try {
+    new MutationObserver(() => { if (currentRegion === 'na' && NA_STATE.model && naMapInstance) naRenderMap(NA_STATE.model); })
+      .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  } catch (e) {}
+}
+
+// ---------- render ----------
+function naUpdateDate() {
+  const d = document.getElementById('report-date');
+  if (d) d.innerHTML = `${uiIcon('calendar')}<span>${new Date().toLocaleDateString(naLocale(), { day: '2-digit', month: 'long', year: 'numeric' })}</span>`;
+}
+function naNumCell(v, cls) {
+  const n = v || 0;
+  return `<td class="num${n === 0 ? ' is-zero' : (cls ? ' ' + cls : '')}">${n}</td>`;
+}
+function naHeat(v, max) {
+  if (!v) return '<span class="na-dot">·</span>';
+  const f = v / max;
+  return `<span class="na-heat" style="background:color-mix(in srgb, var(--na-gap) ${Math.round(14 + 62 * f)}%, transparent);color:${f > .55 ? '#fff' : 'var(--c-text)'}">${v}</span>`;
+}
+function naRecruitCell(idx, now) {
+  if (idx == null) return '<span class="na-dot">—</span>';
+  const lbl = escapeHtml(naMonthYear(idx));
+  if (idx < now) return `<span class="rs-badge rs-badge--danger"><span class="b-dot"></span>${lbl} · ${escapeHtml(t('naLate'))}</span>`;
+  if (idx === now) return `<span class="rs-badge rs-badge--warn"><span class="b-dot"></span>${escapeHtml(t('naNow'))} · ${lbl}</span>`;
+  return `<span class="days-fresh">${lbl}</span>`;
+}
+function naExitBadge(d) {
+  const cls = (d.exit === 'good' || d.exit === 'project') ? 'rs-badge--success'
+    : (d.exit === 'backup' || d.exit === 'voluntary' || d.exit === 'regular') ? 'rs-badge--info' : 'rs-badge--neutral';
+  return d.exit ? `<span class="rs-badge ${cls}">${escapeHtml(t('naEx' + d.exit[0].toUpperCase() + d.exit.slice(1)))}</span>` : '';
+}
+function naColors() {
+  const host = document.querySelector('.na-view') || document.documentElement;
+  const cs = getComputedStyle(host);
+  const g = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+  return { ours: g('--na-ours', '#2563EB'), gap: g('--na-gap', '#D97706'), pool: g('--na-pool', '#0D9488') };
+}
+
+function naLoadingHtml() {
+  return `<div class="panel"><div class="na-loading" role="status" aria-live="polite">
+    <div class="spinner"></div>
+    <div class="na-loading-t">${escapeHtml(t('naLoading'))}</div>
+    <div class="na-progress" aria-hidden="true"><div id="na-prog-bar"></div></div>
+    <div class="na-loading-s"><b id="na-prog-s">0 s</b> · ${escapeHtml(t('naLoadingHint'))}</div>
+  </div></div>`;
+}
+function naErrorHtml() {
+  return `<div class="error-box">${uiIcon('alert')}<span><b>${escapeHtml(t('naErrTitle'))}</b> — ${escapeHtml(NA_STATE.error)}</span></div>
+    <div style="margin-top:12px"><button type="button" class="na-pill" data-na-act="retry">${uiIcon('refresh')}${escapeHtml(t('naRetry'))}</button></div>`;
+}
+function naMetaHtml(M) {
+  let status;
+  if (NA_STATE.loading) status = `<span class="na-pill" role="status"><span class="na-spin"></span>${escapeHtml(t('naRefreshing'))} <span id="na-refresh-s">0 s</span></span>`;
+  else if (NA_STATE.error) status = `<button type="button" class="na-pill is-warn" data-na-act="retry" title="${escapeHtml(NA_STATE.error)}">${uiIcon('alert')}${escapeHtml(tf('naStale', { t: naTime(NA_STATE.at) }))} · ${escapeHtml(t('naRetry'))}</button>`;
+  else status = `<span class="na-pill">${uiIcon('checkCircle')}${escapeHtml(tf('naUpdated', { t: naTime(NA_STATE.at) }))}</span>`;
+  const lead = M ? M.lead : naLead();
+  return `<div class="na-meta">
+    ${status}
+    <span class="na-pill" title="${escapeHtml(tf('naRadiusHint', { r: naRadius() }))}">${uiIcon('target')}${escapeHtml(tf('naRadius', { r: naRadius() }))}</span>
+    <label class="na-pill na-lead-pill">${uiIcon('clock')}${escapeHtml(t('naLead'))}
+      <select data-na-act="lead" aria-label="${escapeHtml(t('naLead'))}">${[0, 1, 2, 3].map(n => `<option value="${n}"${n === lead ? ' selected' : ''}>${escapeHtml(t('naLead' + n))}</option>`).join('')}</select></label>
+    ${naCanOpenPlan() ? `<a class="na-pill na-plan-link" href="/2027/" target="_blank" rel="noopener">${uiIcon('external')}${escapeHtml(t('naOpenPlan'))}</a>` : ''}
+  </div>`;
+}
+
+function renderNa() {
+  const content = document.getElementById('content');
+  if (currentRegion !== 'na' || !content) return;
+  naUpdateDate();
+  if (naMapInstance) { naMapInstance.remove(); naMapInstance = null; }
+  const M = NA_STATE.model;
+  if (!M) {
+    content.innerHTML = `<div class="na-view">${NA_STATE.error && !NA_STATE.loading ? naErrorHtml() : naLoadingHtml()}</div>`;
+    naTick();
+    return;
+  }
+  const banners = (M.warnings.length ? `<div class="na-banner">${uiIcon('alert')}<div><b>${escapeHtml(t('naWarn'))}</b><br>${M.warnings.map(escapeHtml).join('<br>')}</div></div>` : '')
+    + (M.noGeoActive ? `<div class="na-banner">${uiIcon('info')}<div>${escapeHtml(tf('naNoGeo', { n: M.noGeoActive }))}</div></div>` : '');
+  if (!M.scope.some(l => l.peak > 0)) {
+    content.innerHTML = `<div class="na-view">${naMetaHtml(M)}${banners}<div class="panel"><div class="na-empty">
+      <span class="empty-ico">${uiIcon('map')}</span><div class="empty-t">${escapeHtml(t('naEmptyTitle'))}</div><p>${escapeHtml(t('naEmptyText'))}</p></div></div></div>`;
+    return;
+  }
+  const T = M.total, now = naNowIdx();
+  const kpi = (label, ico, valueHtml, sub, valueCls) => `
+    <div class="kpi-card">
+      <div class="kpi-head"><div class="kpi-label">${escapeHtml(label)}</div><span class="kpi-ico">${uiIcon(ico)}</span></div>
+      <div class="kpi-value${valueCls ? ' ' + valueCls : ''}">${valueHtml}</div>
+      <div class="kpi-sub">${escapeHtml(sub)}</div>
+    </div>`;
+  const qMax = Math.max(1, ...M.quarters);
+  const quarterTile = `
+    <div class="kpi-card">
+      <div class="kpi-head"><div class="kpi-label">${escapeHtml(t('naKQuarter'))}</div><span class="kpi-ico">${uiIcon('calendar')}</span></div>
+      <div class="na-quarters">${M.quarters.map((v, i) => `<div class="na-q${v ? '' : ' is-zero'}">
+        <span class="na-q-l">${escapeHtml(tf('naQ', { n: i + 1 }))}</span><span class="na-q-v">${v}</span>
+        <span class="na-q-bar" aria-hidden="true"><i style="width:${Math.round(v / qMax * 100)}%"></i></span></div>`).join('')}</div>
+      <div class="kpi-sub">${escapeHtml(t('naKQuarterSub'))}</div>
+    </div>`;
+  content.innerHTML = `<div class="na-view">
+    ${naMetaHtml(M)}
+    ${banners}
+    <div class="kpi-row">
+      ${kpi(t('naKHires'), 'users', String(M.hires.length), tf('naKHiresSub', { p: T.peak, m: naMonth(T.peakIdx), c: T.covered }))}
+      ${quarterTile}
+      ${kpi(t('naKPool'), 'repeat', String(T.pool), tf('naKPoolSub', { r: M.radius }))}
+      ${kpi(t('naKAreas'), 'pin', `${T.areasGap} <span class="kpi-sub" style="font-size:13px;letter-spacing:0">${escapeHtml(tf('naKAreasOf', { n: T.areas }))}</span>`,
+        tf('naKAreasSub', { e: M.scope.filter(l => l.status === 'empty').length }))}
+    </div>
+    ${naInsightsHtml(M, now)}
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head"><div><div class="section-title">${escapeHtml(t('naChartTitle'))}</div>
+          <div class="section-sub">${escapeHtml(t('naChartSub'))}</div></div></div>
+        <div class="na-legend"><span><i style="background:var(--na-ours)"></i>${escapeHtml(t('naSOurs'))}</span><span><i style="background:var(--na-gap)"></i>${escapeHtml(t('naSGap'))}</span></div>
+        ${naChartHtml(M)}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><div class="section-title">${escapeHtml(t('naTlTitle'))}</div>
+          <div class="section-sub">${escapeHtml(t('naTlSub'))}</div></div></div>
+        ${naTimelineHtml(M, now)}
+        <div class="na-note">${escapeHtml(M.lead ? tf('naLeadNote', { n: t('naLead' + M.lead) }) : t('naLeadNote0'))}</div>
+      </div>
+    </div>
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-head"><div><div class="section-title">${escapeHtml(t('naRegTitle'))}</div>
+          <div class="section-sub">${escapeHtml(t('naRegSub'))}</div></div></div>
+        ${naRegionsHtml(M)}
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><div class="section-title">${escapeHtml(t('naMapTitle'))}</div>
+          <div class="section-sub">${escapeHtml(t('naMapSub'))}</div></div></div>
+        <div class="na-legend">
+          <span><i class="dot" style="background:var(--na-gap)"></i>${escapeHtml(t('naLgGap'))}</span>
+          <span><i class="dot" style="background:var(--na-ours);opacity:.55"></i>${escapeHtml(t('naLgOk'))}</span>
+          <span><i class="dot" style="background:var(--na-ours)"></i>${escapeHtml(t('naLgOurs'))}</span>
+          <span><i class="dot" style="background:var(--na-pool)"></i>${escapeHtml(t('naLgPool'))}</span>
+        </div>
+        <div class="map-wrap"><div id="na-map" role="img" aria-label="${escapeHtml(t('naMapTitle'))}"></div></div>
+      </div>
+    </div>
+    <div class="panel aging-section" id="na-areas">${naAreasHtml(M)}</div>
+  </div>`;
+  naWireChart();
+  naRenderMap(M);
+  naTick();
+}
+
+function naInsightsHtml(M, now) {
+  const items = [];
+  const lateN = M.hires.filter(h => h.recruit < now).length;
+  const nowN = M.hires.filter(h => h.recruit === now).length;
+  if (lateN) items.push(['alert', 'danger', naBold('naInsLate', { n: lateN, m: naMonthYear(now) })]);
+  if (nowN) items.push(['zap', 'warn', naBold('naInsNow', { n: nowN, m: naMonthYear(now), s: naMonthYear(now + M.lead) })]);
+  const peakGap = Math.max(0, ...M.months.map(r => r.gap));
+  if (peakGap && peakGap < M.hires.length) {
+    items.push(['shuffle', 'info', naBold('naInsReloc', { n: M.hires.length, p: peakGap, m: naMonth(M.months.findIndex(r => r.gap === peakGap)) })]);
+  }
+  if (M.total.pool) items.push(['repeat', 'success', naBold('naInsPool', { n: M.total.pool })]);
+  if (!items.length) return '';
+  return `<div class="na-insights">${items.slice(0, 3).map(([ico, tone, html]) =>
+    `<div class="na-ins na-ins--${tone}"><span class="na-ins-ico">${uiIcon(ico)}</span><span>${html}</span></div>`).join('')}</div>`;
+}
+
+/** Colunas empilhadas, 1 eixo (motoristas): nossos que cobrem (base) + a contratar (topo) = demanda do plano. */
+function naChartHtml(M) {
+  const W = innerWidth < 760 ? Math.max(340, innerWidth - 40) : 640, H = 236, L = 34, R = 8, T = 22, B = 26;
+  const rows = M.months, max = Math.max(1, ...rows.map(r => r.need));
+  const step = max <= 5 ? 1 : max <= 12 ? 2 : max <= 30 ? 5 : max <= 60 ? 10 : max <= 150 ? 20 : max <= 300 ? 50 : 100;
+  const top = Math.ceil(max / step) * step;
+  const y = v => T + (H - T - B) * (1 - v / top);
+  const bw = (W - L - R) / 12, w = Math.min(24, bw * 0.62);
+  const col = (x, y0, y1, round, cls, i) => {
+    const h = y0 - y1;
+    if (h <= 0.5) return '';
+    const r = round ? Math.min(4, w / 2, h) : 0;
+    const d = r ? `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 + r} V${y0} Z`
+      : `M${x},${y0} V${y1} H${x + w} V${y0} Z`;
+    return `<path class="${cls}" data-bar="${i}" d="${d}"/>`;
+  };
+  let g = '<g class="na-grid">';
+  for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+  g += '</g><g class="na-axis">';
+  for (let v = 0; v <= top; v += step) g += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let i = 0; i < 12; i++) g += `<text x="${L + bw * i + bw / 2}" y="${H - 8}" text-anchor="middle">${escapeHtml(naMonth(i))}</text>`;
+  g += '</g>';
+  let bars = '', hits = '';
+  rows.forEach((r, i) => {
+    const x = L + bw * i + (bw - w) / 2, yOurs = y(r.covered);
+    if (r.covered) bars += col(x, y(0), yOurs, !r.gap, 'na-bar-ours', i);
+    if (r.gap) {   // 2px de vão entre os segmentos; falta pequena nunca some (mín. 2px)
+      const y0 = r.covered ? yOurs - 2 : y(0);
+      bars += col(x, y0, Math.min(y(r.need), y0 - 2), true, 'na-bar-gap', i);
+    }
+    hits += `<rect class="na-hit" data-i="${i}" x="${L + bw * i}" y="${T - 14}" width="${bw}" height="${H - T - B + 14}"/>`;
+  });
+  // rótulo só no pico (o resto fica no tooltip e na tabela)
+  const pk = rows.reduce((bi, r, i) => (r.need > rows[bi].need ? i : bi), 0);
+  const peakLbl = rows[pk].need ? `<text class="na-peak" x="${L + bw * pk + bw / 2}" y="${y(rows[pk].need) - 6}" text-anchor="middle">${rows[pk].need}</text>` : '';
+  return `<div class="na-chart" id="na-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(t('naChartTitle'))}">${g}${bars}${peakLbl}${hits}</svg><div class="na-tip" hidden></div></div>`;
+}
+function naWireChart() {
+  const el = document.getElementById('na-chart'), M = NA_STATE.model;
+  if (!el || !M) return;
+  const tip = el.querySelector('.na-tip'), svg = el.querySelector('svg');
+  const clear = () => el.querySelectorAll('.is-hover').forEach(b => b.classList.remove('is-hover'));
+  svg.addEventListener('mousemove', e => {
+    const hit = e.target.closest('.na-hit');
+    clear();
+    if (!hit) { tip.hidden = true; return; }
+    const i = Number(hit.dataset.i), r = M.months[i];
+    el.querySelectorAll(`[data-bar="${i}"]`).forEach(b => b.classList.add('is-hover'));
+    tip.innerHTML = `<b>${escapeHtml(naMonth(i))} 2027</b>
+      <div>${escapeHtml(t('naSNeed'))}<span>${r.need}</span></div>
+      <div><i style="background:var(--na-ours)"></i>${escapeHtml(t('naSOurs'))}<span>${r.covered}</span></div>
+      <div><i style="background:var(--na-gap)"></i>${escapeHtml(t('naSGap'))}<span>${r.gap}</span></div>
+      <div>${escapeHtml(t('naSStarts'))}<span>${r.starts}</span></div>`;
+    tip.hidden = false;   // visível antes de medir (largura/altura reais da caixa)
+    const box = el.getBoundingClientRect(), hb = hit.getBoundingClientRect();
+    const panel = (el.closest('.panel') || el).getBoundingClientRect();
+    const tw = tip.offsetWidth || 0, th = tip.offsetHeight || 0;
+    // o painel tem overflow:hidden → a caixa nunca passa das bordas dele (senão sai cortada)
+    tip.style.left = Math.max(tw / 2 + 4, Math.min(box.width - tw / 2 - 4, hb.left - box.left + hb.width / 2)) + 'px';
+    tip.style.top = Math.max(hb.top - box.top + 24, panel.top - box.top + th + 12) + 'px';
+  });
+  svg.addEventListener('mouseleave', () => { tip.hidden = true; clear(); });
+}
+
+function naTimelineHtml(M, now) {
+  const ks = Object.keys(M.recruitBy).map(Number).sort((a, b) => a - b);
+  if (!ks.length) return `<div class="empty-state"><span class="empty-ico">${uiIcon('checkCircle')}</span><div class="empty-t">${escapeHtml(t('naTlEmpty'))}</div></div>`;
+  const max = Math.max(1, ...ks.map(k => M.recruitBy[k]));
+  return `<div class="na-tl">${ks.map(k => {
+    const v = M.recruitBy[k];
+    const flag = k < now ? `<span class="rs-badge rs-badge--danger"><span class="b-dot"></span>${escapeHtml(t('naLate'))}</span>`
+      : k === now ? `<span class="rs-badge rs-badge--warn"><span class="b-dot"></span>${escapeHtml(t('naNow'))}</span>` : '';
+    return `<div class="na-tl-row">
+      <div class="na-tl-m"><b>${escapeHtml(naMonthYear(k))}</b><span>${escapeHtml(tf('naOnRoad', { m: naMonthYear(k + M.lead) }))}</span></div>
+      <div class="na-tl-bar" aria-hidden="true"><i style="width:${Math.max(2, Math.round(v / max * 100))}%"></i></div>
+      <div class="na-tl-v">${v}</div><div class="na-tl-f">${flag}</div></div>`;
+  }).join('')}</div>`;
+}
+
+function naRegionsHtml(M) {
+  const T = M.total;
+  return `<div class="table-scroll"><table class="country-table">
+    <thead><tr><th>${escapeHtml(t('naColRegion'))}</th><th class="num">${escapeHtml(t('naColAreas'))}</th><th class="num">${escapeHtml(t('naColPeak'))}</th>
+      <th class="num">${escapeHtml(t('naColOurs'))}</th><th class="num">${escapeHtml(t('naColHire'))}</th><th class="num">${escapeHtml(t('naColPool'))}</th></tr></thead>
+    <tbody>
+      ${M.regions.map(g => `<tr><td class="country-cell">${escapeHtml(t(NA_REGION_KEY[g.key]))}</td>
+        ${naNumCell(g.areas)}${naNumCell(g.peak)}${naNumCell(g.covered)}${naNumCell(g.gap, 'highlight')}${naNumCell(g.pool)}</tr>`).join('')}
+      <tr class="totals"><td>${escapeHtml(t('total'))}</td><td class="num">${T.areas}</td><td class="num">${T.peak}</td>
+        <td class="num">${T.covered}</td><td class="num">${M.hires.length}</td><td class="num">${T.pool}</td></tr>
+    </tbody></table></div>${naPoolMixHtml(M)}`;
+}
+/** Composição do banco pra chamar de volta pelo motivo da saída (categorias neutras, nunca o texto cru). */
+function naPoolMixHtml(M) {
+  const order = ['good', 'project', 'backup', 'voluntary', 'regular', 'empty', 'other'].filter(k => M.poolMix[k]);
+  if (!order.length) return '';
+  const max = Math.max(1, ...order.map(k => M.poolMix[k]));
+  return `<div class="na-mix"><div class="na-mix-t">${escapeHtml(t('naPoolMix'))}</div>
+    ${order.map(k => `<div class="na-mix-row"><span>${escapeHtml(t('naEx' + k[0].toUpperCase() + k.slice(1)))}</span>
+      <span class="na-mix-bar" aria-hidden="true"><i style="width:${Math.max(2, Math.round(M.poolMix[k] / max * 100))}%"></i></span><b>${M.poolMix[k]}</b></div>`).join('')}
+  </div>`;
+}
+
+function naRenderMap(M) {
+  if (naMapInstance) { naMapInstance.remove(); naMapInstance = null; }
+  const el = document.getElementById('na-map');
+  if (!el || typeof L === 'undefined') return;
+  const col = naColors();
+  try {
+    naMapInstance = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, preferCanvas: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 12 }).addTo(naMapInstance);
+    // ex-motoristas bons pra chamar (só pontos, sem nome) e nossos motoristas ativos
+    const pool = new Map();
+    M.scope.forEach(l => l.pool.forEach(o => pool.set(o.d.key, o.d)));
+    pool.forEach(d => L.circleMarker([d.lat, d.lng], { radius: 3, stroke: false, fillColor: col.pool, fillOpacity: 0.6, interactive: false }).addTo(naMapInstance));
+    M.active.filter(d => d.hasGeo).forEach(d => L.circleMarker([d.lat, d.lng], { radius: 4.5, color: '#fff', weight: 2, fillColor: col.ours, fillOpacity: 1, interactive: false }).addTo(naMapInstance));
+    // áreas: bolha = pico; âmbar com número = ainda falta contratar; azul claro = os nossos cobrem
+    const locs = M.scope.filter(l => l.hasGeo && l.peak > 0);
+    const maxPeak = Math.max(1, ...locs.map(l => l.peak));
+    locs.slice().sort((a, b) => b.peak - a.peak).forEach(l => {
+      const r = 7 + 9 * Math.sqrt(l.peak / maxPeak);
+      const mk = L.circleMarker([l.lat, l.lng], { radius: r, color: '#fff', weight: 2, fillColor: l.gap ? col.gap : col.ours, fillOpacity: l.gap ? 0.9 : 0.5 }).addTo(naMapInstance);
+      const rec = l.hires.length ? `<div class="rs-tip-row"><span>${escapeHtml(t('naColRecruit'))}</span><b>${escapeHtml(naMonthYear(l.hires[0].recruit))}</b></div>` : '';
+      mk.bindTooltip(`<div class="rs-tip-title">${escapeHtml(l.location)}</div>
+        <div class="rs-tip-row"><span>${escapeHtml(t('naColPeak'))}</span><b>${l.peak}</b></div>
+        <div class="rs-tip-row"><span>${escapeHtml(t('naColOurs'))}</span><b>${l.covered}</b></div>
+        <div class="rs-tip-row"><span>${escapeHtml(t('naColHire'))}</span><b>${l.gap}</b></div>${rec}
+        <div class="rs-tip-row"><span>${escapeHtml(t('naColPool'))}</span><b>${l.pool.length}</b></div>`, { direction: 'top', opacity: 0.97 });
+      mk.on('click', () => naFocusLoc(l.key));
+      if (l.gap) L.marker([l.lat, l.lng], { icon: L.divIcon({ className: 'na-num', html: `<span>${l.gap}</span>`, iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(naMapInstance);
+    });
+    if (locs.length) naMapInstance.fitBounds(L.latLngBounds(locs.map(l => [l.lat, l.lng])), { padding: [24, 24] });
+    else naMapInstance.setView([39.5, -98.35], 4);
+  } catch (e) {
+    console.warn('[Recruitment NA] mapa', e);
+  }
+}
+/** Clique no mapa → abre o estado e a área na tabela e rola até ela. */
+function naFocusLoc(key) {
+  const M = NA_STATE.model, l = M && M.scope.find(x => x.key === key);
+  if (!l) return;
+  if (!l.gap) NA_STATE.showAll = true;
+  NA_STATE.open.add(l.state);
+  NA_STATE.openLoc = key;
+  naRenderAreas();
+  const row = [...document.querySelectorAll('tr[data-na-act="loc"]')].find(tr => tr.dataset.key === key);
+  if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.focus({ preventScroll: true }); }
+}
+
+function naRenderAreas() {
+  const el = document.getElementById('na-areas');
+  if (el && NA_STATE.model) el.innerHTML = naAreasHtml(NA_STATE.model);
+}
+function naAreasHtml(M) {
+  const now = naNowIdx(), T = M.total;
+  const withGap = M.states.filter(g => g.gap > 0);
+  const shown = NA_STATE.showAll ? M.states : withGap;
+  const maxS = Math.max(1, ...shown.map(g => Math.max(0, ...g.gapM)));
+  const maxL = Math.max(1, ...M.scope.map(l => Math.max(0, ...l.gapM)));
+  const allOpen = shown.length > 0 && shown.every(g => NA_STATE.open.has(g.state));
+  const COLS = 18;
+  let body = '';
+  shown.forEach(g => {
+    const open = NA_STATE.open.has(g.state);
+    body += `<tr class="na-st" data-na-act="state" data-v="${escapeHtml(g.state)}" tabindex="0" aria-expanded="${open}">
+      <td><span class="na-car">${open ? '▾' : '▸'}</span>${escapeHtml(g.state)}<span class="na-sub">${escapeHtml(tf('naNAreas', { n: g.locs.length }))}</span></td>
+      ${naNumCell(g.peak)}${naNumCell(g.covered)}${naNumCell(g.gap, 'na-hire')}
+      ${g.gapM.map(v => `<td class="na-m">${naHeat(v, maxS)}</td>`).join('')}
+      <td>${naRecruitCell(g.recruit, now)}</td>${naNumCell(g.pool)}</tr>`;
+    if (!open) return;
+    (NA_STATE.showAll ? g.locs : g.locs.filter(l => l.gap > 0)).forEach(l => {
+      const lo = NA_STATE.openLoc === l.key;
+      body += `<tr class="na-loc${l.gap ? '' : ' is-covered'}" data-na-act="loc" data-key="${escapeHtml(l.key)}" tabindex="0" aria-expanded="${lo}">
+        <td><span class="na-car">${lo ? '▾' : '▸'}</span>${escapeHtml(l.location)}</td>
+        ${naNumCell(l.peak)}${naNumCell(l.covered)}${naNumCell(l.gap, 'na-hire')}
+        ${l.gapM.map(v => `<td class="na-m">${naHeat(v, maxL)}</td>`).join('')}
+        <td>${naRecruitCell(l.hires.length ? l.hires[0].recruit : null, now)}</td>${naNumCell(l.pool.length)}</tr>`;
+      if (lo) body += naDetailHtml(l, M, COLS);
+    });
+  });
+  if (!shown.length) body = `<tr class="empty-row"><td colspan="${COLS}"><div class="empty-state"><span class="empty-ico">${uiIcon('checkCircle')}</span><div class="empty-t">${escapeHtml(t('naTlEmpty'))}</div></div></td></tr>`;
+  body += `<tr class="na-total"><td>${escapeHtml(t('naTotalAll'))}</td><td class="num">${T.peak}</td><td class="num">${T.covered}</td><td class="num">${M.hires.length}</td>
+    ${M.months.map(r => `<td class="na-m">${r.gap || '<span class="na-dot">·</span>'}</td>`).join('')}
+    <td>${naRecruitCell(T.recruit, now)}</td><td class="num">${T.pool}</td></tr>`;
+  return `<div class="panel-head">
+      <div><div class="section-title">${escapeHtml(t('naAreasTitle'))} <span class="count-badge">${M.hires.length}</span></div>
+        <div class="section-sub">${escapeHtml(t('naAreasSub'))}</div></div>
+      <div class="na-tools">
+        <button type="button" class="na-chip${NA_STATE.showAll ? '' : ' on'}" data-na-act="showAll" data-v="0" aria-pressed="${!NA_STATE.showAll}">${escapeHtml(t('naOnlyGaps'))}<span class="n">${withGap.length}</span></button>
+        <button type="button" class="na-chip${NA_STATE.showAll ? ' on' : ''}" data-na-act="showAll" data-v="1" aria-pressed="${NA_STATE.showAll}">${escapeHtml(t('naAllAreas'))}<span class="n">${M.states.length}</span></button>
+        <button type="button" class="na-chip" data-na-act="openAll" data-v="${allOpen ? '0' : '1'}">${escapeHtml(allOpen ? t('naCloseAll') : t('naOpenAll'))}</button>
+      </div>
+    </div>
+    <div class="table-scroll"><table class="na-table">
+      <thead><tr><th>${escapeHtml(t('naColArea'))}</th><th class="num">${escapeHtml(t('naColPeak'))}</th><th class="num">${escapeHtml(t('naColOurs'))}</th><th class="num">${escapeHtml(t('naColHire'))}</th>
+        ${[...Array(12)].map((_, i) => `<th class="na-m">${escapeHtml(naMonth(i))}</th>`).join('')}
+        <th>${escapeHtml(t('naColRecruit'))}</th><th class="num">${escapeHtml(t('naColPool'))}</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>
+    <div class="na-note">${escapeHtml(t('naAreasNote'))}</div>`;
+}
+function naDetailHtml(l, M, cols) {
+  const r = M.radius;
+  const byStart = {};
+  l.hires.forEach(h => { byStart[h.start] = (byStart[h.start] || 0) + 1; });
+  const hires = Object.keys(byStart).map(Number).sort((a, b) => a - b)
+    .map(s => `<li>${naBold('naDHireLine', { n: byStart[s], s: naMonthYear(s), r: naMonthYear(s - M.lead) })}</li>`).join('');
+  const ours = l.cand.filter(naStays);
+  const pool = l.pool.slice(0, NA_CFG.maxPool);
+  const km = d => (d == null ? '—' : tf('naKm', { d: Math.round(d) }));
+  return `<tr class="na-detail"><td colspan="${cols}"><div class="na-detail-grid">
+    <div>
+      <h4>${escapeHtml(t('naDHires'))}</h4>${hires ? `<ul>${hires}</ul>` : `<p class="na-muted">${escapeHtml(t('naDNoHires'))}</p>`}
+      <h4>${escapeHtml(t('naDSlots'))}</h4><p>${escapeHtml(tf('naDSlotsLine', { o: l.open, h: l.hold, c: l.hired }))}</p>
+    </div>
+    <div>
+      <h4>${escapeHtml(tf('naDOurs', { r }))}</h4>
+      ${ours.length ? `<ul>${ours.map(d => `<li>${escapeHtml(d.name)} <span class="na-muted">· ${escapeHtml(km(d.assignedDist))}</span></li>`).join('')}</ul>` : `<p class="na-muted">${escapeHtml(t('naDNone'))}</p>`}
+    </div>
+    <div>
+      <h4>${escapeHtml(tf('naDPool', { r }))}${l.pool.length ? ` <span class="count-badge">${l.pool.length}</span>` : ''}</h4>
+      ${pool.length ? `<ul class="na-pool">${pool.map(o => `<li><span>${escapeHtml(o.d.name)}<span class="na-muted"> · ${escapeHtml([o.d.city, km(o.dist)].filter(Boolean).join(' · '))}</span></span>${naExitBadge(o.d)}</li>`).join('')}</ul>
+        ${l.pool.length > pool.length ? `<p class="na-muted">${escapeHtml(tf('naDMore', { n: l.pool.length - pool.length }))}</p>` : ''}`
+        : `<p class="na-muted">${escapeHtml(t('naDPoolNone'))}</p>`}
+    </div>
+  </div></td></tr>`;
 }
 
 // ---------- HELPERS ----------
