@@ -165,6 +165,15 @@ const EMAIL_CONFIG = {
 
   // Só manda email se tem algo pra reportar
   skipEmptyDailyReports: true,
+
+  // v5.99: relatórios da América do Norte (EUA/Canadá), em inglês — diário + semanal (segunda) às
+  // ~10h30 de Nova Jersey (escritório). Fuso America/New_York (horário de verão automático).
+  // Destinatários: vazio = os mesmos do `recipients`; a Script Property NA_REPORT_RECIPIENTS manda
+  // mais que isto (dá pra trocar sem reimplantar). Ver sendNaDailyReport / setupNaReportTriggers.
+  naRecipients: '',
+  naTimeZone: 'America/New_York',
+  naReportHour: 10,
+  naReportMinute: 30,
 };
 
 
@@ -361,6 +370,17 @@ function doGet(e) {
       const r = buildWeeklyReport_();
       return HtmlService.createHtmlOutput('<p style="font:12px Arial;color:#64748B;max-width:680px;margin:12px auto;">Prévia · nada foi enviado · assunto: ' +
         r.subject.replace(/</g, '&lt;') + '</p>' + r.html).setTitle('Prévia — LATAM Weekly');
+    }
+
+    // v5.99: prévias dos outros relatórios — só montam o HTML, NÃO enviam e-mail.
+    // previewDailyReport = diário LATAM (PT) · previewNaDailyReport / previewNaWeeklyReport = América do Norte (EN)
+    if (action === 'previewDailyReport' || action === 'previewNaDailyReport' || action === 'previewNaWeeklyReport') {
+      const isNa = action !== 'previewDailyReport';
+      const r = !isNa ? buildDailyReport_() : (action === 'previewNaDailyReport' ? buildNaDailyReport_() : buildNaWeeklyReport_());
+      const note = isNa ? 'Preview · nothing was sent · subject: ' : 'Prévia · nada foi enviado · assunto: ';
+      return HtmlService.createHtmlOutput('<p style="font:12px Arial;color:#64748B;max-width:680px;margin:12px auto;">' + note +
+        r.subject.replace(/</g, '&lt;') + '</p>' + r.html)
+        .setTitle(action === 'previewDailyReport' ? 'Prévia — LATAM Daily' : (action === 'previewNaDailyReport' ? 'Preview — NA Daily' : 'Preview — NA Weekly'));
     }
 
     if (action === 'getHotelModeByDriver') {
@@ -891,6 +911,40 @@ function isVacationSituation_(sit) {
   return /vacation|f[eé]rias|vacaciones/i.test(String(sit || ''));
 }
 
+// v5.99: NÃO-CAMPO — gente que está na HR/folha (outro projeto, mas paga por nós) e nunca faz
+// check-in. Continua na folha, timesheet, payroll, ACE, HR Global e no login do app (com
+// nonField: true no objeto do motorista); sai de toda visão/alerta/lembrete de operação de
+// campo (relatórios diário/semanal, discos, dashboard/ops-map, Plano 2027).
+// Quem é: Script Property NON_FIELD_EMAILS (e-mails separados por vírgula, ponto e vírgula ou
+// espaço) + os SHA-256 abaixo (e-mail em minúsculas, sem espaços). O repo é PÚBLICO: nunca
+// escrever o e-mail nem o nome aqui — pra incluir alguém, use a Script Property.
+const NON_FIELD_EMAIL_SHA256_ = ['a887078ba298d7effa47d00d526f5f3d855e70e1e8a365975b92fb0d24aaab60'];
+let _nonFieldMemo = null;   // por execução: { listed: {email: true}, byEmail: {email: bool} }
+function isNonFieldEmail_(email) {
+  const em = String(email == null ? '' : email).trim().toLowerCase();
+  if (!em) return false;
+  if (!_nonFieldMemo) {
+    const listed = {};
+    try {
+      String(PropertiesService.getScriptProperties().getProperty('NON_FIELD_EMAILS') || '')
+        .split(/[\s,;]+/).forEach(function (s) { if (s) listed[s.toLowerCase()] = true; });
+    } catch (e) { Logger.log('[Non-field] NON_FIELD_EMAILS ilegível: ' + e); }
+    _nonFieldMemo = { listed: listed, byEmail: {} };
+  }
+  const m = _nonFieldMemo;
+  if (m.listed[em]) return true;
+  if (!(em in m.byEmail)) {
+    let hex = '';
+    try {
+      // computeDigest devolve bytes COM sinal (-128..127) → hex de 2 dígitos por byte
+      hex = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, em, Utilities.Charset.UTF_8)
+        .map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join('');
+    } catch (e) { Logger.log('[Non-field] SHA-256 falhou: ' + e); }
+    m.byEmail[em] = NON_FIELD_EMAIL_SHA256_.indexOf(hex) >= 0;
+  }
+  return m.byEmail[em];
+}
+
 function getActiveDrivers(includeOffboarding, includeVacation) {
   const data = getHrValues_();   // v5.98: Mastersheet RH (LATAM + NA), fallback HR da Mastersheet
   const headers = data[0];
@@ -918,6 +972,7 @@ function getActiveDrivers(includeOffboarding, includeVacation) {
       });
     }
   }
+  drivers.forEach(d => { if (isNonFieldEmail_(d.email)) d.nonField = true; });   // v5.99: fica (login/folha), só marcado
 
   // v5.77: null-safe — uma linha da HR com e-mail mas sem Country/Name derrubava getDrivers inteiro (TypeError localeCompare)
   drivers.sort((a, b) => String(a.country || '').localeCompare(String(b.country || '')) || String(a.name || '').localeCompare(String(b.name || '')));
@@ -1046,7 +1101,9 @@ function getDashboardData(days) {
 
   // v5.84: inclui quem está de férias (com situation) — o dashboard tira eles
   // das contagens e mostra à parte como "De férias".
-  const drivers = getDriversWithAddress(true);
+  // v5.99: não-campo (isNonFieldEmail_) fora — só tem consumidor de operação (dashboard, ops-map,
+  // country_scopes, check-in "já fez hoje?" e os relatórios); folha/timesheet não usam este endpoint.
+  const drivers = getDriversWithAddress(true).filter(d => !isNonFieldEmail_(d.email));
 
   const bases = {};
   if (baseSheet && baseSheet.getLastRow() > 1) {
@@ -1820,6 +1877,7 @@ function getDriversList_() {
       tkm: tkm,
       kmDriven: kmDriven,
       mappingDays: mappingDays,
+      nonField: d.nonField,   // v5.99: só vem quando true (não-campo, ver isNonFieldEmail_) — ops-map/rankings filtram
       monthUsed: useMonth,  // pra debug
     };
   });
@@ -2126,6 +2184,7 @@ function getDriverProfile_(email) {
           : null,
         cardLast4: hrData[i][hrCardPhysIdx] || null,
         assignedVid: hrVidIdx >= 0 ? portalVid_(hrData[i][hrVidIdx]) : '',   // v5.98
+        nonField: isNonFieldEmail_(rowEmail) || undefined,   // v5.99: só vem quando true (não-campo)
       };
       break;
     }
@@ -5232,6 +5291,28 @@ function jsonResponse(obj) {
  * Rodada automaticamente via trigger diário às 9h.
  */
 function sendDailyReport() {
+  const r = buildDailyReport_();
+
+  // Se não tem nada pra reportar e config manda pular, não envia
+  if (EMAIL_CONFIG.skipEmptyDailyReports && r.empty) {
+    Logger.log('Nenhum alerta. Pulando email diário.');
+    return;
+  }
+
+  MailApp.sendEmail({
+    to: EMAIL_CONFIG.recipients,
+    subject: r.subject,
+    htmlBody: r.html,
+  });
+
+  Logger.log('Email diário enviado: ' + r.subject);
+}
+
+/**
+ * v5.99: monta assunto + HTML do diário LATAM (usado pelo envio e pela prévia
+ * ?action=previewDailyReport, que NÃO envia). empty = nada pra reportar.
+ */
+function buildDailyReport_() {
   const data = getDashboardData(7);
   const drivers = data.drivers;
   const bases = data.bases;
@@ -5239,8 +5320,10 @@ function sendDailyReport() {
 
   // Drivers ativos (só pros ativos, não PMO)
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.98: EUA/Canadá entram (pedido do Lucas 30/11) — o relatório é por check-in/base, vale pra todos
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
+  // v5.99: EUA/Canadá saem daqui — têm relatório próprio em inglês (sendNaDailyReport, ~10h30 NJ).
+  //        Não-campo (isNonFieldEmail_) também fora: nunca faz check-in.
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) &&
+    !isNaCountry_(d.country) && !isNonFieldEmail_(d.email));
 
   // Drivers sem check-in há mais de X horas (threshold configurável)
   const missingDrivers = [];
@@ -5266,15 +5349,6 @@ function sendDailyReport() {
     }
   });
 
-  // Se não tem nada pra reportar e config manda pular, não envia
-  if (EMAIL_CONFIG.skipEmptyDailyReports &&
-      missingDrivers.length === 0 &&
-      criticalIssues.length === 0 &&
-      minorIssues.length === 0) {
-    Logger.log('Nenhum alerta. Pulando email diário.');
-    return;
-  }
-
   // Monta HTML
   const html = buildDailyEmailHtml({
     missingDrivers,
@@ -5284,14 +5358,8 @@ function sendDailyReport() {
   });
 
   const subject = buildDailySubject(missingDrivers.length, criticalIssues.length, minorIssues.length);
-
-  MailApp.sendEmail({
-    to: EMAIL_CONFIG.recipients,
-    subject: subject,
-    htmlBody: html,
-  });
-
-  Logger.log('Email diário enviado: ' + subject);
+  const empty = missingDrivers.length === 0 && criticalIssues.length === 0 && minorIssues.length === 0;
+  return { subject: subject, html: html, empty: empty };
 }
 
 function buildDailySubject(missing, critical, minor) {
@@ -5403,7 +5471,7 @@ function previewWeeklyReport() {
   const r = buildWeeklyReport_();
   r.hmByCountry.forEach(c => Logger.log('[Weekly HM] ' + c.country + ': ' +
     (c.hotelModePct == null ? '—' : Math.round(c.hotelModePct * 100) + '%') + ' · motoristas no mês ' + c.activeDrivers +
-    ' · aba no mês ' + c.month + '/' + c.year));
+    ' · ' + (c.source === 'bases' ? 'bases do app' : 'aba') + ' no mês ' + c.month + '/' + c.year));   // v5.99: fonte
   Logger.log('[Weekly] prévia montada, NADA enviado · assunto: ' + r.subject + ' · ' + r.html.length + ' chars');
   return r.subject;
 }
@@ -5411,15 +5479,17 @@ function previewWeeklyReport() {
 /** Monta assunto + HTML do relatório semanal (usado pelo envio e pela prévia). */
 function buildWeeklyReport_() {
   const data = getDashboardData(7);
-  const hmByCountry = getHotelModeByCountry();
+  let hmByCountry = getHotelModeByCountry();   // v5.99: let — pode virar o cálculo pelas bases (aba parada)
   const ctsGoals = getCtsGoals();
 
   const drivers = data.drivers;
   const bases = data.bases;
   const checkins = data.lastCheckins;
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.98: EUA/Canadá entram (pedido do Lucas 30/11) — o relatório é por check-in/base, vale pra todos
-  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation));
+  // v5.99: EUA/Canadá saem daqui — têm semanal próprio em inglês (sendNaWeeklyReport, segunda ~10h30 NJ).
+  //        Não-campo (isNonFieldEmail_) também fora.
+  const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) &&
+    !isNaCountry_(d.country) && !isNonFieldEmail_(d.email));
 
   // Métricas
   const now = Date.now();
@@ -5453,14 +5523,33 @@ function buildWeeklyReport_() {
 
   const topSavings = driversWithSavings.sort((a, b) => b.savingsKm - a.savingsKm).slice(0, 5);
 
+  // v5.99: Hotel Mode por país. O mês do bloco mensal da aba DASHBOARD é escolhido À MÃO na planilha
+  // e ficou parado em set/2026 — em dez/2026 o e-mail ainda mostrava setembro (o parser lia certo;
+  // a aba é que não anda). Mês de referência = mês de ontem (segunda dia 1 → o mês que acabou de
+  // fechar). Aba com mais de 1 mês de atraso → calcula das bases do app e o rodapé diz a fonte.
+  const refDay = new Date(now - 86400000);
+  const refM = Number(Utilities.formatDate(refDay, 'America/Sao_Paulo', 'MM'));
+  const refY = Number(Utilities.formatDate(refDay, 'America/Sao_Paulo', 'yyyy'));
+  const tabRef = (hmByCountry || []).find(c => c.month && c.year);
+  if (!tabRef || tabRef.year * 12 + tabRef.month < refY * 12 + refM - 1) {
+    try {
+      const calc = hotelModeByCountryFromBases_(activeDrivers, refM, refY);
+      if (calc.length) {
+        calc.forEach(c => { c.staleTab = tabRef ? { month: tabRef.month, year: tabRef.year } : null; });
+        hmByCountry = calc;
+      }
+    } catch (e) { Logger.log('[Weekly HM] cálculo pelas bases falhou, fica a aba DASHBOARD: ' + e); }
+  }
+
   // CTS do mês mais recente
   const periods = [...new Set(ctsGoals.map(g => g.period))].sort((a, b) => {
     const [ma, ya] = a.split('.').map(Number);
     const [mb, yb] = b.split('.').map(Number);
     return (yb - ya) || (mb - ma);
   });
-  const latestPeriod = periods[0];
-  const ctsCurrentMonth = ctsGoals.filter(g => g.period === latestPeriod);
+  // v5.99: mês que acabou de virar (dia 1–2) ainda está com 0 TKM em todo país → mostra o último mês com TKM feito
+  const latestPeriod = periods.find(p => ctsGoals.some(g => g.period === p && g.achieved > 0)) || periods[0];
+  const ctsCurrentMonth = ctsGoals.filter(g => g.period === latestPeriod && !isNaCountry_(g.country));
 
   const html = buildWeeklyEmailHtml({
     totalDrivers: activeDrivers.length,
@@ -5503,12 +5592,14 @@ function buildWeeklyEmailHtml(data) {
   // Hotel Mode por país — v5.97: bloco "Analysis per Month" da aba DASHBOARD (mês escolhido na planilha).
   // Antes lia a coluna por posição e mostrava a contagem de motoristas ×100 (Brasil 3.100%).
   const isSum = c => String(c.country).trim().toUpperCase() === 'SUM';
-  const hmRows = (hmByCountry || []).filter(c => !isSum(c));
+  const hmRows = (hmByCountry || []).filter(c => !isSum(c) && !isNaCountry_(c.country));   // v5.99: NA tem relatório próprio
   const hmSum = (hmByCountry || []).find(isSum);
   if (hmRows.length > 0) {
     const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
     const ref = hmRows[0];
     const period = ref.month ? MES[ref.month - 1] + (ref.year ? '/' + ref.year : '') : '';
+    const fromBases = ref.source === 'bases';   // v5.99: aba DASHBOARD parada → calculado das bases do app
+    const stale = ref.staleTab && ref.staleTab.month ? MES[ref.staleTab.month - 1] + '/' + ref.staleTab.year : '';
     const td = 'padding:8px;border-bottom:1px solid #F1F5F9;';
     const hmCell = (v, extra) => {
       if (v == null) return '<td style="' + td + 'text-align:right;color:#94A3B8;' + (extra || '') + '">—</td>';
@@ -5521,19 +5612,27 @@ function buildWeeklyEmailHtml(data) {
     html += '<table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:6px;">';
     html += '<thead><tr style="background:#F8FAFC;">';
     html += '<th style="text-align:left;padding:8px;border-bottom:1px solid #E2E8F0;">País</th>';
-    html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Motoristas no mês</th>';
+    html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">' + (fromBases ? 'Motoristas ativos' : 'Motoristas no mês') + '</th>';
+    if (fromBases) html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Em hotel mode</th>';
     html += '<th style="text-align:right;padding:8px;border-bottom:1px solid #E2E8F0;">Hotel Mode%</th>';
     html += '</tr></thead><tbody>';
     hmRows.forEach(c => {
-      html += '<tr><td style="' + td + '"><strong>' + c.country + '</strong></td>' + drvCell(c.activeDrivers) + hmCell(c.hotelModePct) + '</tr>';
+      html += '<tr><td style="' + td + '"><strong>' + c.country + '</strong></td>' + drvCell(c.activeDrivers) +
+              (fromBases ? drvCell(c.hotelDrivers) : '') + hmCell(c.hotelModePct) + '</tr>';
     });
     if (hmSum) {
       const top = 'border-top:2px solid #E2E8F0;';
-      html += '<tr><td style="' + td + top + '"><strong>Total LATAM</strong></td>' + drvCell(hmSum.activeDrivers, top) + hmCell(hmSum.hotelModePct, top) + '</tr>';
+      html += '<tr><td style="' + td + top + '"><strong>Total LATAM</strong></td>' + drvCell(hmSum.activeDrivers, top) +
+              (fromBases ? drvCell(hmSum.hotelDrivers, top) : '') + hmCell(hmSum.hotelModePct, top) + '</tr>';
     }
     html += '</tbody></table>';
-    html += '<p style="font-size:11px;color:#64748B;margin:0 0 20px;">Fonte: aba DASHBOARD da Mastersheet, bloco mensal' + (period ? ' (' + period + ')' : '') +
-            '. O card "Em hotel mode" lá em cima é outra conta: quem tem base tipo Hotel no app hoje.</p>';
+    if (fromBases) {
+      html += '<p style="font-size:11px;color:#64748B;margin:0 0 20px;">Fonte: bases cadastradas no app (aba Driver Base Location) — conta como hotel mode quem teve base Hotel em algum momento de ' +
+              period + '. A aba DASHBOARD da Mastersheet está parada' + (stale ? ' em ' + stale : '') + ' (o mês de lá é escolhido à mão).</p>';
+    } else {
+      html += '<p style="font-size:11px;color:#64748B;margin:0 0 20px;">Fonte: aba DASHBOARD da Mastersheet, bloco mensal' + (period ? ' (' + period + ')' : '') +
+              '. O card "Em hotel mode" lá em cima é outra conta: quem tem base tipo Hotel no app hoje.</p>';
+    }
   }
 
   // CTS
@@ -5605,6 +5704,531 @@ function escapeHtmlEmail(s) {
 
 // Placeholder pra i18n do email (por enquanto só PT, fácil de extender depois)
 function t_pt(key, fallback) { return fallback; }
+
+
+// ================================================================
+// v5.99: HOTEL MODE POR PAÍS PELAS BASES DO APP (fallback do semanal LATAM)
+// ================================================================
+
+/**
+ * v5.99: Hotel Mode por país no mês M/Y calculado das bases do app (aba Driver Base Location,
+ * histórico append-only), pro relatório semanal quando o bloco mensal da aba DASHBOARD está parado.
+ * Motorista conta como hotel mode no mês se a base que valia no começo do mês era Hotel ou se ele
+ * cadastrou base Hotel durante o mês (mesma definição de "hotel" do card EM HOTEL MODE e do
+ * /cts-data: base tipo Hotel). Denominador = os motoristas passados (LATAM ativos hoje).
+ * Mesmo formato do parseHotelModeByCountry_ (+ hotelDrivers, source: 'bases') e linha SUM no fim.
+ */
+function hotelModeByCountryFromBases_(drivers, month, year) {
+  const sheet = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.baseSheet);
+  const start = new Date(year, month - 1, 1).getTime(), end = new Date(year, month, 1).getTime();
+  const hist = {};   // email → { beforeTs, beforeHotel, inMonth }
+  if (sheet && sheet.getLastRow() > 1) {
+    const data = sheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      const ts = data[i][0];
+      const em = String(data[i][1] || '').trim().toLowerCase();
+      if (!em || !(ts instanceof Date)) continue;
+      const t = ts.getTime();
+      const hotel = /hotel/i.test(String(data[i][3] || ''));
+      const h = hist[em] || (hist[em] = { beforeTs: -1, beforeHotel: false, inMonth: false });
+      if (t < start) { if (t > h.beforeTs) { h.beforeTs = t; h.beforeHotel = hotel; } }
+      else if (t < end && hotel) h.inMonth = true;
+    }
+  }
+  const by = {};
+  (drivers || []).forEach(d => {
+    const country = String(d.country || '').trim();
+    if (!country) return;
+    const h = hist[String(d.email || '').trim().toLowerCase()];
+    const c = by[country] || (by[country] = { n: 0, hotel: 0 });
+    c.n++;
+    if (h && (h.beforeHotel || h.inMonth)) c.hotel++;
+  });
+  const row = (country, c) => ({
+    country: country, activeDrivers: c.n, hotelDrivers: c.hotel, hotelModePct: c.n ? c.hotel / c.n : null,
+    month: month, year: year, source: 'bases',
+  });
+  const out = Object.keys(by).sort((a, b) => a.localeCompare(b)).map(k => row(k, by[k]));
+  if (out.length) {
+    const tot = { n: 0, hotel: 0 };
+    Object.keys(by).forEach(k => { tot.n += by[k].n; tot.hotel += by[k].hotel; });
+    out.push(row('SUM', tot));
+  }
+  return out;
+}
+
+
+// ================================================================
+// v5.99: RELATÓRIOS DA AMÉRICA DO NORTE (EUA + Canadá) — em inglês
+// ----------------------------------------------------------------
+// Diário (todo dia) e semanal (segunda) às ~10h30 America/New_York (escritório em Nova Jersey),
+// pra EMAIL_CONFIG.naRecipients / Script Property NA_REPORT_RECIPIENTS. Gatilhos:
+// setupNaReportTriggers() (o setupEmailTriggers também chama). Prévias sem envio:
+// ?action=previewNaDailyReport e ?action=previewNaWeeklyReport.
+// Horário no fuso LOCAL de cada motorista (naTimeZone_ pela área do último check-in, senão a casa).
+// Distância em MILHAS: o checkout dos EUA/Canadá já grava milhas no "Total KM Driven" — nunca tratar como km.
+// Sem CTS pra NA ainda → nada de metas/Hotel Mode por país, só uma linha avisando.
+// Os relatórios LATAM (sendDailyReport/sendWeeklyReport) deixaram de incluir NA.
+// ================================================================
+
+const NA_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const NA_DOW_ = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const NA_DNM_REASON_ = { weather: 'weather', mech: 'mechanical', tech: 'technical', disks: 'disks', personal: 'personal', travel: 'travel', other: 'other' };
+const NA_FONT_ = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/** Destinatários NA: Script Property NA_REPORT_RECIPIENTS > EMAIL_CONFIG.naRecipients > EMAIL_CONFIG.recipients. */
+function naReportRecipients_() {
+  let p = '';
+  try { p = String(PropertiesService.getScriptProperties().getProperty('NA_REPORT_RECIPIENTS') || '').trim(); } catch (e) {}
+  return p || EMAIL_CONFIG.naRecipients || EMAIL_CONFIG.recipients;
+}
+
+/** 'yyyy-MM-dd' no fuso tz. */
+function naYmd_(d, tz) { return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); }
+/** 'yyyy-MM-dd' ± n dias (conta de calendário, sem fuso). */
+function naAddDays_(ymd, n) {
+  const p = ymd.split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+/** 'Dec 1' ou, com long, 'Tuesday, Dec 1, 2026'. Nomes fixos em inglês (não dependem do locale do script). */
+function naDateLabel_(ymd, long) {
+  const p = ymd.split('-').map(Number);
+  const s = NA_MON_[p[1] - 1] + ' ' + p[2];
+  return long ? NA_DOW_[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + ', ' + s + ', ' + p[0] : s;
+}
+/** '8:05 AM' no fuso tz. */
+function naClock_(d, tz) {
+  const hm = Utilities.formatDate(d, tz, 'HH:mm').split(':');
+  const h = Number(hm[0]);
+  return (h % 12 || 12) + ':' + hm[1] + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+function naAgo_(ms) {
+  const h = ms / 3600000;
+  if (h < 1) return 'less than 1 h ago';
+  if (h < 36) return Math.round(h) + ' h ago';
+  return Math.round(h / 24) + ' days ago';
+}
+/** 12,345 / 12,345.6 (separador fixo, sem depender de toLocaleString). */
+function naNum_(n, dec) {
+  const parts = (Number(n) || 0).toFixed(dec || 0).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return parts.join('.');
+}
+/** 'Los Angeles, CA' → 'CA' (sigla de estado/província no fim da cidade da HR). */
+function naState_(city) {
+  const m = String(city || '').match(/,\s*([A-Za-z]{2})\.?\s*$/);
+  return m ? m[1].toUpperCase() : '';
+}
+/** 'Street, City, County, ST 12345, USA' → 'Street, City' (curto pra tabela). */
+function naShortPlace_(s) {
+  let t = String(s || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 2).join(', ');
+  if (t.length > 48) t = t.slice(0, 47) + '…';
+  return t;
+}
+/** Fuso do motorista: área do último check-in → casa (HR) → ET. */
+function naDriverTz_(d, last) {
+  const ok = v => { const n = typeof v === 'number' ? v : parseFloat(v); return isFinite(n) && n !== 0; };
+  if (last && ok(last.destLat) && ok(last.destLng)) return naTimeZone_(d.country, last.destLat, last.destLng);
+  if (ok(d.homeLat) && ok(d.homeLng)) return naTimeZone_(d.country, d.homeLat, d.homeLng);
+  return naTimeZone_(d.country, null, null);
+}
+/** Milhas da linha: "Total KM Driven" do checkout (NA digita milhas); sem ele, odômetro fim − início se for plausível. */
+function naRowMiles_(rec) {
+  if (rec.miles > 0) return rec.miles;
+  const diff = rec.odoEnd - rec.odoStart;
+  return rec.odoStart > 0 && rec.odoEnd > 0 && diff > 0 && diff < 1500 ? diff : 0;
+}
+/** Horas check-in → checkout (0 se não fechou ou se o intervalo é absurdo). */
+function naRowHours_(rec) {
+  if (!rec.coTs || !rec.isCheckin) return 0;
+  const h = (rec.coTs.getTime() - rec.ts.getTime()) / 3600000;
+  return h > 0 && h < 20 ? h : 0;
+}
+
+/**
+ * Motoristas NA ativos (sem férias, sem não-campo) + check-ins deles, numa leitura só da aba
+ * Driver Daily Check-in. rows = linhas a partir de sinceMs (janela do relatório);
+ * last = último CHECK-IN de cada um (qualquer data; "checkout sem check-in" não conta).
+ */
+function naReportData_(sinceMs) {
+  const drivers = getDriversWithAddress(true).filter(d => d.email && isNaCountry_(d.country) &&
+    !isVacationSituation_(d.situation) && !isNonFieldEmail_(d.email));
+  const byEmail = {};
+  drivers.forEach(d => { byEmail[String(d.email).trim().toLowerCase()] = d; });
+  const last = {}, rows = [];
+  const sheet = SpreadsheetApp.openById(CONFIG.spreadsheetId).getSheetByName(CONFIG.checkinSheet);
+  if (drivers.length && sheet && sheet.getLastRow() > 1) {
+    const nCols = Math.min(sheet.getLastColumn(), 35);
+    const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, nCols).getValues();
+    for (let i = 0; i < data.length; i++) {
+      const r = data[i];
+      const ts = r[0];
+      if (!(ts instanceof Date)) continue;
+      const em = String(r[3] || '').trim().toLowerCase();
+      if (!byEmail[em]) continue;
+      const rec = {
+        email: em, ts: ts,
+        isCheckin: String(r[26] || 'Yes') !== 'No',   // AA = 'No' → checkout sem check-in (ts = hora do checkout)
+        destLat: r[9], destLng: r[10], destAddress: String(r[11] || ''),
+        status: String(r[13] || ''), issue: String(r[14] || ''), notes: String(r[15] || ''),
+        coTs: r[20] instanceof Date ? r[20] : null, miles: safeNumber(r[24]),
+        odoStart: safeNumber(r[27]), odoEnd: safeNumber(r[30]),
+        didMap: String(r[32] || ''), dnmReason: String(r[33] || ''),
+      };
+      if (rec.isCheckin && (!last[em] || ts > last[em].ts)) last[em] = rec;
+      if (ts.getTime() >= sinceMs) rows.push(rec);
+    }
+  }
+  const rowsBy = {};
+  rows.forEach(r => { (rowsBy[r.email] = rowsBy[r.email] || []).push(r); });
+  return { drivers: drivers, last: last, rowsBy: rowsBy };
+}
+
+// ---------- blocos de HTML (e-mail: tabelas + estilo inline) ----------
+function naEmailShell_(o) {
+  let h = '<div style="background:#F1F5F9;padding:24px 12px;font-family:' + NA_FONT_ + ';color:#0F172A;">';
+  h += '<div style="max-width:720px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">';
+  h += '<div style="background-color:#1A365D;background-image:linear-gradient(135deg,#1A365D 0%,#2C5282 55%,#4A9FE0 100%);color:#FFFFFF;padding:26px 28px 22px;">';
+  h += '<div style="font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:700;opacity:0.8;">Aceolution · Street View North America</div>';
+  h += '<div style="font-size:22px;font-weight:700;margin-top:6px;line-height:1.25;">' + o.title + '</div>';
+  h += '<div style="font-size:13px;margin-top:6px;opacity:0.9;">' + o.subtitle + '</div>';
+  h += '</div>';
+  h += '<div style="padding:22px 24px 6px;">' + o.body + '</div>';
+  h += '<div style="text-align:center;padding:14px 24px 26px;"><a href="' + EMAIL_CONFIG.dashboardUrl +
+       '" style="display:inline-block;background:#2C5282;color:#FFFFFF;padding:11px 22px;text-decoration:none;border-radius:8px;font-weight:600;font-size:13px;">Open the operations dashboard &rarr;</a></div>';
+  h += '<div style="border-top:1px solid #E2E8F0;background:#F8FAFC;padding:14px 24px;font-size:11px;color:#64748B;line-height:1.6;">' + o.footer + '</div>';
+  h += '</div></div>';
+  return h;
+}
+function naKpis_(cards) {
+  const w = Math.floor(100 / cards.length);
+  let h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 6px;"><tr>';
+  cards.forEach(c => {
+    h += '<td width="' + w + '%" style="padding:0 4px;vertical-align:top;">' +
+      '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-top:3px solid ' + c.color + ';border-radius:8px;padding:12px 12px 11px;">' +
+      '<div style="font-size:10px;letter-spacing:0.8px;text-transform:uppercase;font-weight:700;color:#64748B;">' + c.label + '</div>' +
+      '<div style="font-size:24px;font-weight:700;color:#1A365D;margin:5px 0 3px;line-height:1.1;white-space:nowrap;">' + c.value + '</div>' +
+      '<div style="font-size:11px;color:#64748B;line-height:1.4;">' + c.sub + '</div></div></td>';
+  });
+  return h + '</tr></table>';
+}
+function naH2_(text, count, color) {
+  return '<div style="margin:26px 0 10px;font-size:15px;font-weight:700;color:' + (color || '#1A365D') + ';">' + text +
+    (count == null ? '' : ' <span style="display:inline-block;margin-left:4px;padding:1px 9px;border-radius:10px;background:#EEF2F7;color:#334155;font-size:12px;font-weight:600;">' + count + '</span>') +
+    '</div>';
+}
+function naPill_(text, kind) {
+  const C = { ok: ['#DCFCE7', '#166534'], warn: ['#FEF3C7', '#92400E'], bad: ['#FEE2E2', '#991B1B'], info: ['#E0F2FE', '#075985'] }[kind] || ['#F1F5F9', '#475569'];
+  return '<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:' + C[0] + ';color:' + C[1] +
+    ';font-size:11px;font-weight:600;white-space:nowrap;">' + text + '</span>';
+}
+function naTable_(cols, rows) {
+  let h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px;">';
+  h += '<tr>' + cols.map(c => '<th style="text-align:' + (c.align || 'left') + ';padding:8px 10px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;' +
+    'font-size:10px;letter-spacing:0.6px;text-transform:uppercase;color:#64748B;font-weight:700;">' + c.t + '</th>').join('') + '</tr>';
+  rows.forEach(r => {
+    h += '<tr>' + r.map((cell, j) => '<td style="padding:9px 10px;border-bottom:1px solid #F1F5F9;vertical-align:top;text-align:' +
+      (cols[j].align || 'left') + ';">' + cell + '</td>').join('') + '</tr>';
+  });
+  return h + '</table>';
+}
+function naNote_(html, tone) {
+  const C = { good: ['#F0FDF4', '#16A34A', '#166534'], muted: ['#F8FAFC', '#CBD5E1', '#475569'], bad: ['#FEF2F2', '#EF4444', '#991B1B'] }[tone || 'muted'];
+  return '<div style="background:' + C[0] + ';border-left:3px solid ' + C[1] + ';color:' + C[2] + ';padding:10px 14px;border-radius:6px;font-size:13px;line-height:1.5;margin:4px 0;">' + html + '</div>';
+}
+function naDriverCell_(d) {
+  return '<strong style="color:#0F172A;">' + escapeHtmlEmail(d.name || d.email) + '</strong>' +
+    (d.vid ? '<div style="font-size:11px;color:#94A3B8;margin-top:2px;">VID ' + escapeHtmlEmail(d.vid) + '</div>' : '');
+}
+function naVehiclePill_(status) {
+  if (status === 'Critical Issue') return naPill_('Critical', 'bad');
+  if (status === 'Minor Issue') return naPill_('Minor issue', 'warn');
+  return naPill_('OK', 'ok');
+}
+function naIssueBlock_(list, tone) {
+  return naNote_(list.map(x => '<div style="margin:2px 0 6px;"><strong>' + escapeHtmlEmail(x.d.name || x.d.email) + '</strong>' +
+    ' <span style="color:#64748B;">· ' + escapeHtmlEmail(x.d.city || x.d.country) + '</span><br>' +
+    escapeHtmlEmail(x.last.issue || 'Not specified') +
+    (x.last.notes ? '<br><span style="font-style:italic;color:#475569;">"' + escapeHtmlEmail(x.last.notes) + '"</span>' : '') + '</div>').join(''), tone);
+}
+const NA_CTS_LINE_ = 'CTS data for North America is not available yet — TKM goals and Hotel Mode by country stay LATAM-only until the US shows up in the CTS export.';
+
+/** Monta assunto + HTML do diário NA (envio e prévia). empty = nenhum motorista NA ativo. */
+function buildNaDailyReport_() {
+  const tzOffice = EMAIL_CONFIG.naTimeZone;
+  const officeAbbr = tzOffice === 'America/New_York' ? 'ET' : tzOffice;
+  const now = new Date();
+  const D = naReportData_(now.getTime() - 3 * 86400000);
+  const todayOffice = naYmd_(now, tzOffice);
+  const N = D.drivers.length;
+  const thresholdMs = EMAIL_CONFIG.missingThresholdHours * 3600000;
+
+  const today = [], notYet = [], critical = [], minor = [];
+  let staleCount = 0, neverCount = 0;
+  const yest = { drivers: 0, miles: 0, hours: 0 };
+  D.drivers.forEach(d => {
+    const em = String(d.email).trim().toLowerCase();
+    const last = D.last[em] || null;
+    const tzi = naDriverTz_(d, last);
+    const localToday = naYmd_(now, tzi.tz), localYest = naAddDays_(localToday, -1);
+    const mine = D.rowsBy[em] || [];
+    const first = mine.filter(r => r.isCheckin && naYmd_(r.ts, tzi.tz) === localToday).sort((a, b) => a.ts - b.ts)[0] || null;
+    const stale = !last || (now.getTime() - last.ts.getTime()) > thresholdMs;
+    const item = { d: d, last: last, tzi: tzi, first: first, stale: stale };
+    if (first) today.push(item); else notYet.push(item);
+    if (!first && stale) staleCount++;
+    if (!last) neverCount++;
+    if (last && last.status === 'Critical Issue') critical.push(item);
+    else if (last && last.status === 'Minor Issue') minor.push(item);
+    let worked = false;
+    mine.forEach(r => {
+      if (naYmd_(r.ts, tzi.tz) !== localYest) return;
+      if (r.isCheckin) worked = true;
+      yest.miles += naRowMiles_(r);
+      yest.hours += naRowHours_(r);
+    });
+    if (worked) yest.drivers++;
+  });
+  today.sort((a, b) => a.first.ts - b.first.ts);
+  notYet.sort((a, b) => (b.stale - a.stale) || String(a.d.name || '').localeCompare(String(b.d.name || '')));
+
+  const pct = N ? Math.round(today.length / N * 100) : 0;
+  let body = naKpis_([
+    { label: 'Checked in today', value: today.length + '<span style="font-size:15px;color:#94A3B8;font-weight:600;"> / ' + N + '</span>', sub: pct + '% of active drivers', color: '#16A34A' },
+    { label: 'Not yet today', value: notYet.length, sub: 'as of ' + naClock_(now, tzOffice) + ' ' + officeAbbr, color: '#4A9FE0' },
+    { label: 'No check-in ' + EMAIL_CONFIG.missingThresholdHours + 'h+', value: staleCount, sub: neverCount ? neverCount + ' with no check-in on record' : 'last ' + EMAIL_CONFIG.missingThresholdHours + ' hours', color: staleCount ? '#F59E0B' : '#CBD5E1' },
+    { label: 'Vehicle alerts', value: critical.length + minor.length, sub: critical.length + ' critical · ' + minor.length + ' minor', color: critical.length ? '#EF4444' : '#CBD5E1' },
+  ]);
+
+  if (!N) body += naNote_('No active North America drivers were found in the HR.', 'muted');
+
+  if (critical.length) {
+    body += naH2_('Critical vehicle issues', critical.length, '#991B1B');
+    body += naIssueBlock_(critical, 'bad');
+  }
+
+  if (N) {
+    body += naH2_('Checked in today', today.length);
+    if (today.length) {
+      body += naTable_([{ t: 'Driver' }, { t: 'Based in' }, { t: 'Check-in (local)' }, { t: 'Mapping area' }, { t: 'Vehicle', align: 'right' }],
+        today.map(x => {
+          const cur = x.last || x.first;
+          const reason = NA_DNM_REASON_[String(cur.dnmReason).toLowerCase()] || String(cur.dnmReason || '').toLowerCase();
+          const area = cur.didMap === 'no' ? naPill_('Not mapping' + (reason ? ' · ' + escapeHtmlEmail(reason) : ''), 'warn')
+            : (escapeHtmlEmail(naShortPlace_(cur.destAddress)) || '<span style="color:#94A3B8;">—</span>');
+          return [naDriverCell_(x.d), escapeHtmlEmail(x.d.city || '—'),
+            '<strong>' + naClock_(x.first.ts, x.tzi.tz) + '</strong> <span style="color:#64748B;">' + x.tzi.abbr + '</span>',
+            area, naVehiclePill_(cur.status)];
+        }));
+    } else {
+      body += naNote_('Nobody has checked in yet today.', 'muted');
+    }
+
+    body += naH2_('Not checked in yet', notYet.length);
+    if (notYet.length) {
+      body += naTable_([{ t: 'Driver' }, { t: 'Based in' }, { t: 'Local time now' }, { t: 'Last check-in', align: 'right' }],
+        notYet.map(x => {
+          let lastCell;
+          if (!x.last) {
+            lastCell = naPill_('No check-in on record', 'mute');
+          } else {
+            const ly = naYmd_(x.last.ts, x.tzi.tz);
+            lastCell = naDateLabel_(ly) + ' · ' + naClock_(x.last.ts, x.tzi.tz) + ' ' + x.tzi.abbr +
+              '<div style="font-size:11px;color:#64748B;margin-top:2px;">' + naAgo_(now.getTime() - x.last.ts.getTime()) + '</div>' +
+              (x.stale ? '<div style="margin-top:3px;">' + naPill_(EMAIL_CONFIG.missingThresholdHours + 'h+ without check-in', 'bad') + '</div>' : '');
+          }
+          return [naDriverCell_(x.d), escapeHtmlEmail(x.d.city || '—'),
+            naClock_(now, x.tzi.tz) + ' <span style="color:#64748B;">' + x.tzi.abbr + '</span>', lastCell];
+        }));
+    } else {
+      body += naNote_('Everyone has checked in today.', 'good');
+    }
+  }
+
+  if (minor.length) {
+    body += naH2_('Minor vehicle issues', minor.length, '#92400E');
+    body += naIssueBlock_(minor, 'muted');
+  }
+
+  if (yest.drivers || yest.miles) {
+    body += naH2_('Yesterday at a glance');
+    body += naNote_('<strong>' + yest.drivers + '</strong> driver' + (yest.drivers === 1 ? '' : 's') + ' worked · <strong>' +
+      naNum_(yest.miles) + ' mi</strong> driven · <strong>' + naNum_(yest.hours, 1) + ' h</strong> on duty (check-in to check-out)', 'muted');
+  }
+
+  body += '<div style="margin-top:22px;font-size:12px;color:#64748B;">' + NA_CTS_LINE_ + '</div>';
+
+  const html = naEmailShell_({
+    title: 'Daily check-in report',
+    subtitle: naDateLabel_(todayOffice, true) + ' · ' + N + ' active drivers · as of ' + naClock_(now, tzOffice) + ' ' + officeAbbr,
+    body: body,
+    footer: 'Automated daily report, sent every day at about 10:30 AM ET (New Jersey office). ' +
+      'Check-in times are in each driver\'s local time zone; distances in miles. ' +
+      '"' + EMAIL_CONFIG.missingThresholdHours + 'h+" = no check-in in the last ' + EMAIL_CONFIG.missingThresholdHours + ' hours.',
+  });
+  const subject = '[Street View NA] Daily check-in report · ' + naDateLabel_(todayOffice) + ' — ' + today.length + '/' + N + ' checked in' +
+    (critical.length ? ' · ' + critical.length + ' critical' : '');
+  return { subject: subject, html: html, empty: N === 0, checkedIn: today.length, total: N };
+}
+
+/** Monta assunto + HTML do semanal NA (envio e prévia). Semana = 7 dias até ontem (NJ), data local de cada motorista. */
+function buildNaWeeklyReport_() {
+  const tzOffice = EMAIL_CONFIG.naTimeZone;
+  const now = new Date();
+  const todayOffice = naYmd_(now, tzOffice);
+  const endYmd = naAddDays_(todayOffice, -1);   // ontem
+  const startYmd = naAddDays_(endYmd, -6);      // segunda → domingo quando sai na segunda
+  const D = naReportData_(now.getTime() - 9 * 86400000);
+  const N = D.drivers.length;
+  let baseTypes = {};
+  try { baseTypes = getBaseTypeByEmail_(); } catch (e) { Logger.log('[NA Weekly] bases: ' + e); }
+
+  const per = D.drivers.map(d => {
+    const em = String(d.email).trim().toLowerCase();
+    const last = D.last[em] || null;
+    const tzi = naDriverTz_(d, last);
+    const days = {}, dnm = {};
+    let miles = 0, hours = 0;
+    (D.rowsBy[em] || []).forEach(r => {
+      const ymd = naYmd_(r.ts, tzi.tz);
+      if (ymd < startYmd || ymd > endYmd) return;
+      if (r.isCheckin) { days[ymd] = true; if (r.didMap === 'no') dnm[ymd] = true; }
+      miles += naRowMiles_(r);
+      hours += naRowHours_(r);
+    });
+    return { d: d, last: last, tzi: tzi, days: Object.keys(days).length, dnmDays: Object.keys(dnm).length, miles: miles, hours: hours,
+             hotel: /hotel/i.test(baseTypes[em] || ''), state: naState_(d.city) };
+  });
+
+  const active = per.filter(p => p.days > 0);
+  const driverDays = per.reduce((s, p) => s + p.days, 0);
+  const miles = per.reduce((s, p) => s + p.miles, 0);
+  const hours = per.reduce((s, p) => s + p.hours, 0);
+  const hotel = per.filter(p => p.hotel).length;
+  const critical = per.filter(p => p.last && p.last.status === 'Critical Issue');
+  const minor = per.filter(p => p.last && p.last.status === 'Minor Issue');
+  const idle = per.filter(p => p.days === 0);
+
+  let body = naKpis_([
+    { label: 'Drivers active', value: active.length + '<span style="font-size:15px;color:#94A3B8;font-weight:600;"> / ' + N + '</span>', sub: 'checked in at least once', color: '#2C5282' },
+    { label: 'Driver-days', value: driverDays, sub: active.length ? naNum_(driverDays / active.length, 1) + ' per active driver' : 'no check-ins this week', color: '#4A9FE0' },
+    { label: 'Miles driven', value: naNum_(miles), sub: 'from end-of-day check-outs', color: '#16A34A' },
+    { label: 'Hours on duty', value: naNum_(hours), sub: 'check-in to check-out', color: '#7C3AED' },
+  ]);
+
+  if (!N) body += naNote_('No active North America drivers were found in the HR.', 'muted');
+
+  if (critical.length) {
+    body += naH2_('Open critical vehicle issues', critical.length, '#991B1B');
+    body += naIssueBlock_(critical, 'bad');
+  }
+
+  if (N) {
+    // por estado
+    const st = {};
+    per.forEach(p => {
+      const k = p.state || '—';
+      const s = st[k] || (st[k] = { drivers: 0, active: 0, days: 0, miles: 0 });
+      s.drivers++; if (p.days) s.active++; s.days += p.days; s.miles += p.miles;
+    });
+    const states = Object.keys(st).sort((a, b) => (st[b].drivers - st[a].drivers) || a.localeCompare(b));
+    body += naH2_('Coverage by state', states.length);
+    body += naTable_([{ t: 'State' }, { t: 'Drivers', align: 'right' }, { t: 'Active this week', align: 'right' }, { t: 'Driver-days', align: 'right' }, { t: 'Miles', align: 'right' }],
+      states.map(k => [ '<strong>' + escapeHtmlEmail(k) + '</strong>', st[k].drivers,
+        st[k].active ? st[k].active : '<span style="color:#94A3B8;">0</span>', st[k].days, naNum_(st[k].miles) ]));
+
+    // por motorista
+    per.sort((a, b) => (b.days - a.days) || (b.miles - a.miles) || String(a.d.name || '').localeCompare(String(b.d.name || '')));
+    body += naH2_('Drivers', N);
+    body += naTable_([{ t: 'Driver' }, { t: 'Based in' }, { t: 'Days', align: 'right' }, { t: 'Hours', align: 'right' }, { t: 'Miles', align: 'right' }, { t: 'Last check-in', align: 'right' }],
+      per.map(p => [
+        naDriverCell_(p.d) + (p.hotel ? ' ' + naPill_('Hotel base', 'info') : ''),
+        escapeHtmlEmail(p.d.city || '—'),
+        p.days ? '<strong>' + p.days + '</strong>' + (p.dnmDays ? '<div style="font-size:11px;color:#92400E;">' + p.dnmDays + ' not mapping</div>' : '') : naPill_('0', 'warn'),
+        p.hours ? naNum_(p.hours, 1) : '<span style="color:#94A3B8;">—</span>',
+        p.miles ? naNum_(p.miles) : '<span style="color:#94A3B8;">—</span>',
+        p.last ? naDateLabel_(naYmd_(p.last.ts, p.tzi.tz)) + ' · ' + naClock_(p.last.ts, p.tzi.tz) + ' <span style="color:#64748B;">' + p.tzi.abbr + '</span>'
+               : naPill_('No check-in on record', 'mute'),
+      ]));
+    if (idle.length) {
+      body += '<div style="margin-top:10px;">' + naNote_('<strong>' + idle.length + '</strong> of ' + N + ' driver' + (N === 1 ? '' : 's') +
+        ' had no check-in this week.', idle.length > N / 2 ? 'bad' : 'muted') + '</div>';
+    }
+    body += '<div style="margin-top:8px;font-size:12px;color:#64748B;">Hotel base on file: <strong>' + hotel + '</strong> of ' + N + ' drivers (bases registered in the app).</div>';
+  }
+
+  if (minor.length) {
+    body += naH2_('Open minor vehicle issues', minor.length, '#92400E');
+    body += naIssueBlock_(minor, 'muted');
+  }
+
+  body += '<div style="margin-top:22px;font-size:12px;color:#64748B;">' + NA_CTS_LINE_ + '</div>';
+
+  const year = startYmd.slice(0, 4) === endYmd.slice(0, 4) ? ', ' + endYmd.slice(0, 4) : '';
+  const html = naEmailShell_({
+    title: 'Weekly summary',
+    subtitle: 'Week of ' + naDateLabel_(startYmd) + ' – ' + naDateLabel_(endYmd) + year + ' · ' + N + ' active drivers',
+    body: body,
+    footer: 'Automated weekly summary, every Monday at about 10:30 AM ET (New Jersey office). ' +
+      'Week = the 7 days ending yesterday, in each driver\'s local time; distances in miles; vehicle issues = status on each driver\'s latest check-in.',
+  });
+  const subject = '[Street View NA] Weekly summary · ' + naDateLabel_(todayOffice);
+  return { subject: subject, html: html, empty: N === 0, activeDrivers: active.length, total: N, miles: miles };
+}
+
+/** Diário NA — gatilho ~10h30 America/New_York (setupNaReportTriggers). */
+function sendNaDailyReport() {
+  const r = buildNaDailyReport_();
+  if (r.empty) { Logger.log('[NA Daily] nenhum motorista NA ativo — e-mail não enviado'); return; }
+  MailApp.sendEmail({ to: naReportRecipients_(), subject: r.subject, htmlBody: r.html, name: 'Street View North America' });
+  Logger.log('[NA Daily] enviado: ' + r.subject);
+}
+
+/** Semanal NA — gatilho segunda ~10h30 America/New_York (setupNaReportTriggers). */
+function sendNaWeeklyReport() {
+  const r = buildNaWeeklyReport_();
+  if (r.empty) { Logger.log('[NA Weekly] nenhum motorista NA ativo — e-mail não enviado'); return; }
+  MailApp.sendEmail({ to: naReportRecipients_(), subject: r.subject, htmlBody: r.html, name: 'Street View North America' });
+  Logger.log('[NA Weekly] enviado: ' + r.subject);
+}
+
+/**
+ * ▶ Rodar 1x no editor (o setupEmailTriggers também chama): agenda o diário e o semanal NA às
+ * ~10h30 de Nova Jersey. Idempotente — apaga os gatilhos NA antigos antes. nearMinute = ±15 min.
+ */
+function setupNaReportTriggers() {
+  const removed = removeNaReportTriggers();
+  const h = EMAIL_CONFIG.naReportHour, m = EMAIL_CONFIG.naReportMinute, tz = EMAIL_CONFIG.naTimeZone;
+  // diário: .atHour(10).nearMinute(30).everyDays(1) · semanal: .onWeekDay(MONDAY).atHour(10).nearMinute(30)
+  const create = function (fn, weekly, withMinute) {
+    let b = ScriptApp.newTrigger(fn).timeBased();
+    b = weekly ? b.onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(h) : b.atHour(h);
+    if (withMinute) b = b.nearMinute(m);
+    if (!weekly) b = b.everyDays(1);
+    b.inTimezone(tz).create();
+  };
+  ['sendNaDailyReport', 'sendNaWeeklyReport'].forEach(function (fn) {
+    const weekly = fn === 'sendNaWeeklyReport';
+    try { create(fn, weekly, true); } catch (e) {
+      // segurança: se o Apps Script recusar o nearMinute, cria sem ele (sai em algum minuto entre h:00 e h:59)
+      Logger.log('[NA] ' + fn + ': nearMinute recusado (' + e + ') — criando só com atHour(' + h + ')');
+      create(fn, weekly, false);
+    }
+  });
+  Logger.log('[NA] gatilhos criados (' + removed + ' antigos removidos): diário + semanal (segunda) às ~' +
+    h + ':' + m + ' ' + tz + ' → ' + naReportRecipients_());
+}
+
+/** ▶ Desliga só os relatórios NA (removeEmailTriggers desliga todos). Devolve quantos apagou. */
+function removeNaReportTriggers() {
+  let n = 0;
+  ScriptApp.getProjectTriggers().forEach(t => {
+    const fn = t.getHandlerFunction();
+    if (fn === 'sendNaDailyReport' || fn === 'sendNaWeeklyReport') { ScriptApp.deleteTrigger(t); n++; }
+  });
+  return n;
+}
 
 
 // ================================================================
@@ -5701,20 +6325,23 @@ function buildTimesheetXlsxBlob(rows, startDate, endDate) {
   tempSheet.setName('Folha de Ponto');
 
   // Calcula totais
+  // v5.99: EUA/Canadá registram MILHAS no checkout — o total em KM converte (timesheetKm_) e a
+  // coluna "Milhas (NA)" mostra o valor original; somar milha com km dava um total errado.
   const totalHours = rows.reduce((s, r) => s + (typeof r.hoursWorked === 'number' ? r.hoursWorked : 0), 0);
   const totalTkm = rows.reduce((s, r) => s + (r.tkmMapped || 0), 0);
-  const totalKm = rows.reduce((s, r) => s + (r.totalKmDriven || 0), 0);
+  const totalKm = rows.reduce((s, r) => s + timesheetKm_(r), 0);
+  const totalMi = rows.reduce((s, r) => s + (isNaCountry_(r.country) ? (r.totalKmDriven || 0) : 0), 0);
   const uniqueDrivers = (new Set(rows.map(r => r.driverEmail))).size;
 
   // Linha 1: título
   tempSheet.getRange(1, 1).setValue('Folha de Ponto LATAM');
-  tempSheet.getRange(1, 1, 1, 9).merge();
+  tempSheet.getRange(1, 1, 1, 10).merge();
   tempSheet.getRange(1, 1).setFontSize(16).setFontWeight('bold').setHorizontalAlignment('center')
     .setFontColor('#1A365D');
 
   // Linha 2: período
   tempSheet.getRange(2, 1).setValue('De ' + startDate + ' até ' + endDate);
-  tempSheet.getRange(2, 1, 1, 9).merge();
+  tempSheet.getRange(2, 1, 1, 10).merge();
   tempSheet.getRange(2, 1).setFontStyle('italic').setHorizontalAlignment('center')
     .setFontColor('#64748B');
 
@@ -5723,11 +6350,12 @@ function buildTimesheetXlsxBlob(rows, startDate, endDate) {
   tempSheet.getRange(4, 3).setValue('Total horas: ' + totalHours.toFixed(1) + 'h');
   tempSheet.getRange(4, 6).setValue('Total TKM: ' + totalTkm.toFixed(1));
   tempSheet.getRange(4, 8).setValue('Total KM: ' + totalKm.toFixed(1));
-  tempSheet.getRange(4, 1, 1, 9).setFontWeight('bold').setBackground('#EBF4FB');
+  if (totalMi > 0) tempSheet.getRange(4, 9).setValue('NA: ' + totalMi.toFixed(1) + ' mi');
+  tempSheet.getRange(4, 1, 1, 10).setFontWeight('bold').setBackground('#EBF4FB');
 
   // Linha 6: headers
   const headers = ['Driver', 'País', 'Data', 'Entrada', 'Saída',
-                   'Horas trabalhadas', 'TKM', 'KM', 'Observações'];
+                   'Horas trabalhadas', 'TKM', 'KM', 'Milhas (NA)', 'Observações'];
   tempSheet.getRange(6, 1, 1, headers.length).setValues([headers]);
   tempSheet.getRange(6, 1, 1, headers.length)
     .setFontWeight('bold').setFontColor('#FFFFFF')
@@ -5743,14 +6371,15 @@ function buildTimesheetXlsxBlob(rows, startDate, endDate) {
       r.checkoutTime || '',
       typeof r.hoursWorked === 'number' ? r.hoursWorked : '',
       r.tkmMapped || '',
-      r.totalKmDriven || '',
+      r.totalKmDriven ? Math.round(timesheetKm_(r) * 10) / 10 : '',            // v5.99: sempre km (NA convertido)
+      isNaCountry_(r.country) && r.totalKmDriven ? r.totalKmDriven : '',      // v5.99: milhas como o motorista digitou
       r.notes || '',
     ]);
     tempSheet.getRange(7, 1, dataMatrix.length, headers.length).setValues(dataMatrix);
   }
 
   // Larguras de coluna
-  const widths = [200, 80, 80, 70, 70, 110, 60, 60, 280];
+  const widths = [200, 80, 80, 70, 70, 110, 60, 60, 90, 280];
   widths.forEach((w, i) => tempSheet.setColumnWidth(i + 1, w));
 
   // Freeze header
@@ -5773,10 +6402,16 @@ function buildTimesheetXlsxBlob(rows, startDate, endDate) {
   return blob;
 }
 
+/** v5.99: km da linha da folha — EUA/Canadá digitam MILHAS no checkout (Total KM Driven), aqui vira km. */
+function timesheetKm_(r) {
+  const v = r.totalKmDriven || 0;
+  return isNaCountry_(r.country) ? v * 1.609344 : v;
+}
+
 function buildTimesheetEmailHtml(rows, startDate, endDate) {
   const totalHours = rows.reduce((s, r) => s + (typeof r.hoursWorked === 'number' ? r.hoursWorked : 0), 0);
   const totalTkm = rows.reduce((s, r) => s + (r.tkmMapped || 0), 0);
-  const totalKm = rows.reduce((s, r) => s + (r.totalKmDriven || 0), 0);
+  const totalKm = rows.reduce((s, r) => s + timesheetKm_(r), 0);   // v5.99: milhas NA convertidas
   const uniqueDrivers = (new Set(rows.map(r => r.driverEmail))).size;
 
   let html = '<div style="font-family:Arial,sans-serif;max-width:680px;margin:0 auto;color:#1A202C;">';
@@ -5869,6 +6504,9 @@ function setupEmailTriggers() {
   Logger.log('Timesheet quinzenal: dias 1 e 15 às ' + EMAIL_CONFIG.timesheetHour + 'h');
   Logger.log('Destinatário daily/weekly: ' + EMAIL_CONFIG.recipients);
   Logger.log('Destinatário timesheet: ' + EMAIL_CONFIG.timesheetRecipients);
+
+  // v5.99: + diário/semanal da América do Norte (~10h30 de Nova Jersey)
+  setupNaReportTriggers();
 }
 
 /**
@@ -5880,7 +6518,8 @@ function removeEmailTriggers() {
   let removed = 0;
   triggers.forEach(t => {
     const fn = t.getHandlerFunction();
-    if (fn === 'sendDailyReport' || fn === 'sendWeeklyReport' || fn === 'sendBiweeklyTimesheet') {
+    if (fn === 'sendDailyReport' || fn === 'sendWeeklyReport' || fn === 'sendBiweeklyTimesheet' ||
+        fn === 'sendNaDailyReport' || fn === 'sendNaWeeklyReport') {   // v5.99: + América do Norte
       ScriptApp.deleteTrigger(t);
       removed++;
     }
@@ -6418,7 +7057,7 @@ function getDiskOverview_() {
   const ledger = readDiskLedger_(ss);
   const iso = function(ms) { return ms ? new Date(ms).toISOString() : ''; };
 
-  const drivers = getActiveDrivers(true, true);
+  const drivers = getActiveDrivers(true, true).filter(function(d) { return !d.nonField; });   // v5.99: não-campo não tem disco nem confirmação semanal
   const drv = {};
   drivers.forEach(function(d) { drv[String(d.email).trim().toLowerCase()] = d; });
 
@@ -13305,6 +13944,7 @@ function p27Drivers_() {
     const name = p27Str_(g(r, 'Driver Full Name')) || (p27Str_(g(r, 'First and Second Name')) + ' ' + p27Str_(g(r, 'Surname'))).trim();
     if (!name) continue;
     const corp = p27Str_(g(r, 'Corporate E-mail')).toLowerCase(), pers = p27Str_(g(r, 'Personal E-mail')).toLowerCase();
+    if (isNonFieldEmail_(corp) || isNonFieldEmail_(pers)) continue;   // v5.99: não-campo (folha, mas fora do plano de campo)
     const c = hrgCountry_(g(r, 'Country Code')) || hrgCountry_(g(r, 'Country'));
     const rawLat = g(r, 'Home Lat'), rawLng = g(r, 'Home Lng');
     const lat = p27Num_(rawLat), lng = p27Num_(rawLng);
