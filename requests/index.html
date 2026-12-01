@@ -299,8 +299,22 @@ const DEFAULTS = {
   statuses: ['New','Waiting on Me','Waiting Internal','Waiting Client','Waiting Vendor','Completed','Blocked','Finished'],
   priorities: ['Urgent','High','Normal','Low'],
   team: ['Bia','Fuss','Lucas Muzitano','David','Eduardo'],
-  countries: ['Brazil','Argentina','Chile','Colombia','Mexico','Peru','LATAM (all)','Other'],
+  countries: ['Brazil','Argentina','Chile','Colombia','Mexico','Peru','United States','Canada','LATAM (all)','Other'],
 };
+
+// dez/2026: América do Norte. O getMeta do backend é a fonte da lista, mas o backend
+// implantado (v1.2) ainda não tem EUA/Canadá → garante os dois antes de "LATAM (all)".
+const NA_COUNTRIES = ['United States', 'Canada'];
+function withNaCountries(list) {
+  const out = (Array.isArray(list) ? list : []).slice();
+  const missing = NA_COUNTRIES.filter(function (c) { return out.indexOf(c) === -1; });
+  if (!missing.length) return out;
+  let at = out.indexOf('LATAM (all)');
+  if (at === -1) at = out.indexOf('Other');
+  if (at === -1) at = out.length;
+  out.splice.apply(out, [at, 0].concat(missing));
+  return out;
+}
 
 let META = Object.assign({}, DEFAULTS);
 let ALL = [];
@@ -332,7 +346,7 @@ async function loadAll() {
         statuses: metaRes.statuses || DEFAULTS.statuses,
         priorities: metaRes.priorities || DEFAULTS.priorities,
         team: metaRes.team || DEFAULTS.team,
-        countries: metaRes.countries || DEFAULTS.countries,
+        countries: withNaCountries(metaRes.countries || DEFAULTS.countries),
       };
     }
     if (!reqRes || !reqRes.success) throw new Error((reqRes && reqRes.error) || 'invalid response');

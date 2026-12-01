@@ -1109,6 +1109,35 @@
   .empty-state .ic .ui-ico { width: 18px; height: 18px; margin: 0 !important; }
   .ramp-table tbody tr:has(.empty-state):hover { background: transparent; }
 
+  /* dez/2026: aviso do Ramp. Período vazio/erro = cartão de empty state no lugar dos
+     cards/gráficos/tabela (nada de donut cinza nem $0 solto); parcial = faixa fina. */
+  .ramp-notice--empty {
+    margin: 0 0 18px;
+    background: var(--c-surface);
+    border: 1px solid var(--sv-line, var(--c-border));
+    border-radius: 14px;
+    box-shadow: var(--sv-shadow, var(--shadow-xs));
+  }
+  .ramp-notice-title { font-size: 15px; font-weight: 600; color: var(--c-text); margin-bottom: 6px; letter-spacing: -0.01em; }
+  .ramp-notice-body { max-width: 540px; margin: 0 auto; line-height: 1.5; }
+  .ramp-notice-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .ramp-notice--partial {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border: 1px solid var(--sv-line, var(--c-border));
+    border-radius: 10px;
+    background: var(--c-bg-tint, var(--c-bg));
+    color: var(--c-text-muted);
+    font-size: 12.5px;
+  }
+  #app.ramp-period-empty #ramp-view .scorecards,
+  #app.ramp-period-empty #ramp-view .charts-section,
+  #app.ramp-period-empty #ramp-view .drill-breadcrumb,
+  #app.ramp-period-empty #ramp-table-section { display: none !important; }
+
   /* ================= MODAIS (Dialog do shadcn) ================= */
   .tx-modal-backdrop {
     position: fixed;
@@ -1496,7 +1525,7 @@
         <button data-lang="es">ES</button>
         <button data-lang="en">EN</button>
       </div>
-      <button class="filter-chip" onclick="reloadCurrentMode()" data-i18n="refreshBtn">⟳ Atualizar</button>
+      <button class="filter-chip" onclick="reloadCurrentMode(true)" data-i18n="refreshBtn">⟳ Atualizar</button>
       <div class="user-pill" id="user-pill"></div>
     </div>
   </div>
@@ -1535,6 +1564,9 @@
     <button class="filter-chip" data-country="Colombia" onclick="setCountry('Colombia')">Colombia</button>
     <button class="filter-chip" data-country="Mexico" onclick="setCountry('Mexico')">México</button>
     <button class="filter-chip" data-country="Peru" onclick="setCountry('Peru')">Peru</button>
+    <!-- dez/2026: América do Norte (chip compara pela chave canônica — countryKey) -->
+    <button class="filter-chip" data-country="United States" onclick="setCountry('United States')" data-i18n="countryUS">Estados Unidos</button>
+    <button class="filter-chip" data-country="Canada" onclick="setCountry('Canada')" data-i18n="countryCA">Canadá</button>
 
     <span class="filter-label" style="margin-left:16px;" data-i18n="filterPeriod">Período:</span>
     <button class="filter-chip active" id="period-current" onclick="setCurrentMonth()" data-i18n="currentMonth">Mês atual</button>
@@ -1603,6 +1635,8 @@
 
   <!-- v5.18: container só do RAMP (scorecards + charts) — escondido no modo cash -->
   <div id="ramp-view">
+  <!-- dez/2026: aviso do Ramp — período sem transação / base atrasada / erro (renderRampNotice) -->
+  <div class="ramp-notice hidden" id="ramp-notice" role="status" aria-live="polite"></div>
   <div class="scorecards">
     <div class="scorecard">
       <div class="sc-label" data-i18n="scTotal">TOTAL DE GASTOS</div>
@@ -2042,6 +2076,22 @@ const I18N = {
 
     // Errors
     errorFetch: 'Erro ao buscar dados Ramp:',
+
+    // dez/2026: América do Norte + aviso de período vazio / base atrasada
+    countryUS: 'Estados Unidos',
+    countryCA: 'Canadá',
+    rampEmptyTitle: 'Nenhuma transação neste período',
+    rampEmptyHint: 'Tente o mês anterior ou escolha um range custom.',
+    rampStaleTitle: 'Transações ainda não importadas',
+    rampStaleBody: 'A base do Ramp vai até {date} — as transações mais novas ainda não foram importadas.',
+    rampPartial: 'Base do Ramp atualizada até {date} — transações depois disso ainda não foram importadas.',
+    rampGoMonth: 'Ver {month}',
+    rampPrevMonth: '← Mês anterior',
+    rampCountryEmptyTitle: 'Nenhuma transação de {country} neste período',
+    rampCountryEmptyHint: 'Veja todos os países ou escolha outro período.',
+    rampAllCountries: 'Ver todos os países',
+    rampErrorTitle: 'Não foi possível carregar os dados do Ramp',
+    rampRetry: '⟳ Tentar de novo',
   },
 
   es: {
@@ -2197,6 +2247,21 @@ const I18N = {
     footer: 'Aceolution do Brasil Ltda. · Ramp Expenses Dashboard',
 
     errorFetch: 'Error al obtener datos Ramp:',
+
+    countryUS: 'Estados Unidos',
+    countryCA: 'Canadá',
+    rampEmptyTitle: 'Ninguna transacción en este período',
+    rampEmptyHint: 'Prueba el mes anterior o elige un rango personalizado.',
+    rampStaleTitle: 'Transacciones aún no importadas',
+    rampStaleBody: 'La base de Ramp llega hasta el {date} — las transacciones más recientes aún no fueron importadas.',
+    rampPartial: 'Base de Ramp actualizada hasta el {date} — las transacciones posteriores aún no fueron importadas.',
+    rampGoMonth: 'Ver {month}',
+    rampPrevMonth: '← Mes anterior',
+    rampCountryEmptyTitle: 'Ninguna transacción de {country} en este período',
+    rampCountryEmptyHint: 'Mira todos los países o elige otro período.',
+    rampAllCountries: 'Ver todos los países',
+    rampErrorTitle: 'No se pudieron cargar los datos de Ramp',
+    rampRetry: '⟳ Reintentar',
   },
 
   en: {
@@ -2352,6 +2417,21 @@ const I18N = {
     footer: 'Aceolution do Brasil Ltda. · Ramp Expenses Dashboard',
 
     errorFetch: 'Error fetching Ramp data:',
+
+    countryUS: 'United States',
+    countryCA: 'Canada',
+    rampEmptyTitle: 'No transactions in this period',
+    rampEmptyHint: 'Try the previous month or pick a custom range.',
+    rampStaleTitle: 'Transactions not imported yet',
+    rampStaleBody: 'The Ramp data goes up to {date} — newer transactions haven\'t been imported yet.',
+    rampPartial: 'Ramp data updated up to {date} — later transactions haven\'t been imported yet.',
+    rampGoMonth: 'View {month}',
+    rampPrevMonth: '← Previous month',
+    rampCountryEmptyTitle: 'No {country} transactions in this period',
+    rampCountryEmptyHint: 'See all countries or pick another period.',
+    rampAllCountries: 'See all countries',
+    rampErrorTitle: 'Could not load the Ramp data',
+    rampRetry: '⟳ Try again',
   },
 };
 
@@ -2392,14 +2472,21 @@ function setLanguage(lang) {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
+  // dez/2026: applyI18n volta o rótulo pra "Range custom" — com período escolhido, mostra as datas
+  const periodLbl = document.getElementById('period-custom-label');
+  if (state.period && periodLbl) periodLbl.textContent = `${formatDateBR(state.period.start)} → ${formatDateBR(state.period.end)}`;
   // Re-renderiza conteúdo dinâmico (charts, tabela, scorecards) se já carregou
-  if (state.transactions && state.transactions.length) {
+  // dez/2026: só no modo Ramp — no Cash isso trocava a lista de categorias do Cash pelas do Ramp
+  if (state.mode !== 'cash' && state.transactions && state.transactions.length) {
     populateDriverList();
     populateCategoryList();
     populateChartDriverList();
     updateChartDriverLabel();
     applyFiltersAndRender();
   }
+  // dez/2026: aviso do Ramp + nomes de país (EUA/Canadá) do modo Cash no idioma novo
+  renderRampNotice();
+  if (state.mode === 'cash' && (state.cashRequests.length || state.cashReceipts.length)) renderCurrentView();
 }
 
 // Wire up dos botões de idioma assim que carrega
@@ -2468,6 +2555,11 @@ let state = {
   driverBaseCache: {},
 
   transactions: [],     // dataset bruto do backend (Ramp)
+  // dez/2026: estado do último load do Ramp pro aviso (renderRampNotice).
+  // rampMeta.lastTxDate ('yyyy-MM-dd') / skippedRows vêm do backend v5.99 — opcionais.
+  rampLoaded: false,
+  rampError: '',
+  rampMeta: {},
   filtered: [],         // após aplicar filtros principais
   filter: {
     country: 'all',
@@ -2606,22 +2698,23 @@ function setCashTab(tab) {
   renderCurrentView();
 }
 
-function reloadCurrentMode() {
+// forceRefresh (dez/2026): o botão "⟳ Atualizar" ignora o cache local
+function reloadCurrentMode(forceRefresh) {
   if (state.mode === 'ramp') {
-    loadRampData();
+    loadRampData(forceRefresh);
   } else {
-    loadCashData();
+    loadCashData(forceRefresh);
   }
 }
 
-async function loadCashData() {
+async function loadCashData(forceRefresh) {
   const { start, end } = getPeriodRange();
   showLoader(true, `${t('loadingPeriod')} ${start} → ${end}…`);
 
   try {
     const url = `${CONFIG.scriptUrl}?action=getCashTransactions&startDate=${start}&endDate=${end}`;
     const res = (typeof cachedFetch === 'function')
-      ? await cachedFetch(url, 60)
+      ? await cachedFetch(url, 60, { forceRefresh: !!forceRefresh })
       : await fetch(url).then(r => r.json());
     if (!res.success) throw new Error(res.error || 'Backend retornou erro');
 
@@ -2714,7 +2807,7 @@ function populateCashCategoryList() {
     if (t.category) cats.add(t.category);
   });
 
-  const list = document.getElementById('cat-list');
+  const list = document.getElementById('category-list');  // dez/2026: era 'cat-list' (não existe) → no Cash a lista mostrava as categorias do Ramp
   if (!list) return;
 
   const sorted = [...cats].sort();
@@ -2865,7 +2958,7 @@ function renderCashCharts(dataset) {
   applyChartTheme();
   // Aplica os mesmos filtros da tabela
   let filtered = dataset.filter(item => {
-    if (state.filter.country !== 'all' && item.country !== state.filter.country) return false;
+    if (!matchesCountryFilter(item.country)) return false;
     if (state.filter.drivers.length > 0 && !state.filter.drivers.includes(item.driverName)) return false;
     if (state.filter.categories.length > 0 && !state.filter.categories.includes(item.category)) return false;
     return true;
@@ -3113,7 +3206,7 @@ function renderCashTable(dataset) {
 
   // Aplica filtros
   let filtered = dataset.filter(item => {
-    if (state.filter.country !== 'all' && item.country !== state.filter.country) return false;
+    if (!matchesCountryFilter(item.country)) return false;
     if (state.filter.drivers.length > 0 && !state.filter.drivers.includes(item.driverName)) return false;
     if (state.filter.categories.length > 0 && !state.filter.categories.includes(item.category)) return false;
     return true;
@@ -3174,11 +3267,11 @@ function renderCashTable(dataset) {
       html += `<tr ${clickable}>
         <td class="col-date">${formatDateBR((item.dateRequest || '').split(' ')[0])}</td>
         <td class="col-user"><span class="dr-name-link" data-dr-link-email="${escapeHtml(item.driverEmail || '')}" data-dr-link-name="${escapeHtml(item.driverName)}" onclick="event.stopPropagation(); openDriverModal(this.dataset.drLinkEmail, this.dataset.drLinkName);">${escapeHtml(item.driverName)}</span></td>
-        <td><span class="country-badge">${escapeHtml(item.country)}</span></td>
+        <td><span class="country-badge">${escapeHtml(countryLabel(item.country))}</span></td>
         <td>${escapeHtml(item.reason)}</td>
         <td>${item.category ? `<span class="category-badge">${escapeHtml(item.category)}</span>` : '—'}</td>
-        <td class="col-amount">${item.currency} ${formatNum(item.localAmount)}</td>
-        <td class="col-amount">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</td>
+        <td class="col-amount">${fmtCashLocal(item)}</td>
+        <td class="col-amount">${fmtCashUsd(item)}</td>
         <td>${renderStatusBadge(item.status)}</td>
         <td>${item.attachmentUrl ? '📎' : '—'}</td>
       </tr>`;
@@ -3186,11 +3279,11 @@ function renderCashTable(dataset) {
       html += `<tr ${clickable}>
         <td class="col-date">${formatDateBR((item.timestamp || '').split(' ')[0])}</td>
         <td class="col-user"><span class="dr-name-link" data-dr-link-email="${escapeHtml(item.driverEmail || '')}" data-dr-link-name="${escapeHtml(item.driverName)}" onclick="event.stopPropagation(); openDriverModal(this.dataset.drLinkEmail, this.dataset.drLinkName);">${escapeHtml(item.driverName)}</span></td>
-        <td><span class="country-badge">${escapeHtml(item.country)}</span></td>
+        <td><span class="country-badge">${escapeHtml(countryLabel(item.country))}</span></td>
         <td><span class="category-badge">${escapeHtml(item.category)}</span></td>
         <td>${escapeHtml(item.establishment || '—')}</td>
-        <td class="col-amount">${item.currency} ${formatNum(item.localAmount)}</td>
-        <td class="col-amount">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</td>
+        <td class="col-amount">${fmtCashLocal(item)}</td>
+        <td class="col-amount">${fmtCashUsd(item)}</td>
         <td>${item.receiptUrl ? '📎' : '—'}</td>
       </tr>`;
     }
@@ -3285,7 +3378,7 @@ function renderStatusBadge(status) {
 
 function renderCashScorecards(dataset) {
   let filtered = dataset.filter(item => {
-    if (state.filter.country !== 'all' && item.country !== state.filter.country) return false;
+    if (!matchesCountryFilter(item.country)) return false;
     if (state.filter.drivers.length > 0 && !state.filter.drivers.includes(item.driverName)) return false;
     if (state.filter.categories.length > 0 && !state.filter.categories.includes(item.category)) return false;
     return true;
@@ -3326,23 +3419,94 @@ function renderCashScorecards(dataset) {
   `;
 }
 
-function formatNum(n) {
+/**
+ * dez/2026: naFormat = formato americano "1,500.50" (EUA/Canadá). Sem o 2º argumento
+ * segue o chip de país: EUA/Canadá filtrado → americano; LATAM/Todos → "1.500,50" (igual antes).
+ */
+function formatNum(n, naFormat) {
   if (n === null || n === undefined || isNaN(n)) return '0';
-  return Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const na = naFormat === undefined ? isNaCountry(state.filter.country) : !!naFormat;
+  return Number(n).toLocaleString(na ? 'en-US' : 'pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-async function loadRampData() {
+// ================================================================
+// dez/2026: PAÍSES — chave canônica pra chip × dado baterem.
+// Ramp manda o país do department ("SVDO_Mexico_Ace" → "México", "SVDO_United_States_Ace"
+// → "United_States"); o Cash manda o país da HR ("USA", "EUA", "Estados Unidos"…).
+// Antes a comparação era por igualdade e o chip "México" nunca batia com "México" acentuado.
+// ================================================================
+const NA_COUNTRY_KEYS = ['united states', 'canada'];
+
+function countryKey(c) {
+  const n = String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\./g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  if (n === 'brasil') return 'brazil';
+  return n;
+}
+
+function isNaCountry(c) {
+  return NA_COUNTRY_KEYS.indexOf(countryKey(c)) >= 0;
+}
+
+function matchesCountryFilter(c) {
+  return state.filter.country === 'all' || countryKey(c) === countryKey(state.filter.country);
+}
+
+/** Nome pra mostrar: EUA/Canadá traduzidos; LATAM como veio (só troca "_" por espaço). */
+function countryLabel(c) {
+  const k = countryKey(c);
+  if (k === 'united states') return t('countryUS');
+  if (k === 'canada') return t('countryCA');
+  return String(c || '').replace(/_/g, ' ');
+}
+
+/** Moeda do item Cash; backend antigo sem moeda pra NA → USD/CAD pelo país. */
+function cashCurrency(item) {
+  if (item && item.currency) return item.currency;
+  const k = countryKey(item && item.country);
+  return k === 'united states' ? 'USD' : (k === 'canada' ? 'CAD' : '');
+}
+
+/** Valor local: "BRL 1.500,50" (LATAM) · "USD 1,500.50" / "CAD 1,500.50" (EUA/Canadá). */
+function fmtCashLocal(item) {
+  const cur = cashCurrency(item);
+  return (cur ? cur + ' ' : '') + formatNum(item.localAmount, isNaCountry(item.country));
+}
+
+/** Equivalente USD da linha (mesmo formato do valor local). */
+function fmtCashUsd(item) {
+  if (item.usdAmount === null || item.usdAmount === undefined) return '—';
+  return '$' + formatNum(item.usdAmount, isNaCountry(item.country));
+}
+
+async function loadRampData(forceRefresh) {
   const { start, end } = getPeriodRange();
   showLoader(true, `${t('loadingPeriod')} ${start} → ${end}…`);
 
   try {
     const url = `${CONFIG.scriptUrl}?action=getRampData&startDate=${start}&endDate=${end}`;
+    // dez/2026: período que já fechou quase não muda → cache de 10 min (o backend leva
+    // 20-45 s); mês corrente segue 1 min. "⟳ Atualizar" ignora o cache (forceRefresh).
+    const ttl = end < formatDateYMD(new Date()) ? 600 : 60;
     const res = (typeof cachedFetch === 'function')
-      ? await cachedFetch(url, 60)
+      ? await cachedFetch(url, ttl, { forceRefresh: !!forceRefresh })
       : await fetch(url).then(r => r.json());
     if (!res.success) throw new Error(res.error || 'Backend retornou erro');
 
-    state.transactions = res.data.transactions || [];
+    const data = res.data || {};
+    state.transactions = data.transactions || [];
+    // v5.99 (opcional): até que dia a aba Ramp tem transação + linhas ignoradas (data ilegível)
+    state.rampMeta = {
+      // só o 'yyyy-MM-dd' (aceita também um ISO com hora, caso venha um Date serializado)
+      lastTxDate: (String(data.lastTxDate || res.lastTxDate || '').match(/^\d{4}-\d{2}-\d{2}/) || [''])[0],
+      skippedRows: Number(data.skippedRows != null ? data.skippedRows : (res.skippedRows || 0)) || 0,
+    };
+    state.rampLoaded = true;
+    state.rampError = '';
+    if (state.rampMeta.lastTxDate || state.rampMeta.skippedRows) {
+      console.log('[Ramp] base até ' + (state.rampMeta.lastTxDate || '?') + ' · linhas ignoradas: ' + state.rampMeta.skippedRows);
+    }
 
     // Atualiza info de período
     document.getElementById('period-info').textContent =
@@ -3358,7 +3522,9 @@ async function loadRampData() {
     applyFiltersAndRender();
   } catch (err) {
     console.error('Erro ao buscar Ramp:', err);
-    alert(t('errorFetch') + ' ' + err.message);
+    // dez/2026: em vez do alert(), cartão de erro com "Tentar de novo" (renderRampNotice)
+    state.rampLoaded = false;
+    state.rampError = (err && err.message) || String(err);
     state.transactions = [];
     applyFiltersAndRender();
   } finally {
@@ -3375,7 +3541,8 @@ function setCountry(country) {
   document.querySelectorAll('[data-country]').forEach(b => {
     b.classList.toggle('active', b.dataset.country === country);
   });
-  applyFiltersAndRender();
+  // dez/2026: no modo Cash o chip também re-renderiza o Cash (antes só redesenhava o Ramp escondido)
+  renderCurrentView();
 }
 
 function setCurrentMonth() {
@@ -3383,8 +3550,28 @@ function setCurrentMonth() {
   state.pageLimit = 25;
   document.getElementById('period-current').classList.add('active');
   document.getElementById('period-custom-btn').classList.remove('active');
-  document.getElementById('period-custom-label').textContent = 'Range custom';
-  loadRampData();
+  document.getElementById('period-custom-label').textContent = t('customRange');
+  // dez/2026: recarrega o modo atual (no Cash, trocar o período carregava o Ramp)
+  reloadCurrentMode();
+}
+
+// dez/2026: atalhos do aviso de período vazio — mês inteiro (ym = 'YYYY-MM')
+function setPeriodMonth(ym) {
+  const [y, m] = String(ym).split('-').map(Number);
+  if (!y || !m) return;
+  const start = formatDateYMD(new Date(y, m - 1, 1));
+  const end = formatDateYMD(new Date(y, m, 0));
+  state.period = { start, end };
+  state.pageLimit = 25;
+  document.getElementById('period-current').classList.remove('active');
+  document.getElementById('period-custom-btn').classList.add('active');
+  document.getElementById('period-custom-label').textContent = `${formatDateBR(start)} → ${formatDateBR(end)}`;
+  reloadCurrentMode();
+}
+
+function goPrevMonth() {
+  const [y, m] = getPeriodRange().start.split('-').map(Number);
+  setPeriodMonth(formatDateYMD(new Date(y, m - 2, 1)).slice(0, 7));
 }
 
 function toggleMonthPicker(evt) {
@@ -3425,7 +3612,7 @@ function applyCustomRange() {
   document.getElementById('period-custom-label').textContent =
     `${formatDateBR(start)} → ${formatDateBR(end)}`;
   closeMonthPicker();
-  loadRampData();
+  reloadCurrentMode();  // dez/2026: era loadRampData() — no modo Cash o range não recarregava o Cash
 }
 
 // Click fora do month picker fecha
@@ -3507,7 +3694,7 @@ function collapse() {
 function applyFiltersAndRender() {
   // 1) Filtra por país
   let filtered = state.transactions.filter(t => {
-    if (state.filter.country !== 'all' && t.country !== state.filter.country) return false;
+    if (!matchesCountryFilter(t.country)) return false;
     return true;
   });
 
@@ -3554,6 +3741,95 @@ function applyFiltersAndRender() {
   updateFilterSummary(filtered);
   updateMultiSelectLabels();
   updateDrillBreadcrumb();
+  renderRampNotice();
+}
+
+/**
+ * dez/2026: aviso do Ramp (#ramp-notice).
+ *  - erro no load            → cartão com "Tentar de novo" (no lugar do alert)
+ *  - período sem transação   → cartão de empty state; se o backend manda lastTxDate e o
+ *                              período é depois dela: "A base do Ramp vai até DD/MM/AAAA…"
+ *                              + atalho pro mês da última transação
+ *  - país sem transação      → cartão com "Ver todos os países"
+ *  - base parcial no período → faixa fina "Base do Ramp atualizada até…"
+ * Nos casos de cartão, scorecards/gráficos/tabela somem (classe ramp-period-empty no #app).
+ */
+function renderRampNotice() {
+  const box = document.getElementById('ramp-notice');
+  const app = document.getElementById('app');
+  if (!box || !app) return;
+
+  const setCard = (icon, title, body, actions) => {
+    app.classList.add('ramp-period-empty');
+    box.className = 'ramp-notice ramp-notice--empty empty-state';
+    box.innerHTML = `<div class="ic">${icon}</div>
+      <div class="ramp-notice-title">${escapeHtml(title)}</div>
+      <div class="ramp-notice-body">${escapeHtml(body)}</div>
+      ${actions.length ? `<div class="ramp-notice-actions">${actions.join('')}</div>` : ''}`;
+  };
+  const btn = (label, onclick, primary) =>
+    `<button type="button" class="pg-btn${primary ? ' primary' : ''}" onclick="${onclick}">${escapeHtml(label)}</button>`;
+
+  if (state.rampError) {
+    setCard('⚠', t('rampErrorTitle'), `${t('errorFetch')} ${state.rampError}`,
+      [btn(t('rampRetry'), 'reloadCurrentMode(true)', true)]);
+    return;
+  }
+  if (!state.rampLoaded) {
+    app.classList.remove('ramp-period-empty');
+    box.className = 'ramp-notice hidden';
+    box.innerHTML = '';
+    return;
+  }
+
+  const { start, end } = getPeriodRange();
+  const last = /^\d{4}-\d{2}-\d{2}$/.test(state.rampMeta.lastTxDate || '') ? state.rampMeta.lastTxDate : '';
+
+  if (!state.transactions.length) {
+    if (last && last < start) {
+      setCard('🕒', t('rampStaleTitle'), t('rampStaleBody', { date: rampDateLabel(last) }), [
+        btn(t('rampGoMonth', { month: rampMonthLabel(last) }), `setPeriodMonth('${last.slice(0, 7)}')`, true),
+        btn(t('rampPrevMonth'), 'goPrevMonth()', false),
+      ]);
+    } else {
+      setCard('💸', t('rampEmptyTitle'), t('rampEmptyHint'), [btn(t('rampPrevMonth'), 'goPrevMonth()', true)]);
+    }
+    return;
+  }
+
+  if (state.filter.country !== 'all' && !state.transactions.some(tx => matchesCountryFilter(tx.country))) {
+    // Nome igual ao do chip clicado ("Brasil", "México") — countryLabel devolveria "Brazil"
+    const chip = [...document.querySelectorAll('[data-country]')].find(b => b.dataset.country === state.filter.country);
+    const chipName = (chip && chip.textContent.trim()) || countryLabel(state.filter.country);
+    setCard('🌎', t('rampCountryEmptyTitle', { country: chipName }), t('rampCountryEmptyHint'),
+      [btn(t('rampAllCountries'), "setCountry('all')", true)]);
+    return;
+  }
+
+  app.classList.remove('ramp-period-empty');
+  if (last && last >= start && last < end) {
+    box.className = 'ramp-notice ramp-notice--partial';
+    box.innerHTML = `<span>🕒</span><span>${escapeHtml(t('rampPartial', { date: rampDateLabel(last) }))}</span>`;
+  } else {
+    box.className = 'ramp-notice hidden';
+    box.innerHTML = '';
+  }
+}
+
+// Data do aviso: DD/MM/AAAA em pt/es; "Sep 30, 2026" em en (evita 01/12 ambíguo)
+function rampDateLabel(ymd) {
+  if (currentLang !== 'en') return formatDateBR(ymd);
+  const [y, m, d] = ymd.split('-').map(Number);
+  try { return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+  catch (e) { return formatDateBR(ymd); }
+}
+
+// "setembro de 2026" / "septiembre de 2026" / "September 2026"
+function rampMonthLabel(ymd) {
+  const [y, m] = ymd.split('-').map(Number);
+  const loc = currentLang === 'en' ? 'en-US' : (currentLang === 'es' ? 'es' : 'pt-BR');
+  try { return new Date(y, m - 1, 1).toLocaleDateString(loc, { month: 'long', year: 'numeric' }); }
+  catch (e) { return ymd.slice(0, 7); }
 }
 
 /**
@@ -3633,7 +3909,7 @@ function renderScorecards(filtered) {
   if (topCat) {
     document.getElementById('sc-cat').textContent = topCat[0];
     document.getElementById('sc-cat-sub').innerHTML =
-      `<strong>$${Math.round(topCat[1]).toLocaleString()}</strong> · ${((topCat[1]/totalAmount)*100).toFixed(0)}% ${t('scOfTotal')}`;
+      `<strong>$${Math.round(topCat[1]).toLocaleString()}</strong> · ${totalAmount ? ((topCat[1]/totalAmount)*100).toFixed(0) : 0}% ${t('scOfTotal')}`;
   } else {
     document.getElementById('sc-cat').textContent = '—';
     document.getElementById('sc-cat-sub').textContent = t('scNoData');
@@ -3712,7 +3988,7 @@ function renderTable(filtered) {
     else if (catSlug.includes('taxi') || catSlug.includes('rideshare')) catClass = 'cat-taxi';
 
     const isHigh = tx.amount >= highThreshold;
-    const country = tx.country || '—';
+    const country = tx.country ? countryLabel(tx.country) : '—';
     // Driver key (mesmo usado no chart de top drivers) — usado pra abrir painel
     const driverKey = tx.driverEmail || tx.user || '';
     // Drivers sem match não têm painel pra mostrar (info insuficiente)
@@ -3763,7 +4039,7 @@ function renderTable(filtered) {
 
 function updateFilterSummary(filtered) {
   let parts = [];
-  if (state.filter.country !== 'all') parts.push(state.filter.country);
+  if (state.filter.country !== 'all') parts.push(countryLabel(state.filter.country));
   if (state.filter.search) parts.push(`${t('tableSearch')}: "${state.filter.search}"`);
   if (state.filter.drivers.length > 0) parts.push(`${state.filter.drivers.length} ${t('nDrivers')}`);
   if (state.filter.categories.length > 0) parts.push(`${state.filter.categories.length} ${t('chartCategoriesCount')}`);
@@ -4582,7 +4858,7 @@ function openDriverPanel(driverKey) {
   const sample = txs[0];
   const driverName = sample.driverName || sample.user || 'Sem nome';
   const driverEmail = sample.driverEmail || '';
-  const country = sample.country || '—';
+  const country = sample.country ? countryLabel(sample.country) : '—';
   const cardLast4 = sample.cardLast4 || '—';
 
   // Calcula stats
@@ -4787,11 +5063,11 @@ function openTxModal(item) {
   const titleEl = document.getElementById('tx-modal-title');
   const subtitleEl = document.getElementById('tx-modal-subtitle');
   if (isRequest) {
-    titleEl.innerHTML = `📥 ${escapeHtml(item.driverName)} <span style="color:var(--c-text-muted);font-weight:400;">— ${escapeHtml(item.country)}</span>`;
-    subtitleEl.textContent = `Pedido de ${item.currency} ${formatNum(item.localAmount)} • ${formatDateBR((item.dateRequest || '').split(' ')[0])}`;
+    titleEl.innerHTML = `📥 ${escapeHtml(item.driverName)} <span style="color:var(--c-text-muted);font-weight:400;">— ${escapeHtml(countryLabel(item.country))}</span>`;
+    subtitleEl.textContent = `Pedido de ${fmtCashLocal(item)} • ${formatDateBR((item.dateRequest || '').split(' ')[0])}`;
   } else {
-    titleEl.innerHTML = `🧾 ${escapeHtml(item.driverName)} <span style="color:var(--c-text-muted);font-weight:400;">— ${escapeHtml(item.country)}</span>`;
-    subtitleEl.textContent = `${escapeHtml(item.category)} • ${item.currency} ${formatNum(item.localAmount)} • ${formatDateBR(item.paymentDate || (item.timestamp || '').split(' ')[0])}`;
+    titleEl.innerHTML = `🧾 ${escapeHtml(item.driverName)} <span style="color:var(--c-text-muted);font-weight:400;">— ${escapeHtml(countryLabel(item.country))}</span>`;
+    subtitleEl.textContent = `${item.category || ''} • ${fmtCashLocal(item)} • ${formatDateBR(item.paymentDate || (item.timestamp || '').split(' ')[0])}`;
   }
 
   // Body
@@ -4845,7 +5121,7 @@ function renderTxRequestBody(item) {
       </div>
       <div class="tx-field">
         <div class="tx-field-label">País</div>
-        <div class="tx-field-value">${escapeHtml(item.country)}</div>
+        <div class="tx-field-value">${escapeHtml(countryLabel(item.country))}</div>
       </div>
     </div>
   </div>`;
@@ -4864,11 +5140,11 @@ function renderTxRequestBody(item) {
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Valor Local</div>
-        <div class="tx-field-value big">${item.currency} ${formatNum(item.localAmount)}</div>
+        <div class="tx-field-value big">${fmtCashLocal(item)}</div>
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Equivalente USD</div>
-        <div class="tx-field-value big usd">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</div>
+        <div class="tx-field-value big usd">${fmtCashUsd(item)}</div>
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Data Pedido</div>
@@ -4942,7 +5218,7 @@ function renderTxReceiptBody(item) {
       </div>
       <div class="tx-field">
         <div class="tx-field-label">País</div>
-        <div class="tx-field-value">${escapeHtml(item.country)}</div>
+        <div class="tx-field-value">${escapeHtml(countryLabel(item.country))}</div>
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Origem</div>
@@ -4965,11 +5241,11 @@ function renderTxReceiptBody(item) {
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Valor Local</div>
-        <div class="tx-field-value big">${item.currency} ${formatNum(item.localAmount)}</div>
+        <div class="tx-field-value big">${fmtCashLocal(item)}</div>
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Equivalente USD</div>
-        <div class="tx-field-value big usd">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</div>
+        <div class="tx-field-value big usd">${fmtCashUsd(item)}</div>
       </div>
       <div class="tx-field">
         <div class="tx-field-label">Data Pagamento</div>
@@ -5209,7 +5485,7 @@ function onDeleteTx() {
 
   const item = txModalCurrent;
   const isRequest = state.cashTab === 'requests';
-  const valorStr = `${item.currency} ${formatNum(item.localAmount)}`;
+  const valorStr = fmtCashLocal(item);
   const tipoStr = isRequest ? 'pedido' : 'recibo';
 
   // Confirmação dupla
@@ -5289,7 +5565,7 @@ function renderTxRequestEditForm(item) {
           <input id="edit-responsible" type="text" value="${escapeHtml(item.responsible || '')}" style="width:100%;padding:7px 10px;border:1px solid var(--c-border);border-radius:6px;font-family:inherit;font-size:13px;" placeholder="Lucas, Bia, ...">
         </div>
         <div class="tx-field">
-          <label class="tx-field-label">Valor Local (${item.currency})</label>
+          <label class="tx-field-label">Valor Local (${cashCurrency(item)})</label>
           <input id="edit-localAmount" type="number" step="0.01" value="${item.localAmount || 0}" style="width:100%;padding:7px 10px;border:1px solid var(--c-border);border-radius:6px;font-family:inherit;font-size:13px;">
           <div style="font-size:10px;color:var(--c-text-muted);margin-top:3px;">USD será recalculado automaticamente</div>
         </div>
@@ -5326,7 +5602,7 @@ function renderTxReceiptEditForm(item) {
           <input id="edit-establishment" type="text" value="${escapeHtml(item.establishment || '')}" style="width:100%;padding:7px 10px;border:1px solid var(--c-border);border-radius:6px;font-family:inherit;font-size:13px;">
         </div>
         <div class="tx-field">
-          <label class="tx-field-label">Valor Local (${item.currency})</label>
+          <label class="tx-field-label">Valor Local (${cashCurrency(item)})</label>
           <input id="edit-localAmount" type="number" step="0.01" value="${item.localAmount || 0}" style="width:100%;padding:7px 10px;border:1px solid var(--c-border);border-radius:6px;font-family:inherit;font-size:13px;">
           <div style="font-size:10px;color:var(--c-text-muted);margin-top:3px;">USD será recalculado automaticamente</div>
         </div>
@@ -5482,16 +5758,16 @@ async function openDriverModal(driverEmail, driverName) {
   const initials = (info.name || '?').split(' ').slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || '?';
   document.getElementById('dr-avatar').textContent = initials;
 
+  // Chave = countryKey (sem acento/maiúscula; apelidos de EUA juntados)
   const flags = {
-    'Argentina': '🇦🇷', 'Brazil': '🇧🇷', 'Brasil': '🇧🇷',
-    'Chile': '🇨🇱', 'Colombia': '🇨🇴',
-    'Mexico': '🇲🇽', 'México': '🇲🇽', 'Peru': '🇵🇪', 'Perú': '🇵🇪',
+    argentina: '🇦🇷', brazil: '🇧🇷', chile: '🇨🇱', colombia: '🇨🇴',
+    mexico: '🇲🇽', peru: '🇵🇪', 'united states': '🇺🇸', canada: '🇨🇦',
   };
-  const flag = flags[info.country] || '🌎';
+  const flag = flags[countryKey(info.country)] || '🌎';
 
   document.getElementById('dr-modal-title').textContent = info.name;
 
-  let subtitle = `${flag} ${info.country || '—'}`;
+  let subtitle = `${flag} ${info.country ? countryLabel(info.country) : '—'}`;
   if (info.status) subtitle += ` • ${info.status}`;
   if (info.email) subtitle += ` • ${info.email}`;
   document.getElementById('dr-modal-subtitle').textContent = subtitle;
@@ -5560,6 +5836,8 @@ function renderDriverModalBody(info) {
   const totalRec = receipts.reduce((s, r) => s + (r.usdAmount || 0), 0);
   const totalTx = requests.length + receipts.length;
   const balance = totalReq - totalRec;  // pedido - justificado
+  // dez/2026: motorista dos EUA/Canadá → "1,500.50"; sem país (fallback) segue o chip
+  const na = info.country ? isNaCountry(info.country) : undefined;
 
   let html = '';
 
@@ -5568,12 +5846,12 @@ function renderDriverModalBody(info) {
     <div class="dr-mini-cards">
       <div class="dr-mini-card">
         <div class="dr-mini-card-label">Total Pedido</div>
-        <div class="dr-mini-card-value">$${formatNum(totalReq)}</div>
+        <div class="dr-mini-card-value">$${formatNum(totalReq, na)}</div>
         <div class="dr-mini-card-sub">${requests.length} pedido${requests.length !== 1 ? 's' : ''}</div>
       </div>
       <div class="dr-mini-card success">
         <div class="dr-mini-card-label">Total Recibos</div>
-        <div class="dr-mini-card-value">$${formatNum(totalRec)}</div>
+        <div class="dr-mini-card-value">$${formatNum(totalRec, na)}</div>
         <div class="dr-mini-card-sub">${receipts.length} recibo${receipts.length !== 1 ? 's' : ''}</div>
       </div>
       <div class="dr-mini-card">
@@ -5583,7 +5861,7 @@ function renderDriverModalBody(info) {
       </div>
       <div class="dr-mini-card ${balance > 0 ? 'warning' : ''}">
         <div class="dr-mini-card-label">Saldo</div>
-        <div class="dr-mini-card-value">$${formatNum(balance)}</div>
+        <div class="dr-mini-card-value">$${formatNum(balance, na)}</div>
         <div class="dr-mini-card-sub">${balance > 0 ? 'a justificar' : 'justificado'}</div>
       </div>
     </div>
@@ -5653,8 +5931,8 @@ function renderDriverTxList(items, kind) {
         <td>${formatDateBR((item.dateRequest || '').split(' ')[0])}</td>
         <td>${escapeHtml(item.reason || '—')}</td>
         <td>${item.category ? escapeHtml(item.category) : '—'}</td>
-        <td style="text-align:right;">${item.currency} ${formatNum(item.localAmount)}</td>
-        <td style="text-align:right;font-weight:600;">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</td>
+        <td style="text-align:right;">${fmtCashLocal(item)}</td>
+        <td style="text-align:right;font-weight:600;">${fmtCashUsd(item)}</td>
         <td>${renderStatusBadge(item.status || 'Requested')}</td>
       </tr>`;
     } else {
@@ -5662,8 +5940,8 @@ function renderDriverTxList(items, kind) {
         <td>${formatDateBR((item.timestamp || '').split(' ')[0])}</td>
         <td><span class="category-badge">${escapeHtml(item.category)}</span></td>
         <td>${escapeHtml(item.establishment || '—')}</td>
-        <td style="text-align:right;">${item.currency} ${formatNum(item.localAmount)}</td>
-        <td style="text-align:right;font-weight:600;">${item.usdAmount !== null ? '$' + formatNum(item.usdAmount) : '—'}</td>
+        <td style="text-align:right;">${fmtCashLocal(item)}</td>
+        <td style="text-align:right;font-weight:600;">${fmtCashUsd(item)}</td>
         <td>${item.receiptUrl ? '📎' : '—'}</td>
       </tr>`;
     }
@@ -5735,7 +6013,7 @@ async function renderDriverModalMap(info) {
         label: `Pedido ${formatDateBR((req.dateRequest || '').split(' ')[0])}`,
         color: '#EC4899',
         size: 12,
-        detail: `${req.currency} ${formatNum(req.localAmount)} — ${req.category || req.reason}`,
+        detail: `${fmtCashLocal(req)} — ${req.category || req.reason}`,
       });
     }
   });

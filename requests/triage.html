@@ -292,6 +292,7 @@
         </div>
         <div class="filters">
           <select id="f-category"><option value="">All categories</option></select>
+          <select id="f-country"><option value="">All countries</option></select>
           <input id="f-search" type="search" placeholder="Search…" />
         </div>
       </div>
@@ -381,7 +382,22 @@ const DEFAULTS = {
   statuses: ['New','Waiting on Me','Waiting Internal','Waiting Client','Waiting Vendor','Completed','Blocked','Finished'],
   priorities: ['Urgent','High','Normal','Low'],
   team: ['Bia','Fuss','Lucas Muzitano','David','Eduardo'],
+  countries: ['Brazil','Argentina','Chile','Colombia','Mexico','Peru','United States','Canada','LATAM (all)','Other'],
 };
+
+// dez/2026: América do Norte. O getMeta do backend é a fonte da lista, mas o backend
+// implantado (v1.2) ainda não tem EUA/Canadá → garante os dois antes de "LATAM (all)".
+const NA_COUNTRIES = ['United States', 'Canada'];
+function withNaCountries(list) {
+  const out = (Array.isArray(list) ? list : []).slice();
+  const missing = NA_COUNTRIES.filter(function (c) { return out.indexOf(c) === -1; });
+  if (!missing.length) return out;
+  let at = out.indexOf('LATAM (all)');
+  if (at === -1) at = out.indexOf('Other');
+  if (at === -1) at = out.length;
+  out.splice.apply(out, [at, 0].concat(missing));
+  return out;
+}
 
 let META = Object.assign({}, DEFAULTS);
 let ALL = [];
@@ -411,6 +427,7 @@ async function loadAll() {
         statuses: metaRes.statuses || DEFAULTS.statuses,
         priorities: metaRes.priorities || DEFAULTS.priorities,
         team: metaRes.team || DEFAULTS.team,
+        countries: withNaCountries(metaRes.countries || DEFAULTS.countries),
       };
     }
     if (!reqRes || !reqRes.success) throw new Error((reqRes && reqRes.error) || 'invalid response');
@@ -431,6 +448,7 @@ async function loadAll() {
 
 function setupSelects() {
   fillSel('f-category', META.categories, true);
+  fillSel('f-country', META.countries, true);
   fillSel('m-responsible', META.team, true);
   fillSel('m-priority', META.priorities, false);
   fillSel('m-status', META.statuses, false);
@@ -448,11 +466,12 @@ function counts() {
 }
 
 function currentRows() {
-  const fc = $('f-category').value, fq = $('f-search').value.trim().toLowerCase();
+  const fc = $('f-category').value, fco = $('f-country').value, fq = $('f-search').value.trim().toLowerCase();
   return ALL.filter(function (r) {
     if (VIEW === 'novos' && r.validated) return false;
     if (VIEW === 'validados' && !r.validated) return false;
     if (fc && r.category !== fc) return false;
+    if (fco && r.country !== fco) return false;
     if (fq) {
       const hay = (r.subject + ' ' + r.project + ' ' + r.requesterName + ' ' + r.description + ' ' + r.id + ' ' + r.responsible).toLowerCase();
       if (hay.indexOf(fq) === -1) return false;
@@ -559,6 +578,7 @@ async function validateNow() {
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { VIEW = t.getAttribute('data-view'); render(); }); });
   $('f-category').addEventListener('change', render);
+  $('f-country').addEventListener('change', render);
   $('f-search').addEventListener('input', render);
   $('refresh-btn').addEventListener('click', function () {
     $('loading').style.display = 'block'; $('content').style.display = 'none'; $('error').style.display = 'none'; loadAll();
