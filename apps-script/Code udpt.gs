@@ -12480,7 +12480,7 @@ function hrgIndexAdd_(byEmail, byName, r, i, iCorp, iPers, iName, iCountry) {
     const e = String(r[k] == null ? '' : r[k]).trim().toLowerCase();
     if (e && byEmail[e] == null) byEmail[e] = i;
   });
-  const key = hrgPersonKey_(r[iName], r[iCountry]);   // v5.99: nome sem acento/caixa/espaço extra + país
+  const key = hrgPersonKey_(r[iName], r[iCountry], true);   // v5.99: nome sem acento/caixa/espaço extra + país
   if (key && byName[key] == null) byName[key] = i;
 }
 
@@ -12520,9 +12520,11 @@ function hrgFindPerson_(rows, col, p, tz) {
 function hrgNameKey_(s) {
   return normCountry_(String(s == null ? '' : s).replace(/^'/, '')).replace(/[^a-z0-9]+/g, ' ').trim();
 }
-/** Chave "nome|país" (país pelo código ISO quando dá: "United States" = "US" = "USA"). '' sem nome. */
-function hrgPersonKey_(name, country) {
-  const n = hrgNameKey_(name);
+/** Chave "nome|país" (país pelo código ISO quando dá: "United States" = "US" = "USA"). '' sem nome.
+ *  v5.99: loose (só o índice das cópias) = nome sem letra/dígito ("-", escrita não latina) usa o texto como era antes —
+ *  senão a cópia da HR/EUA não acharia a própria linha e duplicaria a cada rodada. Duplicata/formulário não usam. */
+function hrgPersonKey_(name, country, loose) {
+  const n = hrgNameKey_(name) || (loose ? normCountry_(String(name == null ? '' : name).replace(/^'/, '')).replace(/\s+/g, ' ').trim() : '');
   if (!n) return '';
   const c = hrgCountry_(String(country == null ? '' : country).replace(/^'/, ''));
   return n + '|' + (c ? c.code : normCountry_(String(country == null ? '' : country).replace(/^'/, '')));
@@ -12620,12 +12622,14 @@ function hrgHideDupRows_(headers, rows) {
 /** Plano 2027: tira a 2ª ficha da mesma pessoa (mesmo e-mail ou nome+país) da lista de motoristas. */
 function p27DedupeDrivers_(drivers) {
   const list = drivers || [];
-  const keep = hrgDupKeepMask_(list.map(function (d) {
-    const e = String(d.email || '').trim().toLowerCase();
-    return { emails: e ? [e] : [], pkey: hrgPersonKey_(d.name, d.cc || d.country), corp: e && !hrgFreeMail_(e) ? e : '', dob: '',
-             naImport: /NA (Drivers sheet|Master Sheet|roster)/i.test(String(d.src || '')), score: hrgDupScore_(e, d.src, d.sit, 0) };
-  }));
-  return list.filter(function (d, i) { return keep[i]; });
+  try {   // v5.99: rede de segurança nunca derruba o Plano 2027 (erro → lista como veio)
+    const keep = hrgDupKeepMask_(list.map(function (d) {
+      const e = String(d.email || '').trim().toLowerCase();
+      return { emails: e ? [e] : [], pkey: hrgPersonKey_(d.name, d.cc || d.country), corp: e && !hrgFreeMail_(e) ? e : '', dob: '',
+               naImport: /NA (Drivers sheet|Master Sheet|roster)/i.test(String(d.src || '')), score: hrgDupScore_(e, d.src, d.sit, 0) };
+    }));
+    return list.filter(function (d, i) { return keep[i]; });
+  } catch (e) { Logger.log('[Plano 2027] dedupe: ' + e); return list; }
 }
 /**
  * Formulário (saveGlobalDriver_): acha a pessoa pelo NOME (sem acento/caixa/espaço extra) + país quando o e-mail não bate
@@ -12686,6 +12690,10 @@ function hrgDedupe_(ss, opts) {
   [kSrc, kUpd, kCorp, kPers, kLat, kLng].forEach(function (k) { if (k >= 0) noFill[k] = true; });
   HRG_META_HEADERS_.concat(['Last Updated', 'Home Lat', 'Home Lng', 'Age']).forEach(function (h) { const k = K(h); if (k >= 0) noDiff[k] = true; });
   const rich = [K('FILE LINK'), K('Document URL (do not edit)')].filter(function (k) { return k >= 0; });
+  // v5.99: ficha ATIVA que fica não herda data de saída / motivo da saída de uma ficha inativa (vai só pro log)
+  const kSit = K('Situation'), exitCols = {};
+  ['End Date', 'Feedback'].forEach(function (h) { const k = K(h); if (k >= 0) exitCols[k] = true; });
+  const isAct = function (r) { return kSit >= 0 && /^activ/i.test(txt(r[kSit])); };
   const nowTxt = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd HH:mm');
   const fills = [], richCopies = [], dels = [], logRows = [];
   res.conflicts = dg.conflicts.map(function (g) {
@@ -12698,8 +12706,10 @@ function hrgDedupe_(ss, opts) {
     [kCorp, kPers].forEach(function (k) { if (k >= 0 && !blank(keep[k])) have[txt(keep[k]).toLowerCase()] = true; });
     others.forEach(function (oi) {
       const o = data[oi];
+      const exitSkip = isAct(before) && !isAct(o);
       for (let c = 0; c < nC; c++) {
         if (noFill[c] || blank(o[c])) continue;
+        if (exitSkip && exitCols[c]) { diffs.push(H[c] + ' (inactive row, not copied): ' + txt(o[c]).slice(0, 80)); continue; }
         if (blank(keep[c])) { keep[c] = o[c]; filled[c] = true; if (rich.indexOf(c) >= 0) richCopies.push([oi + 2, ki + 2, c + 1]); }
         else if (!noDiff[c] && txt(keep[c]).toLowerCase() !== txt(o[c]).toLowerCase()) diffs.push(H[c] + ': ' + txt(keep[c]).slice(0, 80) + ' | ' + txt(o[c]).slice(0, 80));
       }
@@ -12880,7 +12890,7 @@ function syncHrGlobalFromMastersheet_(ss) {
     // mesmo motorista? e-mail primeiro, depois nome+país
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
-    if (hit == null && name) { const key = hrgPersonKey_(name, c ? c.name : row[iCountry]); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99
+    if (hit == null && name) { const key = hrgPersonKey_(name, c ? c.name : row[iCountry], true); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99
 
     if (hit == null) {
       newRows.push(out);
@@ -14217,7 +14227,7 @@ function hrgMergeUsRows_(ss, items, source, opts) {
 
     let hit = null;
     [corp, pers].forEach(function (e) { if (hit == null && e && idx.byEmail[e] != null) hit = idx.byEmail[e]; });
-    if (hit == null && name) { const key = hrgPersonKey_(name, country); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99: nome sem acento/caixa/espaço extra
+    if (hit == null && name) { const key = hrgPersonKey_(name, country, true); if (key && idx.byName[key] != null) hit = idx.byName[key]; }   // v5.99: nome sem acento/caixa/espaço extra
     // v5.96: quem já respondeu o formulário com outro e-mail/nome do meio → nome + nascimento (não duplica ao rodar de novo)
     if (hit == null && name) hit = hrgFindPerson_(data, col, { name: name, country: country, dob: v['Date of Birth'] }, tz);
 
@@ -14604,8 +14614,9 @@ const NA_FIX_ = {
 
 /** "Ca" | "ca." | "California" → "CA" (Canadá: províncias). Inválido → ''. */
 function naStateCode_(s, isCa) {
-  const t = String(s == null ? '' : s).replace(/[.\s]+$/, '').trim();
+  let t = String(s == null ? '' : s).replace(/[.\s]+$/, '').trim();
   if (!t) return '';
+  if (/^[A-Za-z]\.\s?[A-Za-z]$/.test(t)) t = t.charAt(0) + t.charAt(t.length - 1);   // v5.99: "D.C." → "DC"
   const tbl = isCa ? NA_CA_PROVINCES_ : NA_US_STATES_;
   if (t.length === 2) return tbl[t.toUpperCase()] ? t.toUpperCase() : '';
   const n = normCountry_(t).replace(/\s+/g, ' ');
@@ -14665,7 +14676,9 @@ function naSplitAddress_(raw) {
   s = s.replace(/\b(vid|van|car)\s+parking\b/gi, '$1_parking');   // "vid parking:" é UM rótulo
   s = s.replace(/(\b\d{5}(?:-\d{4})?)\s*\.\s+(?=\S)/g, '$1 / ');
   s = s.replace(/\s+(?=(?:fed\s*ex|garage(?:\s+address)?|\w+_parking|parking|home\s+add(?:ress)?)\s*[:\-]\s*\S)/gi, ' / ');
-  const parts = s.split(/\s*\/\s*/).map(function (x) { return x.replace(/_parking/g, ' parking').replace(/^[\s,;.]+|[\s,;]+$/g, '').trim(); }).filter(String);
+  // v5.99: barra colada entre dígitos ("1234 1/2 W 30th St", "Unit 3/4") ou letras soltas ("N/A", "c/o") é do endereço, não separa
+  s = s.replace(/(\d)\/(?=\d)/g, '$1\uE000').replace(/\b([A-Za-z])\/(?=[A-Za-z]\b)/g, '$1\uE000');
+  const parts = s.split(/\s*\/\s*/).map(function (x) { return x.replace(/\uE000/g, '/').replace(/_parking/g, ' parking').replace(/^[\s,;.]+|[\s,;]+$/g, '').trim(); }).filter(String);
   const out = [];
   for (let i = 0; i < parts.length; i++) {
     let p = parts[i];
@@ -14757,11 +14770,13 @@ function naCleanAddress_(v) {
   });
   const homeSeg = hi >= 0 ? (kinds[hi] === 'home' ? unlabel(segs[hi]) : segs[hi]) : '';
   const hp = homeSeg ? naParseHome_(homeSeg, isCa) : null;
-  // 2) "Cidade, ST" da coluna Home Location
-  let colCity = rawLoc, colStRaw = '';
-  let lm = rawLoc.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*?)\.?$/);
+  // 2) "Cidade, ST" da coluna Home Location (v5.99: sem ", USA"/", Canada" nem ZIP no fim — "Dallas, TX 75201")
+  const locP = rawLoc.replace(/[\s,]+(?:US|USA|U\.S\.A?\.?|United States(?: of America)?|Canada)\.?$/i, '')
+    .replace(/[\s,]+(?:\d{5}(?:-\d{4})?|[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)$/, '').trim();
+  let colCity = locP, colStRaw = '';
+  let lm = locP.match(/^(.*?),\s*([A-Za-z][A-Za-z .]*?)\.?$/);
   if (lm && (lm[2].length === 2 || naStateCode_(lm[2], isCa))) { colCity = lm[1].trim(); colStRaw = lm[2].trim(); }
-  else if ((lm = rawLoc.match(/^(.*\S)\s+([A-Za-z]{2})$/)) && naStateCode_(lm[2], isCa)) { colCity = lm[1].trim(); colStRaw = lm[2]; }
+  else if ((lm = locP.match(/^(.*\S)\s+([A-Za-z]{2})$/)) && naStateCode_(lm[2], isCa)) { colCity = lm[1].trim(); colStRaw = lm[2]; }
   const colSt = naStateCode_(colStRaw, isCa);
   // a cidade da coluna é a do endereço de casa? (igual, erro de digitação ≤ 2 letras, ou "Vernon" × "Mt. Vernon")
   const a = hp && hp.city ? naCityKey_(hp.city) : '', b = naCityKey_(colCity);
@@ -14774,7 +14789,7 @@ function naCleanAddress_(v) {
   // 4) cidade: erro de digitação / caixa / nome de ESTADO no lugar da cidade ("Ohio, OX")
   let city = naTitle_(colCity);
   if (cityMatch && a !== b) city = naTitle_(hp.city);
-  else if (hp && hp.city && hp.sure && (!b || (!colSt && colCity.length > 2 && !!naStateCode_(colCity, isCa)))) city = naTitle_(hp.city);
+  else if (hp && hp.city && hp.sure && (!b || (!colSt && colCity.length >= 2 && !!naStateCode_(colCity, isCa)))) city = naTitle_(hp.city);
   out.city = city;
   out.state = state;
   out.cityState = city ? city + (state ? ', ' + state : '') : '';
@@ -14819,8 +14834,10 @@ function naCorrections_(rows) {
   (rows || []).forEach(function (x) {
     const v = x.v || {};
     const id = [v['Source Tab'] || 'NA', v['Source Row'] ? 'row ' + v['Source Row'] : '', v['VID'] ? 'VID ' + v['VID'] : ''].filter(String).join(' · ');
+    // v5.99: ref = quem é (e-mail, só vira hash no naLogCorrections_) — linha que muda de lugar na planilha dos EUA não é correção "nova"
+    const ref = String(v['Official Email'] || v['Personal Email'] || id).trim().toLowerCase();
     naCleanAddress_(v).fixes.forEach(function (f) {
-      out.push({ id: id, who: String(v['Driver Full Name'] || ''), field: f.field, from: String(f.from || ''), to: String(f.to || ''), why: f.why || '', unresolved: !!f.unresolved });
+      out.push({ id: id, ref: ref, who: String(v['Driver Full Name'] || ''), field: f.field, from: String(f.from || ''), to: String(f.to || ''), why: f.why || '', unresolved: !!f.unresolved });
     });
   });
   return out;
@@ -14842,10 +14859,10 @@ function portalLogSheet_(ss) {
 function naLogCorrections_(ss, rows, props, log) {
   const list = naCorrections_(rows);
   const keyOf = function (c) {
-    return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [c.id, c.field, c.from, c.to].join('|'), Utilities.Charset.UTF_8)).slice(0, 10);
+    return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [c.ref || c.id, c.field, c.from, c.to].join('|'), Utilities.Charset.UTF_8)).slice(0, 10);
   };
   const keys = list.map(keyOf);
-  const prev = String(props.getProperty(NA_FIX_.keysProp) || '').split(',').filter(String);
+  const prev = naFixKeysRead_(props);
   const had = {}, now = {};
   prev.forEach(function (k) { had[k] = true; });
   keys.forEach(function (k) { now[k] = true; });
@@ -14864,9 +14881,29 @@ function naLogCorrections_(ss, rows, props, log) {
     lg.getRange(start, 1, out.length, 9).setValues(out);
     log.notes.push('correções da planilha dos EUA: ' + list.length + (fresh.length ? ' (' + fresh.length + ' nova(s) no Log)' : ''));
   }
-  props.setProperty(NA_FIX_.keysProp, Object.keys(now).join(','));
+  naFixKeysWrite_(props, Object.keys(now));
   props.setProperty(NA_FIX_.countProp, String(list.length));
   return list;
+}
+// v5.99: chaves das correções já logadas em pedaços de ≤ 700 (Script Property aceita ~9 KB por valor; estourar o limite
+// faria o Log repetir TODAS as correções a cada 15 min). NA_CORRECTIONS_KEYS, NA_CORRECTIONS_KEYS_1, _2…
+function naFixKeysRead_(props) {
+  const out = [];
+  for (let i = 0; i < 50; i++) {
+    const s = props.getProperty(NA_FIX_.keysProp + (i ? '_' + i : ''));
+    if (s == null) break;
+    String(s).split(',').forEach(function (k) { if (k) out.push(k); });
+  }
+  return out;
+}
+function naFixKeysWrite_(props, keys) {
+  const n = Math.min(50, Math.ceil(keys.length / 700));
+  for (let i = 0; i < n; i++) props.setProperty(NA_FIX_.keysProp + (i ? '_' + i : ''), keys.slice(i * 700, (i + 1) * 700).join(','));
+  for (let i = n; i < 50; i++) {
+    const k = NA_FIX_.keysProp + (i ? '_' + i : '');
+    if (props.getProperty(k) == null) break;
+    props.deleteProperty(k);
+  }
 }
 /** v5.99: e-mail (minúsculo) → endereço CRU da planilha dos EUA, dos ativos (pra reconhecer a base "Home" antiga). */
 function naRawAddrByEmail_(rows) {
