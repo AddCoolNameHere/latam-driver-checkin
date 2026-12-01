@@ -135,6 +135,16 @@ function userPages(username) {
 }
 
 // ----------------------------------------------------------------
+// HELPER: países que o usuário vê (região). Array de nomes de país ou null = vê todos.
+// Não é segurança: só tira do mapa/listas os países que a pessoa não usa (common.js).
+// ----------------------------------------------------------------
+function userRegions(username) {
+  if (!username) return null;
+  const u = USERS.find(x => x.username.toLowerCase() === String(username).toLowerCase());
+  return (u && Array.isArray(u.regions) && u.regions.length) ? u.regions.slice() : null;
+}
+
+// ----------------------------------------------------------------
 // SESSION: SSO cross-page via localStorage (8h TTL)
 // ----------------------------------------------------------------
 const SESSION_KEY = 'aceolution_latam_session';

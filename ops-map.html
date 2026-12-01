@@ -6,11 +6,11 @@
 <title>Mapa de Operações · Aceolution LATAM</title>
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
 <!-- Config centralizada de usuários (USERS, ADMIN_USERNAMES, sha256, validateLogin) -->
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
+<script src="/common.js?v=20261201v600"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -669,6 +669,9 @@
   .popup-assign-btn { width: 100%; justify-content: center; margin-top: 10px; height: 32px; padding: 0 10px; font-size: 12.5px; }
   .popup-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--c-border); }
   .popup-section-title { font-size: 12px; font-weight: 600; color: var(--c-text); margin-bottom: 4px; }
+
+  /* v6.00: aviso "Mostrando só: …" (região do usuário) — só existe no DOM quando há região */
+  .om-region-note { display: flex; align-items: center; min-width: 0; margin-right: auto; }
 </style>
 
 </head>
@@ -954,6 +957,7 @@ const I18N = {
     areasWord: 'áreas', noDates: 'sem datas', countAssigned: 'atribuídas', badgeFmt: '{a} atribuições · {d} motoristas',
     areaNotInPlan: 'Essa área não está no plano deste mês (veja em Áreas por país).',
     noCountry: 'Sem país',
+    regionEmpty: 'Nenhum motorista ou VID dos países da sua região neste mapa.',
   },
   es: {
     monthLabel: 'Mes (MyMaps)', noMaps: 'Ningún mapa', uploadBtn: 'Subir MyMaps',
@@ -1012,6 +1016,7 @@ const I18N = {
     areasWord: 'áreas', noDates: 'sin fechas', countAssigned: 'asignadas', badgeFmt: '{a} asignaciones · {d} conductores',
     areaNotInPlan: 'Esa área no está en el plan de este mes (mírala en Áreas por país).',
     noCountry: 'Sin país',
+    regionEmpty: 'Ningún conductor ni VID de los países de tu región en este mapa.',
   },
   en: {
     monthLabel: 'Month (MyMaps)', noMaps: 'No map', uploadBtn: 'Upload MyMaps',
@@ -1070,6 +1075,7 @@ const I18N = {
     areasWord: 'areas', noDates: 'no dates', countAssigned: 'assigned', badgeFmt: '{a} assignments · {d} drivers',
     areaNotInPlan: 'That area is not in this month plan (see Country Scopes).',
     noCountry: 'No country',
+    regionEmpty: 'No drivers or VIDs from your region\'s countries on this map.',
   },
 };
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || (I18N.pt[key]) || key; }
@@ -1125,6 +1131,7 @@ function startApp(user) {
       renderTabs();
       updateScopeForm();
       if (state.country) { renderSideList(); updateCounts(); renderSelectedList(); }
+      else if (state.loaded) renderRegionEmpty(true);
     },
     onRefresh: () => {
       clearDataCache();
@@ -1287,6 +1294,17 @@ async function bootData() {
     });
     applyVidStatus();   // marca v.manualStatus a partir de state.vidStatus
 
+    // v6.00: região do usuário (regions no auth.js) — tira os países que a pessoa não usa.
+    // Filtra aqui, já agrupado por código (mesma normalização das abas), então abas, mapa,
+    // listas, contadores e o dropdown de motoristas seguem sozinhos. Feito DEPOIS do liveVids
+    // pra cor do VID não mudar. Sem região: nada muda. "Sem país" some quando há região.
+    if (regionRestricted()) {
+      const keep = code => code !== NO_COUNTRY && svCountryAllowed(metaOf(code).name);
+      Object.keys(byCountry).forEach(code => { if (!keep(code)) delete byCountry[code]; });
+      Object.keys(driversByCountry).forEach(code => { if (!keep(code)) delete driversByCountry[code]; });
+      console.log('[OpsMap Region] países visíveis:', Object.keys(byCountry).concat(Object.keys(driversByCountry)).filter((c, i, a) => a.indexOf(c) === i).join(', ') || '(nenhum)');
+    }
+
     // Monta tabs ordenadas (união dos países com VID e/ou motorista)
     const codes = Array.from(new Set(Object.keys(byCountry).concat(Object.keys(driversByCountry))));
     codes.sort((a, b) => {
@@ -1308,7 +1326,7 @@ async function bootData() {
       state.country = state.tabs.length ? state.tabs[0].code : null;
     }
     if (state.country) await loadCountry(state.country);
-    else showLoader(false);
+    else { showLoader(false); renderRegionEmpty(); }
   } catch (err) {
     console.error('[OpsMap] boot erro:', err);
     showToast(t('fetchError') + ': ' + err.message, 'error');
@@ -1340,7 +1358,42 @@ function renderTabs() {
     btn.addEventListener('click', () => switchCountry(tab.code));
     tabs.appendChild(btn);
   });
+  renderRegionNote();
 }
+
+// =================================================================
+// v6.00: região do usuário (common.js → regions do auth.js). Conveniência, não segurança.
+// =================================================================
+function regionRestricted() {
+  return typeof svAllowedCountries === 'function' && typeof svCountryAllowed === 'function' && !!svAllowedCountries();
+}
+// "Mostrando só: …" ao lado das abas. Só entra no DOM quando há região (sem região = layout igual).
+function renderRegionNote() {
+  const old = document.getElementById('om-region-note');
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  if (!html) { if (old) old.remove(); return; }
+  if (old) { old.innerHTML = html; return; }
+  const tabs = document.getElementById('country-tabs');
+  if (tabs) tabs.insertAdjacentHTML('afterend', `<div class="om-region-note" id="om-region-note">${html}</div>`);
+}
+// Com região e nenhum país dela neste mapa: mensagem no painel + mapa no 1º país da região.
+// textOnly = troca de idioma (só retraduz a mensagem, não mexe no mapa).
+function renderRegionEmpty(textOnly) {
+  if (state.country || !regionRestricted()) return;
+  const wrap = document.getElementById('side-list');
+  if (wrap) wrap.innerHTML = `<div class="side-empty">${escapeHtml(t('regionEmpty'))}</div>`;
+  const counts = document.getElementById('counts');
+  if (counts) counts.innerHTML = '';
+  if (textOnly) return;
+  try {
+    initMap();
+    const first = svAllowedCountries()[0];
+    const code = Object.keys(COUNTRY_META).find(c => svCountryKey(COUNTRY_META[c].name) === first);
+    if (code) map.setView(COUNTRY_META[code].center, COUNTRY_META[code].zoom);
+    setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+  } catch (e) { console.warn('[OpsMap Region] mapa vazio:', e); }
+}
+
 async function switchCountry(code) {
   if (code === state.country) return;
   state.country = code;
@@ -1649,7 +1702,9 @@ function buildMonthSelect(code) {
   months.forEach(m => {
     const opt = document.createElement('option');
     opt.value = m.month;
-    opt.textContent = m.label || monthLabel(m.month);
+    // rótulo digitado na planilha às vezes vira data ("Mon Aug 31 2026 23:00:00 GMT-0400…") → usa o nome do mês
+    const lbl = String(m.label || '').trim();
+    opt.textContent = (lbl && !/GMT|^\d{4}-\d{2}-\d{2}T/.test(lbl)) ? lbl : monthLabel(m.month);
     sel.appendChild(opt);
   });
   if (!state.selectedMonth[code] || !seen[state.selectedMonth[code]]) {
@@ -1705,6 +1760,7 @@ function drawPlan(geo, monthKey) {
 // =================================================================
 function renderSideList() {
   const wrap = document.getElementById('side-list');
+  if (!state.country && state.loaded && regionRestricted()) { renderRegionEmpty(true); return; }   // v6.00: região sem país neste mapa
   const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
   if (state.sideTab === 'vids') renderVidSide(wrap, q);
   else if (state.sideTab === 'admin') renderAdminSide(wrap, q);

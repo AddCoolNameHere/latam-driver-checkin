@@ -128,19 +128,22 @@ const ACE_LOGIN_I18N = {
         generic: 'Erro ao fazer login',
         kicker: 'Street View · LATAM', headline: 'A operação inteira, <span>num lugar só.</span>',
         tagline: 'Frota, mapeamento, folha e finanças dos seis países — com os dados da Mastersheet e da CTS.',
-        legal: 'Acesso restrito ao time Aceolution. Sessão válida por 8 horas.' },
+        legal: 'Acesso restrito ao time Aceolution. Sessão válida por 8 horas.',
+        request: 'Não tem usuário?', requestLink: 'Solicitar acesso' },
   es: { user: 'Usuario', pass: 'Contraseña', submit: 'Entrar', checking: 'Verificando…',
         empty: 'Complete usuario y contraseña', invalid: 'Usuario o contraseña inválidos',
         generic: 'Error al iniciar sesión',
         kicker: 'Street View · LATAM', headline: 'Toda la operación, <span>en un solo lugar.</span>',
         tagline: 'Flota, mapeo, nómina y finanzas de los seis países — con los datos de la Mastersheet y de CTS.',
-        legal: 'Acceso restringido al equipo Aceolution. Sesión válida por 8 horas.' },
+        legal: 'Acceso restringido al equipo Aceolution. Sesión válida por 8 horas.',
+        request: '¿No tienes usuario?', requestLink: 'Solicitar acceso' },
   en: { user: 'Username', pass: 'Password', submit: 'Sign in', checking: 'Verifying…',
         empty: 'Enter username and password', invalid: 'Invalid username or password',
         generic: 'Login error',
         kicker: 'Street View · LATAM', headline: 'Your whole operation, <span>in one place.</span>',
         tagline: 'Fleet, mapping, payroll and finance across six countries — powered by the Mastersheet and CTS data.',
-        legal: 'Restricted to the Aceolution team. Sessions last 8 hours.' },
+        legal: 'Restricted to the Aceolution team. Sessions last 8 hours.',
+        request: 'No account yet?', requestLink: 'Request access' },
 };
 
 /**
@@ -229,6 +232,7 @@ function injectLogin(opts) {
           <button type="submit" class="ac-login-btn">${i18n.submit}</button>
           <div class="ac-login-error"></div>
         </form>
+        <div class="ac-login-request">${i18n.request} <a href="/request-access.html?lang=${lang}">${i18n.requestLink} →</a></div>
         <div class="ac-login-legal">${i18n.legal}</div>
       </div>
     </div>
@@ -420,6 +424,107 @@ function injectTopbar(opts) {
     target.appendChild(topbar);
   }
   return topbar;
+}
+
+
+// =============================================================
+// 4) REGIÃO POR USUÁRIO (v6.00)
+// =============================================================
+// Cada usuário pode ter `regions` no auth.js (países, nome canônico em inglês),
+// definido pelo super admin no admin-users.html (ou ao aprovar uma solicitação
+// de acesso do request-access.html). Vazio/ausente = vê todos os países.
+// NÃO é segurança (o backend manda tudo): é só pra não encher o mapa e as listas
+// de quem trabalha com poucos países.
+//
+// Uso nas páginas:
+//   svFilterByRegion(lista, d => d.country)  → tira o que não é da região
+//   svCountryAllowed('México')               → true/false (aceita alias/acento)
+//   svAllowedCountries()                     → null (todos) ou ['brazil', ...] (chaves)
+//   svRegionNoteHtml(lang)                   → aviso "Mostrando só: Brasil, Argentina" ('' sem região)
+const SV_COUNTRIES = [
+  { name: 'Brazil',        group: 'LATAM', label: { pt: 'Brasil',         es: 'Brasil',         en: 'Brazil' } },
+  { name: 'Argentina',     group: 'LATAM', label: { pt: 'Argentina',      es: 'Argentina',      en: 'Argentina' } },
+  { name: 'Chile',         group: 'LATAM', label: { pt: 'Chile',          es: 'Chile',          en: 'Chile' } },
+  { name: 'Colombia',      group: 'LATAM', label: { pt: 'Colômbia',       es: 'Colombia',       en: 'Colombia' } },
+  { name: 'Mexico',        group: 'LATAM', label: { pt: 'México',         es: 'México',         en: 'Mexico' } },
+  { name: 'Peru',          group: 'LATAM', label: { pt: 'Peru',           es: 'Perú',           en: 'Peru' } },
+  { name: 'United States', group: 'NA',    label: { pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' } },
+  { name: 'Canada',        group: 'NA',    label: { pt: 'Canadá',         es: 'Canadá',         en: 'Canada' } },
+];
+const SV_REGION_GROUPS = {
+  LATAM: { label: { pt: 'LATAM', es: 'LATAM', en: 'LATAM' } },
+  NA:    { label: { pt: 'América do Norte', es: 'Norteamérica', en: 'North America' } },
+};
+const SV_COUNTRY_ALIASES = {
+  'brasil': 'brazil', 'br': 'brazil', 'ar': 'argentina', 'cl': 'chile', 'co': 'colombia',
+  'mx': 'mexico', 'pe': 'peru',
+  'us': 'united states', 'usa': 'united states', 'u.s.': 'united states', 'u.s.a.': 'united states',
+  'united states of america': 'united states', 'estados unidos': 'united states',
+  'eua': 'united states', 'eeuu': 'united states', 'ee.uu.': 'united states', 'ca': 'canada',
+};
+
+/** Chave normalizada de país: sem acento, minúscula, com aliases ('México' → 'mexico', 'USA' → 'united states'). */
+function svCountryKey(c) {
+  if (c == null) return '';
+  const k = String(c).trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  return SV_COUNTRY_ALIASES[k] || k;
+}
+
+/** Nome do país no idioma (pelo SV_COUNTRIES); país desconhecido volta como veio. */
+function svCountryLabel(c, lang) {
+  const k = svCountryKey(c);
+  const hit = SV_COUNTRIES.find(x => svCountryKey(x.name) === k);
+  return hit ? (hit.label[lang] || hit.label.pt) : String(c == null ? '' : c);
+}
+
+let _svRegionMemo = { user: undefined, keys: null };
+/**
+ * Países liberados pro usuário logado (ou pro username dado): array de chaves
+ * (svCountryKey) ou null = sem restrição. Sem auth.js novo (sem userRegions) → null.
+ */
+function svAllowedCountries(username) {
+  let u = username;
+  if (u == null) {
+    try { const s = (typeof loadSession === 'function') ? loadSession() : null; u = s ? s.username : ''; } catch (e) { u = ''; }
+  }
+  u = String(u || '').toLowerCase();
+  if (_svRegionMemo.user === u) return _svRegionMemo.keys;
+  let keys = null;
+  try {
+    const r = (u && typeof userRegions === 'function') ? userRegions(u) : null;
+    if (Array.isArray(r) && r.length) keys = r.map(svCountryKey).filter(Boolean);
+    if (keys && !keys.length) keys = null;
+  } catch (e) { keys = null; }
+  _svRegionMemo = { user: u, keys: keys };
+  return keys;
+}
+
+/** true se o país aparece pro usuário logado. Sem região → sempre true. País vazio com região → false. */
+function svCountryAllowed(country, username) {
+  const a = svAllowedCountries(username);
+  if (!a) return true;
+  return a.indexOf(svCountryKey(country)) >= 0;
+}
+
+/** Filtra uma lista pela região do usuário. getCountry(item) → país (default item.country). */
+function svFilterByRegion(list, getCountry, username) {
+  if (!Array.isArray(list)) return list;
+  const a = svAllowedCountries(username);
+  if (!a) return list;
+  const get = typeof getCountry === 'function' ? getCountry : (x => x && x.country);
+  return list.filter(x => a.indexOf(svCountryKey(get(x))) >= 0);
+}
+
+/** Aviso pequeno "Mostrando só: Brasil, Argentina" pra pôr perto dos filtros. '' quando não há região. */
+function svRegionNoteHtml(lang) {
+  const a = svAllowedCountries();
+  if (!a) return '';
+  lang = lang || 'pt';
+  const names = a.map(k => svCountryLabel(k, lang)).join(', ');
+  const pre = { pt: 'Mostrando só', es: 'Mostrando solo', en: 'Showing only' }[lang] || 'Mostrando só';
+  return '<span class="sv-region-note" title="' + escapeHtml(pre + ': ' + names) + '">' +
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>' +
+    '<span>' + escapeHtml(pre) + ': <b>' + escapeHtml(names) + '</b></span></span>';
 }
 
 

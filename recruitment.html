@@ -6,10 +6,10 @@
 <title>Recruitment Status · LATAM · Aceolution</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -673,6 +673,9 @@ const I18N = {
     naNoGeo: '{n} motorista(s) ativo(s) da América do Norte sem coordenada de casa na HR Global — ficam fora da conta de cobertura.',
     naExGood: 'Bom histórico', naExRegular: 'Histórico regular', naExProject: 'Fim de projeto / descope', naExVoluntary: 'Saiu por conta própria',
     naExBackup: 'Backup (não chegou a rodar)', naExEmpty: 'Sem motivo registrado', naExOther: 'Outro motivo',
+    // região do usuário (v6.00)
+    rgEmptyTitle: 'Nada dos seus países aqui',
+    rgEmptyText: 'Seu usuário vê só alguns países e nenhum deles aparece neste relatório.',
   },
   es: {
     loginTitle: 'Recruitment Status', loginSub: 'Acceso interno',
@@ -756,6 +759,9 @@ const I18N = {
     naNoGeo: '{n} conductor(es) activo(s) de Norteamérica sin coordenada de casa en HR Global — quedan fuera de la cuenta de cobertura.',
     naExGood: 'Buen historial', naExRegular: 'Historial regular', naExProject: 'Fin de proyecto / descope', naExVoluntary: 'Se fue por decisión propia',
     naExBackup: 'Backup (no llegó a operar)', naExEmpty: 'Sin motivo registrado', naExOther: 'Otro motivo',
+    // región del usuario (v6.00)
+    rgEmptyTitle: 'Nada de tus países aquí',
+    rgEmptyText: 'Tu usuario ve solo algunos países y ninguno aparece en este reporte.',
   },
   en: {
     loginTitle: 'Recruitment Status', loginSub: 'Internal access',
@@ -839,6 +845,9 @@ const I18N = {
     naNoGeo: '{n} active North America driver(s) without home coordinates in HR Global — left out of the coverage math.',
     naExGood: 'Good record', naExRegular: 'Average record', naExProject: 'Project ended / descoped', naExVoluntary: 'Left voluntarily',
     naExBackup: 'Backup (never ran)', naExEmpty: 'No reason on file', naExOther: 'Other reason',
+    // user region (v6.00)
+    rgEmptyTitle: 'Nothing from your countries here',
+    rgEmptyText: 'Your user only sees some countries and none of them are in this report.',
   },
 };
 
@@ -855,6 +864,61 @@ function tf(key, vars) {
   let s = t(key);
   if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
   return s;
+}
+
+// ---------- região do usuário (v6.00) ----------
+// Quem tem `regions` no auth.js só vê os países dele (comodidade, não segurança). Sem região — ou com um
+// common.js velho em cache, sem os helpers — tudo segue exatamente como antes.
+/** Chaves (svCountryKey) dos países liberados, ou null = vê tudo. */
+function rsRegionKeys() { return (typeof svAllowedCountries === 'function') ? svAllowedCountries() : null; }
+/** O usuário vê algum país do grupo do SV_COUNTRIES ('LATAM' | 'NA')? Sem região = sim. */
+function rsGroupAllowed(group) {
+  const keys = rsRegionKeys();
+  if (!keys || typeof SV_COUNTRIES === 'undefined') return true;
+  return SV_COUNTRIES.some(c => c.group === group && keys.indexOf(svCountryKey(c.name)) >= 0);
+}
+/** Telas que o usuário pode ver: 'both' (sem região ou LATAM + NA), 'latam', 'na' ou 'none'. */
+function rsRegionMode() {
+  if (!rsRegionKeys()) return 'both';
+  const la = rsGroupAllowed('LATAM'), na = rsGroupAllowed('NA');
+  return la && na ? 'both' : (la ? 'latam' : (na ? 'na' : 'none'));
+}
+/** LATAM (Mastersheet › Recruitment): tira vagas e linhas de país fora da região. */
+function rsFilterLatam(data) {
+  if (!data || !rsRegionKeys() || typeof svFilterByRegion !== 'function') return data;
+  return Object.assign({}, data, {
+    demand: svFilterByRegion(data.demand || [], d => d.country),
+    summary: svFilterByRegion(data.summary || [], s => s.country),
+  });
+}
+/** América do Norte (Plano 2027): só corta quando o usuário não vê EUA + Canadá (cc 'US'/'CA'). */
+function rsFilterNa(data) {
+  NA_STATE.regionCut = false;
+  const keys = rsRegionKeys();
+  if (!data || !keys || typeof svFilterByRegion !== 'function') return data;
+  if (keys.indexOf('united states') >= 0 && keys.indexOf('canada') >= 0) return data;
+  NA_STATE.regionCut = true;
+  const cut = list => svFilterByRegion(Array.isArray(list) ? list : [], x => x.cc || x.country);
+  return Object.assign({}, data, { scope: cut(data.scope), slots: cut(data.slots), drivers: cut(data.drivers) });
+}
+function rsEmptyHtml() {
+  return `<div class="panel"><div class="na-empty"><span class="empty-ico">${uiIcon('globe')}</span>
+    <div class="empty-t">${escapeHtml(t('rgEmptyTitle'))}</div><p>${escapeHtml(t('rgEmptyText'))}</p></div></div>`;
+}
+/** Aviso "Mostrando só: …" no cabeçalho do relatório (só existe pra quem tem região). */
+function rsRenderRegionNote() {
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  let el = document.getElementById('rs-region-note');
+  if (!html) { if (el) el.remove(); return; }
+  const side = document.querySelector('.report-side');
+  if (!side) return;
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rs-region-note';
+    el.style.cssText = 'display:inline-flex;min-width:0;max-width:100%;';
+    side.insertBefore(el, side.firstChild);
+  }
+  el.innerHTML = html;
 }
 
 function setLang(lang) {
@@ -893,11 +957,18 @@ function applyI18n() {
   if (rg) rg.textContent = na ? t('naRegion') : t('region');
   document.title = na ? 'Recruitment 2027 · North America · Aceolution' : 'Recruitment Status · LATAM · Aceolution';
   document.documentElement.lang = currentLang;
+  rsRenderRegionNote();
 }
 
 function startApp(user) {
   currentUser = user;
   currentRegion = naInitialRegion();
+  // v6.00: região do usuário — só LATAM → tela LATAM; só EUA/Canadá → tela América do Norte;
+  // nos dois casos o seletor some. Sem região (rMode 'both') nada muda.
+  const rMode = rsRegionMode();
+  if (rMode === 'latam' || rMode === 'none') currentRegion = 'latam';
+  else if (rMode === 'na') currentRegion = 'na';
+  if (rMode !== 'both') { const rsw = document.getElementById('region-switch'); if (rsw) rsw.style.display = 'none'; }
   injectTopbar({
     region: 'LATAM · RECRUITMENT STATUS',
     user: user,
@@ -916,9 +987,13 @@ function startApp(user) {
   if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
   naWireOnce();
   applyI18n();
+  if (rMode === 'none') {   // nenhum país do usuário é LATAM/EUA/Canadá: aviso em vez de tela vazia, sem buscar nada
+    document.getElementById('content').innerHTML = rsEmptyHtml();
+    return;
+  }
   if (currentRegion === 'na') naShow();
-  loadData();   // LATAM carrega sempre (cache de 5 min) — trocar de volta fica instantâneo
-  setTimeout(naMaybePrefetch, 4000);
+  if (rMode !== 'na') loadData();   // LATAM carrega sempre (cache de 5 min) — trocar de volta fica instantâneo
+  if (rMode !== 'latam') setTimeout(naMaybePrefetch, 4000);
 }
 
 // ---------- LOAD DATA ----------
@@ -929,7 +1004,7 @@ async function loadData(forceRefresh) {
       ? await cachedFetch(url, 300, { forceRefresh: !!forceRefresh })
       : await fetch(url).then(r => r.json());
     if (!res.success) throw new Error(res.error || 'Erro do backend');
-    recruitmentData = res.data;
+    recruitmentData = rsFilterLatam(res.data);   // v6.00: KPIs, tabelas e mapa só com os países do usuário
     renderContent();
   } catch (err) {
     if (currentRegion === 'na') { console.warn('[Recruitment] LATAM não carregou (tela na América do Norte)', err); return; }
@@ -945,6 +1020,13 @@ function renderContent() {
   const summary = recruitmentData.summary || [];
   const summaryByCountry = {};
   summary.forEach(s => { summaryByCountry[s.country] = s; });
+
+  // v6.00: usuário com região e nada dos países dele no relatório → aviso em vez de tudo zerado
+  if (rsRegionKeys() && !demand.length && !summary.length) {
+    if (mapInstance) { mapInstance.remove(); mapInstance = null; mapBubbles = []; }
+    document.getElementById('content').innerHTML = rsEmptyHtml();
+    return;
+  }
 
   // KPIs
   const totalOpen = demand.length;
@@ -1152,8 +1234,13 @@ function renderMap(summaryByCountry) {
     mapBubbles.push(marker);
   });
 
-  // Fit LATAM
-  mapInstance.fitBounds([[-55, -118], [33, -34]], { padding: [10, 10] });
+  // Fit LATAM — v6.00: com região, enquadra só os países do usuário (summaryByCountry já vem filtrado)
+  const regionPts = rsRegionKeys()
+    ? COUNTRY_ORDER.filter(c => summaryByCountry[c] && COUNTRY_CENTROID[c]).map(c => COUNTRY_CENTROID[c])
+    : [];
+  if (regionPts.length === 1) mapInstance.setView(regionPts[0], 4);
+  else if (regionPts.length > 1) mapInstance.fitBounds(regionPts, { padding: [40, 40], maxZoom: 5 });
+  else mapInstance.fitBounds([[-55, -118], [33, -34]], { padding: [10, 10] });
 }
 
 // =====================================================================
@@ -1182,7 +1269,8 @@ const NA_CFG = {
   maxPool: 8,                    // ex-motoristas listados por área no detalhe
 };
 const NA_STATE = { data: null, at: '', loading: false, error: '', needDeploy: false, started: 0, ticker: null,
-  model: null, open: new Set(), openLoc: '', showAll: false, wired: false };
+  model: null, open: new Set(), openLoc: '', showAll: false, wired: false,
+  regionCut: false };   // v6.00: true = modelo montado só com EUA ou só com Canadá (região do usuário)
 let naMapInstance = null;
 
 // ---------- utilidades ----------
@@ -1454,7 +1542,8 @@ function naLoadCache() {
   return null;
 }
 function naBuild() {
-  try { NA_STATE.model = NA_STATE.data ? naBuildModel(NA_STATE.data, naRadius(), naLead()) : null; }
+  // v6.00: rsFilterNa recorta EUA/Canadá pela região do usuário (o cache p27 continua com o plano inteiro)
+  try { NA_STATE.model = NA_STATE.data ? naBuildModel(rsFilterNa(NA_STATE.data), naRadius(), naLead()) : null; }
   catch (e) { console.error('[Recruitment NA] erro no modelo', e); NA_STATE.model = null; NA_STATE.error = String((e && e.message) || e); }
 }
 async function naLoad() {
@@ -1529,6 +1618,8 @@ function naInitialRegion() {
 function setRegion(r) {
   r = r === 'na' ? 'na' : 'latam';
   if (r === currentRegion) return;
+  const rMode = rsRegionMode();   // v6.00: não deixa ir pra tela de uma região fora do usuário
+  if ((rMode === 'latam' && r === 'na') || (rMode === 'na' && r === 'latam')) return;
   currentRegion = r;
   naWrite(NA_CFG.regionStore, r);
   try {
@@ -1675,6 +1766,10 @@ function renderNa() {
   const banners = (M.warnings.length ? `<div class="na-banner">${uiIcon('alert')}<div><b>${escapeHtml(t('naWarn'))}</b><br>${M.warnings.map(escapeHtml).join('<br>')}</div></div>` : '')
     + (M.noGeoActive ? `<div class="na-banner">${uiIcon('info')}<div>${escapeHtml(tf('naNoGeo', { n: M.noGeoActive }))}</div></div>` : '');
   if (!M.scope.some(l => l.peak > 0)) {
+    if (NA_STATE.regionCut) {   // v6.00: recortado pela região do usuário (só EUA ou só Canadá) e não sobrou área
+      content.innerHTML = `<div class="na-view">${naMetaHtml(M)}${rsEmptyHtml()}</div>`;
+      return;
+    }
     content.innerHTML = `<div class="na-view">${naMetaHtml(M)}${banners}<div class="panel"><div class="na-empty">
       <span class="empty-ico">${uiIcon('map')}</span><div class="empty-t">${escapeHtml(t('naEmptyTitle'))}</div><p>${escapeHtml(t('naEmptyText'))}</p></div></div></div>`;
     return;

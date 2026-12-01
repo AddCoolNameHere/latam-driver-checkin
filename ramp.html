@@ -9,10 +9,10 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <!-- Config centralizada de usuários (USERS, ADMIN_USERNAMES, sha256, validateLogin) -->
-  <script src="/auth.js?v=20261117b"></script>
+  <script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   /* ==================================================================
    * ramp.html — visual shadcn/ui (Geist vem do theme.css; cores só tokens).
@@ -2486,6 +2486,7 @@ function setLanguage(lang) {
   }
   // dez/2026: aviso do Ramp + nomes de país (EUA/Canadá) do modo Cash no idioma novo
   renderRampNotice();
+  renderRampRegionNote();   // v6.00: "Mostrando só: …" no idioma novo
   if (state.mode === 'cash' && (state.cashRequests.length || state.cashReceipts.length)) renderCurrentView();
 }
 
@@ -2612,6 +2613,8 @@ const TOP_N = 10;  // Top 10 categorias / drivers (resto vai pra "Outros")
 // INIT + LOAD DATA
 // ================================================================
 function initApp() {
+  // v6.00: chips de país só da região do usuário (sem região não mexe em nada)
+  applyRegionChips();
   // Default: mês atual
   setCurrentMonth();
   // v5.19: mostra/esconde botão Modo Admin baseado no usuário logado
@@ -2718,8 +2721,9 @@ async function loadCashData(forceRefresh) {
       : await fetch(url).then(r => r.json());
     if (!res.success) throw new Error(res.error || 'Backend retornou erro');
 
-    state.cashRequests = res.data.requests || [];
-    state.cashReceipts = res.data.receipts || [];
+    // v6.00: só os países do usuário (contadores, listas, gráficos e tabela seguem daqui)
+    state.cashRequests = rampRegionFilter(res.data.requests || []);
+    state.cashReceipts = rampRegionFilter(res.data.receipts || []);
 
     // Atualiza counters nas tabs
     document.getElementById('count-requests').textContent = state.cashRequests.length;
@@ -3449,6 +3453,41 @@ function isNaCountry(c) {
   return NA_COUNTRY_KEYS.indexOf(countryKey(c)) >= 0;
 }
 
+// ================================================================
+// v6.00: REGIÃO DO USUÁRIO (auth.js → common.js). Quem tem `regions` só vê os países dele
+// (comodidade, não segurança). countryKey() antes porque o Ramp manda "United_States" (com _).
+// Sem região — ou common.js velho em cache — devolve a MESMA lista e nada muda.
+// ================================================================
+function rampRegionFilter(list) {
+  if (typeof svFilterByRegion !== 'function') return list;
+  return svFilterByRegion(list, x => countryKey(x && x.country));
+}
+
+/** Esconde os chips de país fora da região (o "Todos" fica = todos os países do usuário). */
+function applyRegionChips() {
+  if (typeof svCountryAllowed !== 'function') return;
+  document.querySelectorAll('.filters [data-country]').forEach(b => {
+    if (b.dataset.country !== 'all' && !svCountryAllowed(countryKey(b.dataset.country))) { b.classList.add('hidden'); b.style.setProperty('display', 'none', 'important'); }  // .filter-chip tem display !important no tema
+  });
+  renderRampRegionNote();
+}
+
+/** Aviso "Mostrando só: …" logo depois do último chip de país (só pra quem tem região). */
+function renderRampRegionNote() {
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  let el = document.getElementById('ramp-region-note');
+  if (!html) { if (el) el.remove(); return; }
+  if (!el) {
+    const chips = document.querySelectorAll('.filters [data-country]');
+    if (!chips.length) return;
+    el = document.createElement('span');
+    el.id = 'ramp-region-note';
+    el.style.cssText = 'display:inline-flex;min-width:0;max-width:100%;';
+    chips[chips.length - 1].after(el);
+  }
+  el.innerHTML = html;
+}
+
 function matchesCountryFilter(c) {
   return state.filter.country === 'all' || countryKey(c) === countryKey(state.filter.country);
 }
@@ -3495,7 +3534,7 @@ async function loadRampData(forceRefresh) {
     if (!res.success) throw new Error(res.error || 'Backend retornou erro');
 
     const data = res.data || {};
-    state.transactions = data.transactions || [];
+    state.transactions = rampRegionFilter(data.transactions || []);   // v6.00: só os países do usuário
     // v5.99 (opcional): até que dia a aba Ramp tem transação + linhas ignoradas (data ilegível)
     state.rampMeta = {
       // só o 'yyyy-MM-dd' (aceita também um ISO com hora, caso venha um Date serializado)

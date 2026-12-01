@@ -10,10 +10,10 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <!-- Config centralizada de usuários (USERS, ADMIN_USERNAMES, sha256, validateLogin) -->
-  <script src="/auth.js?v=20261117b"></script>
+  <script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   /* ============================================================
    * Driver Profile — visual shadcn/ui + micro-interações Rare UI.
@@ -2244,7 +2244,8 @@ const CONFIG = {
 };
 
 let state = {
-  drivers: [],          // lista completa carregada do backend
+  drivers: [],          // lista completa carregada do backend (v6.00: já filtrada pela região do usuário)
+  allDrivers: [],       // v6.00: mesma lista SEM o filtro de região (VID de quem abre por link de fora dela)
   selectedEmail: null,  // email do driver atualmente sendo exibido
   profile: null,        // payload de getDriverProfile do driver atual
   rankingMode: 'top',   // 'top' | 'bottom'
@@ -2428,6 +2429,8 @@ const I18N = {
     refreshing: 'Atualizando…',
     showingSaved: 'Mostrando os últimos dados salvos (conexão lenta)',
     profileNotFound: 'Perfil não encontrado para este motorista',
+    regionEmpty: 'Nenhum motorista nos países liberados pra você.',
+    regionEmptyHint: 'Peça ao admin pra ajustar sua região.',
     // Status da IA em etapas
     aiStepReading: 'Lendo os dados do motorista…',
     aiStepAnalyzing: 'Analisando métricas e histórico…',
@@ -2603,6 +2606,8 @@ const I18N = {
     refreshing: 'Actualizando…',
     showingSaved: 'Mostrando los últimos datos guardados (conexión lenta)',
     profileNotFound: 'Perfil no encontrado para este conductor',
+    regionEmpty: 'Ningún conductor en los países habilitados para ti.',
+    regionEmptyHint: 'Pide al admin que ajuste tu región.',
     // Estado de la IA por etapas
     aiStepReading: 'Leyendo los datos del conductor…',
     aiStepAnalyzing: 'Analizando métricas e historial…',
@@ -2778,6 +2783,8 @@ const I18N = {
     refreshing: 'Updating…',
     showingSaved: 'Showing the last saved data (slow connection)',
     profileNotFound: 'Profile not found for this driver',
+    regionEmpty: 'No drivers in the countries enabled for you.',
+    regionEmptyHint: 'Ask the admin to adjust your region.',
     // AI status steps
     aiStepReading: "Reading the driver's data…",
     aiStepAnalyzing: 'Analyzing metrics and history…',
@@ -2815,8 +2822,10 @@ function setLanguage(lang) {
   currentLang = lang;
   localStorage.setItem('driverProfileLang', lang);
   applyI18n();
+  dpRenderRegionNote();  // v6.00: aviso da região no idioma novo (sem região → nada)
   // Re-renderiza conteúdo dinâmico (que tem strings hardcoded em JS)
-  if (state.drivers.length > 0) renderRanking();
+  // (v6.00: allDrivers = drivers sem região; com região vazia o aviso também troca de idioma)
+  if (state.drivers.length > 0 || (state.allDrivers || []).length > 0) renderRanking();
   // Só re-renderiza se o perfil na memória é o do motorista selecionado (não o anterior, enquanto o novo carrega)
   if (state.profile && (!state.selectedEmail || String(state.profile.driver.email || '').toLowerCase() === String(state.selectedEmail).toLowerCase())) {
     renderProfile(state.profile);
@@ -2834,6 +2843,7 @@ document.querySelectorAll('.lang-switch button').forEach(btn => {
 async function initApp() {
   // Aplica idioma logo de cara (do localStorage ou default PT)
   applyI18n();
+  dpRenderRegionNote();  // v6.00: "Mostrando só: …" embaixo da busca (sem região → nada)
 
   // Loga a URL completa pra debug — útil pra ver se ?email vem da URL
   console.log('[Driver Profile] URL completa:', window.location.href);
@@ -2875,7 +2885,8 @@ async function initApp() {
     const saved = dpPeekCacheEntry(url);
     const savedList = saved && Array.isArray(saved.data.drivers) ? saved.data.drivers.filter(d => !dpIsNonField(d)) : [];
     if (savedList.length) {
-      state.drivers = savedList;
+      state.allDrivers = savedList;
+      state.drivers = dpRegionFilter(savedList);  // v6.00: região do usuário (sem região → a mesma lista)
       renderRanking();
       console.log('[Driver Profile] Lista salva (cache) na tela enquanto atualiza:', savedList.length, 'drivers');
     } else {
@@ -2896,9 +2907,19 @@ async function initApp() {
     }
     // v5.99: "fora de campo" (nonField) não aparece na busca nem no ranking
     const allListed = res.drivers || [];
-    state.drivers = allListed.filter(d => !dpIsNonField(d));
-    if (allListed.length !== state.drivers.length) {
-      console.log('[Driver Profile] ' + (allListed.length - state.drivers.length) + ' pessoa(s) fora de campo (nonField) fora da busca/ranking');
+    state.allDrivers = allListed.filter(d => !dpIsNonField(d));
+    if (allListed.length !== state.allDrivers.length) {
+      console.log('[Driver Profile] ' + (allListed.length - state.allDrivers.length) + ' pessoa(s) fora de campo (nonField) fora da busca/ranking');
+    }
+    // v6.00: região do usuário — busca e ranking só com os países dele (sem região → a mesma lista)
+    state.drivers = dpRegionFilter(state.allDrivers);
+    if (state.drivers.length !== state.allDrivers.length) {
+      console.log('[Driver Profile Region] ' + (state.allDrivers.length - state.drivers.length) + ' motorista(s) fora da região do usuário');
+    }
+
+    if (state.drivers.length === 0 && state.allDrivers.length > 0) {
+      renderRanking();  // região sem nenhum motorista → aviso próprio (não "lista vazia")
+      return;
     }
 
     if (state.drivers.length === 0) {
@@ -3063,6 +3084,13 @@ function goBackToSearch() {
 
 function renderRanking() {
   const list = document.getElementById('ranking-list');
+  // v6.00: região do usuário sem nenhum motorista → aviso próprio (não "backend desatualizado")
+  if (!state.drivers.length && (state.allDrivers || []).length && dpRegionOn()) {
+    list.innerHTML = `<li class="ranking-item"><div class="ranking-info"><div class="ranking-meta">${escapeHtml(t('regionEmpty'))}<br><small>${escapeHtml(t('regionEmptyHint'))}</small></div></div></li>`;
+    const exp = document.getElementById('ranking-expand-btn');
+    if (exp) exp.style.display = 'none';
+    return;
+  }
   // EUA/Canadá fora: eficiência vem da CTS, que ainda não traz esses VIDs
   const withEff = state.drivers.filter(d => d.efficiency !== null && d.efficiency > 0 && !dpIsNoCts(d.country));
   const sorted = withEff.slice().sort((a, b) =>
@@ -3250,7 +3278,8 @@ function renderProfile(p) {
   // na CTS nem no VID CALENDAR — o VID vem da HR/check-in. Campo ausente = ignora.
   if (!currentVid) {
     const emailLower = String(p.driver.email || '').toLowerCase();
-    const listed = (state.drivers || []).find(x => x && String(x.email || '').toLowerCase() === emailLower);
+    // v6.00: lista sem o filtro de região — perfil aberto por link de fora da região também acha o VID
+    const listed = (state.allDrivers || state.drivers || []).find(x => x && String(x.email || '').toLowerCase() === emailLower);
     const listedVid = listed && listed.vid != null ? String(listed.vid).trim() : '';
     if (listedVid) {
       currentVid = listedVid;
@@ -4797,6 +4826,28 @@ function dpIsNoCts(c) { const k = dpCountryKey(c); return k === 'united states' 
 function dpDistUnit(c) { return dpCountryKey(c) === 'united states' ? 'mi' : 'km'; }
 /** v5.99: nonField=true (pago por nós, mas de outro projeto; nunca faz check-in) some da busca/ranking. Campo ausente = aparece. */
 function dpIsNonField(d) { return !!d && (d.nonField === true || String(d.nonField).toLowerCase() === 'true'); }
+
+/** v6.00: região do usuário (auth.js regions → helpers sv* do common.js). Conveniência, não segurança:
+ *  busca e ranking só com os países dele; deep link (?email=) de fora da região continua abrindo.
+ *  Sem região (ou common.js antigo em cache) → exatamente como antes (a mesma lista). */
+function dpRegionOn() { return typeof svAllowedCountries === 'function' && !!svAllowedCountries(); }
+function dpRegionFilter(list) {
+  return (typeof svFilterByRegion === 'function') ? svFilterByRegion(list, d => d && d.country) : list;
+}
+/** Aviso "Mostrando só: …" embaixo da busca (refeito na troca de idioma). Sem região → nada. */
+function dpRenderRegionNote() {
+  if (!dpRegionOn() || typeof svRegionNoteHtml !== 'function') return;
+  const section = document.querySelector('.search-section');
+  if (!section) return;
+  let el = document.getElementById('dp-region-note');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'dp-region-note';
+    el.style.cssText = 'max-width:680px;margin:10px auto 0;display:flex;justify-content:center;';
+    section.appendChild(el);
+  }
+  el.innerHTML = svRegionNoteHtml(currentLang);
+}
 
 /** Lê o cache do cachedFetch (common.js) mesmo VENCIDO — só pra pintar a tela na hora. */
 function dpPeekCacheEntry(url) {

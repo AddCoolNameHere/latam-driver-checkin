@@ -10,10 +10,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <!-- Config centralizada de usuários (USERS, ADMIN_USERNAMES, sha256, validateLogin) -->
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -2718,6 +2718,7 @@ function onLoginSuccess() {
   // Inicializa o resto do app (mapa, dados). Sem auto-refresh recorrente:
   // carrega 1x ao abrir; atualização extra é manual via botão ⟳ Atualizar.
   initMap();
+  applyRegionUi();  // v6.00: chips/aviso/filtro salvo da região do usuário (sem região → nada)
   loadData();
 
   // Após dados carregarem, sincroniza UI dos botões de filtro com as
@@ -3158,6 +3159,7 @@ const I18N = {
     tsNaColMiles: 'Milhas',
     tsNaSheetNote: 'EUA: distância como o motorista digitou no check-out (milhas). Coluna KM = milhas × 1,609344.',
     tsNaMainNote: 'EUA: o hodômetro é em milhas. Na coluna KM elas já aparecem em km (milhas × 1,609344, fórmula ligada à aba "{sheet}").',
+    regionNoCountries: 'Nenhum dos seus países aparece aqui — peça ao admin pra ajustar sua região.',
     daysAgoSuffix: 'd',
     hoursAgoSuffix: 'h',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
@@ -3559,6 +3561,7 @@ const I18N = {
     tsNaColMiles: 'Millas',
     tsNaSheetNote: 'EE. UU.: distancia tal como el conductor la ingresó en el check-out (millas). Columna KM = millas × 1,609344.',
     tsNaMainNote: 'EE. UU.: el odómetro está en millas. En la columna KM ya aparecen en km (millas × 1,609344, fórmula vinculada a la hoja "{sheet}").',
+    regionNoCountries: 'Ninguno de tus países aparece aquí — pide al admin que ajuste tu región.',
     daysAgoSuffix: 'd',
     hoursAgoSuffix: 'h',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
@@ -3960,6 +3963,7 @@ const I18N = {
     tsNaColMiles: 'Miles',
     tsNaSheetNote: 'US: distance as typed by the driver at check-out (miles). KM column = miles × 1.609344.',
     tsNaMainNote: 'US: odometers are in miles. The KM column already shows them in km (miles × 1.609344, formula linked to the "{sheet}" sheet).',
+    regionNoCountries: 'None of your countries shows up here — ask the admin to adjust your region.',
     daysAgoSuffix: 'd ago',
     hoursAgoSuffix: 'h ago',
     footerText: 'Internal platform — Aceolution do Brasil Ltda.',
@@ -3991,6 +3995,7 @@ function setLanguage(lang) {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
+  renderRegionNote();  // v6.00: aviso da região no idioma novo (sem região → nada)
   // Re-render dynamic content that's built via JS
   if (state.drivers && state.drivers.length) applyFiltersAndRender();
 }
@@ -4219,6 +4224,82 @@ function distUnit(c) { return usesMiles(c) ? t('miUnit') : t('kmUnit'); }
 // nunca faz check-in) some do mapa, contagens e listas. Backend antigo não manda o
 // campo → ninguém é escondido (comportamento de antes).
 function isNonField(d) { return !!d && (d.nonField === true || String(d.nonField).toLowerCase() === 'true'); }
+
+// v6.00: REGIÃO DO USUÁRIO (auth.js → regions; helpers sv* no common.js). Conveniência, não
+// segurança: quem trabalha com poucos países só vê esses no mapa, contagens, listas, alertas e
+// exports. Sem região (ou common.js antigo em cache) → exatamente como antes (a mesma lista).
+function dashRegionOn() {
+  return typeof svAllowedCountries === 'function' && !!svAllowedCountries();
+}
+function dashRegionFilter(list, getCountry) {
+  return (typeof svFilterByRegion === 'function') ? svFilterByRegion(list, getCountry) : list;
+}
+function dashCountryAllowed(c) {
+  return typeof svCountryAllowed !== 'function' || svCountryAllowed(c);
+}
+// Driver/VID Calendar dos exports: só os países da região. Sem região → o mesmo objeto.
+function dashRegionCalendar(cal) {
+  if (!cal || !dashRegionOn()) return cal;
+  const out = Object.assign({}, cal);
+  ['countries', 'drivers', 'vids'].forEach(k => {
+    if (Array.isArray(cal[k])) out[k] = dashRegionFilter(cal[k], x => x && x.country);
+  });
+  return out;
+}
+
+/** Chips de país fora da região somem ("Todos" = todos os liberados); filtro salvo fora dela volta pra "Todos". */
+function applyRegionUi() {
+  if (!dashRegionOn()) return;
+  document.querySelectorAll('.filter-chip[data-country]').forEach(b => {
+    if (b.dataset.country !== 'all' && !dashCountryAllowed(b.dataset.country)) b.style.setProperty('display', 'none', 'important');  // .filter-chip tem display !important no tema
+  });
+  if (state.filter.country !== 'all' && !dashCountryAllowed(state.filter.country)) {
+    console.log('[Dashboard Region] filtro salvo "' + state.filter.country + '" fora da região → Todos');
+    state.filter.country = 'all';
+    savePreferences();
+  }
+  // Camada "Risco" (Fogo Cruzado) só cobre o Brasil
+  if (!dashCountryAllowed('Brazil') && crime.control && crime.control.getContainer()) {
+    crime.control.getContainer().style.display = 'none';
+  }
+  frameRegionCountries();  // vista inicial nos países dele (os marcadores reenquadram ao carregar)
+  renderRegionNote();
+  console.log('[Dashboard Region] região do usuário: ' + svAllowedCountries().join(', '));
+}
+
+/** Mapa enquadrado nos países liberados (centro fixo de cada um). Sem região → não mexe. */
+function frameRegionCountries() {
+  if (!map || !dashRegionOn()) return;
+  try { map.invalidateSize(false); } catch (e) {}
+  const seen = {};
+  const keys = Object.keys(COUNTRY_CENTERS).filter(k => {
+    const ck = (typeof svCountryKey === 'function') ? svCountryKey(k) : k;
+    if (seen[ck] || !dashCountryAllowed(k)) return false;
+    seen[ck] = true;
+    return true;
+  });
+  if (keys.length === 1) map.setView(COUNTRY_CENTERS[keys[0]], COUNTRY_ZOOMS[keys[0]] || 5);
+  else if (keys.length > 1) map.fitBounds(keys.map(k => COUNTRY_CENTERS[k]), { padding: [30, 30], maxZoom: 5 });
+}
+
+/** Aviso "Mostrando só: …" na barra de filtros (refeito na troca de idioma). Sem região → nada. */
+function renderRegionNote() {
+  if (!dashRegionOn() || typeof svRegionNoteHtml !== 'function') return;
+  const filters = document.querySelector('.filters');
+  if (!filters) return;
+  const chips = Array.from(filters.querySelectorAll('.filter-chip[data-country]'));
+  let el = document.getElementById('region-note');
+  if (!el) {
+    el = document.createElement('span');
+    el.id = 'region-note';
+    el.style.cssText = 'display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;';
+    const last = chips[chips.length - 1];
+    if (last) last.insertAdjacentElement('afterend', el); else filters.appendChild(el);
+  }
+  const anyChip = chips.some(b => b.dataset.country !== 'all' && dashCountryAllowed(b.dataset.country));
+  el.innerHTML = svRegionNoteHtml(currentLang) +
+    (anyChip ? '' : '<span class="filter-label">' + escapeHtml(t('regionNoCountries')) + '</span>');
+}
 
 // Aviso discreto no lugar de 0 / — / vazio quando a CTS ainda não cobre o país.
 function naCtsNoteHtml(text) {
@@ -4788,6 +4869,9 @@ function renderMap(drivers) {
     }
   });
 
+  // O mapa nasce antes do layout final (sidebar/grid) e o Leaflet guardava a largura velha
+  // (ex.: 1154px num card de 521px) → enquadrava fora do centro. Remede antes de enquadrar.
+  try { map.invalidateSize(false); } catch (e) {}
   if (state.filter.country !== 'all') {
     // Filtro por país: enquadra os marcadores daquele país; sem marcador, cai no
     // centro fixo do país (ex.: EUA no 1º dia, antes de ter base cadastrada)
@@ -4799,6 +4883,9 @@ function renderMap(drivers) {
     }
   } else if (bounds.length > 0) {
     map.fitBounds(bounds, { padding: [30, 30], maxZoom: 6 });
+  } else if (dashRegionOn()) {
+    // v6.00: usuário com região e ainda sem marcador → enquadra os países dele, não o continente
+    frameRegionCountries();
   }
 
   document.getElementById('map-count').textContent = drivers.filter(d => d.base && d.base.lat).length;
@@ -4886,7 +4973,8 @@ async function fetchRealData(forceRefresh) {
   // Armazena dados auxiliares no state global pra renderizações derivadas
   state.hmByCountry = hmCountry.success ? hmCountry.countries : [];
   state.hmByDriver = hmDriver.success ? hmDriver.drivers : [];
-  state.ctsGoals = ctsData.success ? ctsData.goals : [];
+  // v6.00: metas CTS só dos países da região do usuário (sem região → igual)
+  state.ctsGoals = dashRegionFilter(ctsData.success ? ctsData.goals : [], g => g && g.country);
 
   // Indexa hmByDriver por email pra lookup rápido
   const hmByEmail = {};
@@ -4906,10 +4994,14 @@ async function fetchRealData(forceRefresh) {
   // v5.99: "fora de campo" (nonField) não entra em nada daqui (mapa, contagens, listas, férias)
   const fieldDrivers = allDrivers.filter(d => !isNonField(d));
   if (fieldDrivers.length !== allDrivers.length) console.log('[Dashboard] ' + (allDrivers.length - fieldDrivers.length) + ' pessoa(s) fora de campo (nonField) fora do dashboard');
-  state.vacation = fieldDrivers.filter(isVacation).map(d => ({
+  // v6.00: região do usuário — quem é de país fora dela some de TUDO daqui pra frente (mapa,
+  // contagens, tabela, rankings, férias, alertas, exports). Sem região → a mesma lista.
+  const regionDrivers = dashRegionFilter(fieldDrivers, d => d.country);
+  if (regionDrivers.length !== fieldDrivers.length) console.log('[Dashboard Region] ' + (fieldDrivers.length - regionDrivers.length) + ' motorista(s) fora da região do usuário');
+  state.vacation = regionDrivers.filter(isVacation).map(d => ({
     name: d.name, email: d.email, country: d.country,
   }));
-  const drivers = fieldDrivers.filter(d => !isVacation(d));
+  const drivers = regionDrivers.filter(d => !isVacation(d));
   if (state.vacation.length) console.log('[Dashboard] ' + state.vacation.length + ' motorista(s) de férias fora das contagens');
 
   // Consolida tudo num único array
@@ -5927,6 +6019,9 @@ async function exportSummaryPdf() {
       ]);
       if (dcRes.success) driverCal = dcRes.data;
       if (vcRes.success) vidCal = vcRes.data;
+      // v6.00: só os países da região do usuário (sem região → igual)
+      driverCal = dashRegionCalendar(driverCal);
+      vidCal = dashRegionCalendar(vidCal);
     } catch (err) {
       console.warn('Falhou buscar Driver/VID Calendar:', err);
     }
@@ -6527,8 +6622,10 @@ async function openTkmReportModal() {
     const res = await fetch(CONFIG.scriptUrl + '?action=getTkmReportOptions').then(r => r.json());
     if (!res.success) throw new Error(res.error || 'backend');
 
+    // v6.00: só os países da região do usuário (sem região → todos, como antes)
+    const tkmCountries = dashRegionFilter(res.countries || [], c => c);
     cSel.innerHTML = `<option value="ALL">${escapeHtml(t('tkmAllCountries'))}</option>` +
-      (res.countries || []).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      tkmCountries.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
 
     const months = (res.months && res.months.length) ? res.months : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
     mSel.innerHTML = months.map(m => `<option value="${m}"${m === res.currentMonth ? ' selected' : ''}>${escapeHtml(tkmMonthName(m))}</option>`).join('');
@@ -6568,6 +6665,13 @@ async function generateTkmReportPdf() {
     const url = `${CONFIG.scriptUrl}?action=getTkmReport&month=${encodeURIComponent(month)}&year=${encodeURIComponent(year)}&country=${encodeURIComponent(country)}`;
     const res = await fetch(url).then(r => r.json());
     if (!res.success) throw new Error(res.error || t('exportErrorBackend'));
+    // v6.00: "Todos" com região = só os países dela (o bloco do total LATAM, que soma tudo, sai)
+    if (country === 'ALL' && dashRegionOn()) {
+      res.perCountry = dashRegionFilter(res.perCountry || [], c => c && c.country);
+      res.drivers = dashRegionFilter(res.drivers || [], d => d && d.country);
+      res._regionOnly = true;
+      if (!res.perCountry.length) { status.textContent = t('regionNoCountries'); return; }
+    }
     res.notes = collectTkmNotes(country);
     await buildTkmReportPdf(res);
     closeTkmModal();
@@ -6907,7 +7011,9 @@ async function buildTkmReportPdf(data) {
   const sections = [];
   if (isAll) {
     // LATAM total: big numbers + Executive Summary (sem tabela)
-    sections.push({ title: `LATAM — ${t('tkmAllCountries')}`, accent: C_ACCENT, big: data.bigNumbers || {}, drivers: null, execSummary: notes.execSummary });
+    // v6.00: com região (data._regionOnly) o total soma países que a pessoa não vê → sai, e o
+    // Executive Summary vai pra 1ª seção de país (abaixo)
+    if (!data._regionOnly) sections.push({ title: `LATAM — ${t('tkmAllCountries')}`, accent: C_ACCENT, big: data.bigNumbers || {}, drivers: null, execSummary: notes.execSummary });
     const byCountry = {};
     (data.perCountry || []).forEach(c => { byCountry[c.country] = c; });
     const present = (data.perCountry || []).map(c => c.country);
@@ -6917,6 +7023,7 @@ async function buildTkmReportPdf(data) {
       const cd = (data.drivers || []).filter(d => normC(d.country) === normC(cn));
       sections.push({ title: cn, accent: COUNTRY_ACCENT[cn] || C_ACCENT, big: byCountry[cn] || {}, drivers: cd, note: byCountryNotes[cn] });
     });
+    if (data._regionOnly && sections.length) sections[0].execSummary = notes.execSummary;
   } else {
     sections.push({ title: countryLabel, accent: COUNTRY_ACCENT[data.country] || C_ACCENT, big: data.bigNumbers || {}, drivers: data.drivers || [], noTitle: true, execSummary: notes.execSummary, note: byCountryNotes[data.country] });
   }
@@ -6975,6 +7082,11 @@ async function exportRecruitmentPdf() {
     const res = await fetch(CONFIG.scriptUrl + '?action=getRecruitmentData').then(r => r.json());
     if (!res.success) throw new Error(res.error || t('exportErrorBackend'));
     const recruitmentData = res.data || { summary: [], demand: [] };
+    // v6.00: só os países da região do usuário (KPIs, tabela, mapa e aging seguem). Sem região → igual.
+    if (dashRegionOn()) {
+      recruitmentData.demand = dashRegionFilter(recruitmentData.demand || [], d => d && d.country);
+      recruitmentData.summary = dashRegionFilter(recruitmentData.summary || [], s => s && s.country);
+    }
 
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -7529,6 +7641,7 @@ async function generateMbr() {
       throw new Error(res.error || 'Erro ao buscar dados');
     }
     const data = res.data;
+    if (dashRegionOn()) mbrApplyRegion(data);  // v6.00: só os países da região do usuário
 
     setMbrStatus('🎨 ' + (t('mbrBuilding') || 'Montando os slides...'));
 
@@ -7547,6 +7660,36 @@ async function generateMbr() {
   } finally {
     btn.disabled = false;
   }
+}
+
+/**
+ * v6.00: MBR de quem tem região — tabelas só com os países dela. Totais de VID Management e
+ * Idleness refeitos sobre o que sobrou (mesma conta do backend: soma / média simples); o
+ * TOTAL do TKM Report sai (a planilha calcula com regra própria, não dá pra refazer aqui).
+ */
+function mbrApplyRegion(data) {
+  if (!data) return;
+  const byC = (x) => x && x.country;
+  const sum = (rows, f) => rows.reduce((s, r) => s + (Number(r[f]) || 0), 0);
+  data.tkmReport = dashRegionFilter(data.tkmReport || [], byC);
+  data.tkmReportSum = null;
+  data.topDrivers = dashRegionFilter(data.topDrivers || [], byC);
+  const vm = data.vidManagement = dashRegionFilter(data.vidManagement || [], byC);
+  const n = vm.length;
+  data.vidManagementTotals = n ? {
+    country: 'TOTAL',
+    fleet: sum(vm, 'fleet'), activeVids: sum(vm, 'activeVids'), halfActive: sum(vm, 'halfActive'),
+    notActive: sum(vm, 'notActive'), floatingCars: sum(vm, 'floatingCars'),
+    avgTkmPerDay: sum(vm, 'avgTkmPerDay') / n, avgKmPerDay: sum(vm, 'avgKmPerDay') / n,
+    avgEfficiency: sum(vm, 'avgEfficiency') / n, avgQcScore: sum(vm, 'avgQcScore') / n,
+    fleetBaselinePct: sum(vm, 'fleetBaselinePct') / n,
+  } : null;
+  const idl = data.idleness = dashRegionFilter(data.idleness || [], byC);
+  data.idlenessTotals = idl.length ? {
+    country: 'TOTAL', personal: sum(idl, 'personal'), disks: sum(idl, 'disks'),
+    mech: sum(idl, 'mech'), tech: sum(idl, 'tech'), weather: sum(idl, 'weather'),
+  } : null;
+  console.log('[MBR] região do usuário: ' + data.tkmReport.length + ' país(es) no TKM Report, ' + data.topDrivers.length + ' no Top 10');
 }
 
 function setMbrStatus(msg, isError) {
@@ -8074,8 +8217,8 @@ async function exportCalendarPdf(monthYear) {
       throw new Error(msg);
     }
 
-    const driverCal = dcRes.success ? dcRes.data : null;
-    const vidCal = vcRes.success ? vcRes.data : null;
+    let driverCal = dcRes.success ? dcRes.data : null;
+    let vidCal = vcRes.success ? vcRes.data : null;
 
     // Diagnóstico: se driverCal sem drivers e sem countries → também é "vazio"
     const driverCalEmpty = !driverCal || (
@@ -8090,6 +8233,10 @@ async function exportCalendarPdf(monthYear) {
       const monthLabel = monthYear ? formatMonthOption(monthYear) : 'mês atual';
       throw new Error('Backend retornou dados vazios para ' + monthLabel + '.\n\nIsso pode significar:\n• A aba RAW CTS DATA não tem dados desse mês\n• O Apps Script não foi atualizado (reimplante "Nova versão")\n\nVerifique o console (F12) pra detalhes.');
     }
+
+    // v6.00: só os países da região do usuário (depois do diagnóstico acima, que é do backend)
+    driverCal = dashRegionCalendar(driverCal);
+    vidCal = dashRegionCalendar(vidCal);
 
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -8475,7 +8622,8 @@ async function generateTimesheet() {
     const res = await fetchWithTimeout(url, 30000);
     if (!res.success) throw new Error(res.error || 'Erro desconhecido');
 
-    const rows = res.rows || [];
+    // v6.00: só os países da região do usuário (sem região → igual)
+    const rows = dashRegionFilter(res.rows || [], r => r && r.country);
     if (rows.length === 0) {
       statusEl.style.color = '#F59E0B';
       statusEl.textContent = t('timesheetEmpty');
@@ -8753,6 +8901,7 @@ function openCtsTimesheetModal() {
   const sel = document.getElementById('cts-ts-country');
   if (sel.options.length <= 1) {
     CTS_TS_COUNTRIES.forEach(c => {
+      if (!dashCountryAllowed(c)) return;  // v6.00: só os países da região do usuário
       const o = document.createElement('option');
       o.value = ctsTsNorm(c);
       o.textContent = c;
@@ -8838,7 +8987,8 @@ async function generateCtsTimesheet() {
     }
     if (!res.hoursColumn) console.warn('[CTS Timesheet] RAW CTS sem coluna mapping_hours — horas vão sair zeradas');
 
-    let drivers = res.drivers || [];
+    // v6.00: só os países da região do usuário (sem região → igual)
+    let drivers = dashRegionFilter(res.drivers || [], d => d && d.country);
     if (countryKey !== 'ALL') drivers = drivers.filter(d => ctsTsNorm(d.country) === countryKey);
     console.log('[CTS Timesheet]', res.period, '· RAW CTS até', res.lastDataDate, '·', drivers.length, 'motoristas');
     if (!drivers.length) {

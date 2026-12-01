@@ -6,10 +6,10 @@
 <title>Gestão de Usuários · LATAM · Aceolution</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -281,6 +281,98 @@
   .toast.success::before { background: var(--c-success); }
   .toast.error::before { background: var(--c-danger); }
 
+  .btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+  .badge-err { background: var(--b-err-bg); color: var(--b-err-fg); border-color: var(--b-err-bd); }
+  .badge-pending { background: var(--b-warn-bg); color: var(--b-warn-fg); border-color: var(--b-warn-bd); }
+
+  /* Regiões (países que a pessoa vê no mapa/listas) — chips no modal + badge na tabela */
+  .region-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .region-chip {
+    height: 28px; padding: 0 11px; border-radius: 999px;
+    border: 1px solid var(--c-border); background: var(--c-surface); color: var(--c-text-muted);
+    font-size: 12.5px; font-weight: 500; font-family: inherit; cursor: pointer; white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .region-chip:hover { border-color: var(--c-border-strong); color: var(--c-text); }
+  .region-chip.active { background: var(--c-bg-tint); color: var(--c-primary-dark); border-color: rgba(74,159,224,.45); }
+  .region-chip.group { font-weight: 600; }
+  .region-chip.partial { border-style: dashed; color: var(--c-text); }
+  .region-sep { width: 1px; height: 18px; background: var(--c-border); margin: 0 2px; }
+  .badge-region svg { width: 11px; height: 11px; flex-shrink: 0; }
+  .badge-region.all { color: var(--c-text-dim); }
+  .region-inline { display: none; }
+  .modal-note {
+    padding: 10px 12px; border-radius: 8px; background: var(--c-bg); border: 1px solid var(--c-border);
+    font-size: 13px; color: var(--c-text-muted); line-height: 1.45;
+  }
+
+  /* Solicitações de acesso (request-access.html → aprovação aqui) */
+  .requests-card {
+    background: var(--c-surface); border: 1px solid var(--sv-line, var(--c-border));
+    border-radius: 14px; box-shadow: var(--shadow-xs); overflow: hidden;
+    margin-bottom: 20px; scroll-margin-top: 16px;
+  }
+  .requests-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 13px 18px; border-bottom: 1px solid var(--sv-line-2, var(--c-border));
+  }
+  .requests-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--c-text); display: flex; align-items: center; gap: 8px; }
+  .req-count {
+    min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+    background: var(--c-bg); color: var(--c-text-muted); border: 1px solid var(--c-border);
+  }
+  .req-count.has { background: var(--b-warn-bg); color: var(--b-warn-fg); border-color: var(--b-warn-bd); }
+  .req-state { padding: 16px 18px; font-size: 13.5px; color: var(--c-text-muted); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .req-state.error { color: var(--c-danger); border-bottom: 1px solid var(--sv-line-2, var(--c-border)); }
+  .req-item { padding: 14px 18px; border-bottom: 1px solid var(--sv-line-2, var(--c-border)); }
+  .req-item:last-child { border-bottom: none; }
+  .req-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
+  .req-name { font-size: 14.5px; font-weight: 600; color: var(--c-text); word-break: break-word; }
+  .req-sub { font-size: 12.5px; color: var(--c-text-muted); margin-top: 2px; word-break: break-word; }
+  .req-when { font-size: 12px; color: var(--c-text-dim); white-space: nowrap; }
+  .req-id { font-family: var(--font-mono); font-size: 11.5px; }
+  .req-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin-top: 10px; font-size: 13px; }
+  .req-grid dt { color: var(--c-text-muted); }
+  .req-grid dd { color: var(--c-text); min-width: 0; word-break: break-word; }
+  .req-reason { white-space: pre-wrap; }
+  .req-warn {
+    margin-top: 10px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+    background: var(--b-warn-bg); color: var(--b-warn-fg); border: 1px solid var(--b-warn-bd);
+  }
+  .req-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+  .req-reject { margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid var(--b-err-bd); background: var(--b-err-bg); }
+  .req-reject > label { display: block; font-size: 13px; font-weight: 500; color: var(--c-text); margin-bottom: 6px; }
+  .req-reject textarea {
+    width: 100%; min-height: 64px; padding: 8px 12px; resize: vertical;
+    border: 1px solid var(--c-border-strong); border-radius: 8px; font-size: 13.5px; font-family: inherit;
+    background: var(--c-surface); color: var(--c-text); box-shadow: var(--shadow-xs);
+  }
+  .req-reject textarea:focus { outline: none; border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--ring); }
+  .req-reject-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .req-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--c-text); margin-right: auto; cursor: pointer; }
+  .req-check input { width: 16px; height: 16px; accent-color: var(--c-primary); }
+  .req-inline-error { width: 100%; font-size: 12.5px; color: var(--c-danger); }
+  .req-inline-error:empty { display: none; }
+  .req-resolved { border-top: 1px solid var(--sv-line-2, var(--c-border)); }
+  .req-resolved summary {
+    padding: 12px 18px; cursor: pointer; list-style: none; user-select: none;
+    font-size: 13px; font-weight: 500; color: var(--c-text-muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .req-resolved summary::-webkit-details-marker { display: none; }
+  .req-resolved summary:hover { color: var(--c-text); }
+  .req-resolved summary svg { width: 14px; height: 14px; transition: transform .15s; }
+  .req-resolved[open] summary svg { transform: rotate(90deg); }
+  .req-res-row {
+    padding: 10px 18px; border-top: 1px solid var(--sv-line-2, var(--c-border));
+    font-size: 13px; display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: center;
+  }
+  .req-res-name { font-weight: 500; color: var(--c-text); }
+  .req-res-row .req-sub { margin-top: 0; }
+  .req-res-detail { width: 100%; font-size: 12.5px; color: var(--c-text-muted); word-break: break-word; }
+
   @keyframes au-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes au-pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) {
@@ -291,6 +383,14 @@
   @media (max-width: 640px) {
     table.users thead th:nth-child(2),
     table.users tbody td:nth-child(2) { display: none; }
+    /* Coluna Regiões some no celular; o badge vai pra célula de Privilégios */
+    table.users thead th:nth-child(4),
+    table.users tbody td:nth-child(4) { display: none; }
+    .region-inline { display: inline; }
+    .desk-only { display: none; }
+    .req-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .req-grid dd { margin-bottom: 6px; }
+    .requests-head, .req-item, .req-state, .req-res-row, .req-resolved summary { padding-left: 14px; padding-right: 14px; }
     .toolbar { flex-direction: column; align-items: stretch; }
     .toolbar-right .btn { flex: 1; }
     .page-check .page-href { display: none; }
@@ -305,6 +405,15 @@
 <main>
   <h1 class="page-title">Gestão de usuários</h1>
   <p class="page-sub">Adicione, remova ou troque senhas dos usuários do portal. Mudanças são commitadas direto no GitHub e ficam ativas em 1–10min.</p>
+
+  <!-- Solicitações de acesso (request-access.html). O e-mail de aviso linka pra #requests. -->
+  <section class="requests-card" id="requests" aria-labelledby="requests-title">
+    <div class="requests-head">
+      <div class="requests-title" id="requests-title">Solicitações de acesso <span class="req-count" id="req-count" title="Pendentes">–</span></div>
+      <button type="button" class="icon-btn" id="req-refresh" onclick="loadAccessRequests()"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg> Atualizar</button>
+    </div>
+    <div id="requests-body"><div class="req-state">Carregando solicitações…</div></div>
+  </section>
 
   <div class="toolbar">
     <div class="toolbar-left">
@@ -325,6 +434,7 @@
           <th>Username</th>
           <th>Nome completo</th>
           <th>Privilégios</th>
+          <th>Regiões</th>
           <th style="text-align:right;">Ações</th>
         </tr>
       </thead>
@@ -363,10 +473,16 @@
       <input type="text" id="modal-fullname" autocomplete="off" placeholder="ex: João Silva">
     </div>
 
-    <div class="field">
+    <div class="field" id="modal-password-field">
       <label for="modal-password">Senha</label>
       <input type="password" id="modal-password" autocomplete="new-password" placeholder="Mín. 6 caracteres">
       <div class="field-hint" id="modal-password-hint">A senha é convertida para hash SHA-256 antes de sair do navegador.</div>
+    </div>
+
+    <!-- Só na aprovação de solicitação: a senha (hash) veio do próprio pedido -->
+    <div class="field" id="modal-request-pw" style="display:none;">
+      <label>Senha</label>
+      <div class="modal-note">Senha criada pela própria pessoa no pedido</div>
     </div>
 
     <div class="field">
@@ -389,6 +505,21 @@
       </div>
       <div class="pages-list" id="modal-pages-list"></div>
       <div class="field-hint">A 1ª página marcada vira a "home" do usuário — pra onde ele cai ao logar.</div>
+      <div class="field-hint" id="modal-pages-missing" style="display:none;"></div>
+    </div>
+
+    <div class="field" id="modal-regions-field">
+      <label>Regiões (países que a pessoa vê no mapa e nas listas)</label>
+      <div class="region-chips" id="modal-regions"></div>
+      <div class="field-hint">Nenhum país marcado = vê todos. Não é segurança — só tira do mapa e das listas os países que a pessoa não usa.</div>
+    </div>
+
+    <!-- Só na aprovação de solicitação -->
+    <div class="field" id="modal-notify-field" style="display:none;">
+      <div class="checkbox-row">
+        <input type="checkbox" id="modal-notify" checked>
+        <label for="modal-notify">Avisar por e-mail quando publicar</label>
+      </div>
     </div>
 
     <div class="field-error" id="modal-error"></div>
@@ -458,6 +589,179 @@ let currentUser = null;
 let workingUsers = [];
 let workingAdmins = new Set();
 let modalCtx = null;
+// Último estado publicado (auth.js carregado, depois o último commit OK) — base do "Descartar mudanças"
+let baselineUsers = [];
+let baselineAdmins = [];
+let commitInFlight = false;
+// Usernames que o servidor manteve (keptFromServer): existem no auth.js do GitHub mas não nesta lista
+const serverOnlyUsernames = new Set();
+
+// Solicitações de acesso (getAccessRequests)
+let requestsData = null;        // null = nunca carregou com sucesso
+let requestsError = null;
+let requestsLoading = false;
+let requestsReloadQueued = false;   // pediu recarga enquanto outra estava em andamento (ex.: logo depois de aprovar)
+let requestsScrolled = false;
+let resolvedOpen = false;
+let rejectOpenId = null;        // card com a área de recusa aberta
+let rejectBusy = false;
+let rejectError = '';
+
+const lower = s => String(s == null ? '' : s).trim().toLowerCase();
+
+// Backend ainda é o antigo (< v6.00, sem "Nova versão")? Ele responde "Unknown type" no getAccessRequests
+// e o buildAuthJsContent_ antigo NÃO grava `regions` (somem em silêncio no auth.js).
+function backendLooksOld() {
+  return !!(requestsError && /unknown type/i.test(requestsError));
+}
+
+// Avisos que o backend devolve junto com success:true (e-mail que falhou, merge que não rodou...).
+function backendWarnings(res) {
+  return (res && Array.isArray(res.warnings)) ? res.warnings.map(String).filter(Boolean) : [];
+}
+
+// =================================================================
+// Regiões (países) — catálogo/helpers do common.js (SV_COUNTRIES etc.)
+// =================================================================
+const REGION_SHORT = { brazil: 'BR', argentina: 'AR', chile: 'CL', colombia: 'CO', mexico: 'MX', peru: 'PE', 'united states': 'US', canada: 'CA' };
+const REGION_GROUP_SHORT = { LATAM: 'LATAM', NA: 'Am. Norte' };
+let modalRegions = new Set();       // chaves (svCountryKey) marcadas no modal
+let modalRegionsTouched = false;
+
+function regionCatalog() {
+  return (typeof SV_COUNTRIES !== 'undefined' && Array.isArray(SV_COUNTRIES)) ? SV_COUNTRIES : [];
+}
+function regionKey(c) {
+  return (typeof svCountryKey === 'function') ? svCountryKey(c) : lower(c);
+}
+function regionLabel(c) {
+  return (typeof svCountryLabel === 'function') ? svCountryLabel(c, 'pt') : String(c == null ? '' : c);
+}
+function regionGroups() {
+  const out = [];
+  regionCatalog().forEach(c => { if (out.indexOf(c.group) < 0) out.push(c.group); });
+  return out;
+}
+function regionGroupLabel(g) {
+  const groups = (typeof SV_REGION_GROUPS !== 'undefined') ? SV_REGION_GROUPS : {};
+  return (groups[g] && groups[g].label && groups[g].label.pt) || g;
+}
+function regionGroupKeys(g) {
+  return regionCatalog().filter(c => c.group === g).map(c => regionKey(c.name));
+}
+
+// Lista de países → nomes canônicos (ordem do SV_COUNTRIES), sem repetidos.
+// País fora do catálogo é mantido como veio (no fim) pra não sumir em silêncio.
+function normalizeRegions(list) {
+  const src = Array.isArray(list) ? list.filter(r => String(r == null ? '' : r).trim()) : [];
+  const keys = new Set(src.map(regionKey));
+  const out = [];
+  regionCatalog().forEach(c => { const k = regionKey(c.name); if (keys.has(k)) { out.push(c.name); keys.delete(k); } });
+  src.forEach(r => { const k = regionKey(r); if (keys.has(k)) { out.push(String(r).trim()); keys.delete(k); } });
+  return out;
+}
+
+function sameRegions(a, b) {
+  const x = normalizeRegions(a).map(regionKey).sort();
+  const y = normalizeRegions(b).map(regionKey).sort();
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+// Texto curto pra tabela ("Todos", "LATAM", "BR · AR", "LATAM · US") + title com nomes completos.
+function regionSummary(regions) {
+  const list = normalizeRegions(regions);
+  if (!list.length) return { all: true, text: 'Todos', title: 'Vê todos os países' };
+  const keys = new Set(list.map(regionKey));
+  const covered = new Set();
+  const parts = [];
+  regionGroups().forEach(g => {
+    const gk = regionGroupKeys(g);
+    if (gk.length > 1 && gk.every(k => keys.has(k))) {
+      parts.push(REGION_GROUP_SHORT[g] || regionGroupLabel(g));
+      gk.forEach(k => covered.add(k));
+    }
+  });
+  list.forEach(r => { const k = regionKey(r); if (!covered.has(k)) parts.push(REGION_SHORT[k] || r); });
+  return { all: false, text: parts.join(' · '), title: 'Vê só: ' + list.map(regionLabel).join(', ') };
+}
+
+function regionBadgeHtml(regions) {
+  const s = regionSummary(regions);
+  return '<span class="badge badge-region' + (s.all ? ' all' : '') + '" title="' + escapeHtml(s.title) + '">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
+    + escapeHtml(s.text) + '</span>';
+}
+
+// Texto por extenso pra cards/listas ("Brasil, Argentina" ou "todos os países").
+function regionsText(regions) {
+  const list = normalizeRegions(regions);
+  return list.length ? list.map(regionLabel).join(', ') : 'todos os países';
+}
+
+function setModalRegions(regions) {
+  modalRegions = new Set(normalizeRegions(regions).map(regionKey));
+  modalRegionsTouched = false;
+  renderRegionChips();
+}
+
+// Países marcados no modal (nomes canônicos). Todos marcados = sem restrição ([]).
+function getModalRegions() {
+  const cat = regionCatalog();
+  const picked = cat.filter(c => modalRegions.has(regionKey(c.name))).map(c => c.name);
+  if (cat.length && picked.length === cat.length) return [];
+  return picked;
+}
+
+function renderRegionChips() {
+  const box = document.getElementById('modal-regions');
+  if (!box) return;
+  const cat = regionCatalog();
+  if (!cat.length) {
+    box.innerHTML = '<span class="user-none">A lista de países não carregou (common.js antigo no cache) — recarregue com Ctrl+Shift+R.</span>';
+    return;
+  }
+  const sel = modalRegions;
+  const sep = '<span class="region-sep" aria-hidden="true"></span>';
+  let html = '<button type="button" class="region-chip' + (sel.size ? '' : ' active') + '" data-region-all="1" aria-pressed="' + (sel.size ? 'false' : 'true') + '">Todos os países</button>' + sep;
+  regionGroups().forEach(g => {
+    const gk = regionGroupKeys(g);
+    const n = gk.filter(k => sel.has(k)).length;
+    const cls = (n && n === gk.length) ? ' active' : (n ? ' partial' : '');
+    html += '<button type="button" class="region-chip group' + cls + '" data-region-group="' + escapeHtml(g) + '" aria-pressed="' + (n === gk.length ? 'true' : 'false') + '">' + escapeHtml(regionGroupLabel(g)) + '</button>';
+  });
+  html += sep;
+  cat.forEach(c => {
+    const k = regionKey(c.name);
+    const on = sel.has(k);
+    html += '<button type="button" class="region-chip' + (on ? ' active' : '') + '" data-region-key="' + escapeHtml(k) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + escapeHtml((c.label && c.label.pt) || c.name) + '</button>';
+  });
+  box.innerHTML = html;
+}
+
+// Listener único (delegado) dos chips de região.
+function setupRegionControls() {
+  const box = document.getElementById('modal-regions');
+  if (!box) return;
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('.region-chip');
+    if (!b) return;
+    modalRegionsTouched = true;
+    if (b.dataset.regionAll) {
+      modalRegions.clear();
+    } else if (b.dataset.regionGroup) {
+      const gk = regionGroupKeys(b.dataset.regionGroup);
+      const allOn = gk.every(k => modalRegions.has(k));
+      gk.forEach(k => { if (allOn) modalRegions.delete(k); else modalRegions.add(k); });
+    } else if (b.dataset.regionKey) {
+      const k = b.dataset.regionKey;
+      if (modalRegions.has(k)) modalRegions.delete(k); else modalRegions.add(k);
+    }
+    // Todos os países marcados = o mesmo que "Todos" (sem restrição)
+    const cat = regionCatalog();
+    if (cat.length && cat.every(c => modalRegions.has(regionKey(c.name)))) modalRegions.clear();
+    renderRegionChips();
+  });
+}
 
 // =================================================================
 // Bootstrap: login (common.js) → startApp
@@ -483,8 +787,12 @@ function startApp(user) {
   if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
   buildPagesChecklist();
   setupAccessControls();
+  setupRegionControls();
+  setupRequestsPanel();
+  loadBaselineFromAuthJs();
   initWorkingState();
   renderTable();
+  loadAccessRequests();
 }
 
 // =================================================================
@@ -553,18 +861,29 @@ function setupAccessControls() {
 // =================================================================
 // Working state (snapshot mutável de USERS + ADMIN_USERNAMES)
 // =================================================================
-function initWorkingState() {
-  workingUsers = USERS.map(u => ({
+// Cópia "limpa" de um usuário (o que vai pro auth.js) — sem flags de estado.
+function snapshotUser(u) {
+  return {
     username: u.username,
-    passwordHash: u.passwordHash,
+    passwordHash: u.passwordHash || '',
     fullName: u.fullName,
     pages: Array.isArray(u.pages) ? u.pages.slice() : [],
-    _origUsername: u.username,
-  }));
-  workingAdmins = new Set(ADMIN_USERNAMES.map(a => String(a).toLowerCase()));
+    regions: normalizeRegions(u.regions),
+  };
+}
+
+function loadBaselineFromAuthJs() {
+  baselineUsers = USERS.map(snapshotUser);
+  baselineAdmins = ADMIN_USERNAMES.map(a => String(a).toLowerCase());
+}
+
+function initWorkingState() {
+  workingUsers = baselineUsers.map(u => Object.assign(snapshotUser(u), { _origUsername: u.username }));
+  workingAdmins = new Set(baselineAdmins);
 }
 
 function resetChanges() {
+  if (commitInFlight) { toast('Espere a publicação em andamento terminar', 'error'); return; }
   if (hasChanges() && !confirm('Descartar todas as mudanças não salvas?')) return;
   initWorkingState();
   renderTable();
@@ -602,17 +921,25 @@ function renderTable() {
       badges.push('<span class="badge badge-scope">' + n + (n === 1 ? ' página' : ' páginas') + '</span>');
     }
     if (isLocked) badges.push('<span class="badge badge-locked">Super</span>');
-    if (u._isNew) badges.push('<span class="badge badge-new">Novo</span>');
+    if (u.fromRequest) badges.push('<span class="badge badge-pending">Aprovando…</span>');
+    else if (u._isNew) badges.push('<span class="badge badge-new">Novo</span>');
     else if (u._isDirty) badges.push('<span class="badge badge-dirty">Alterado</span>');
+    const regionBadge = regionBadgeHtml(u.regions);
+    const hasRegions = normalizeRegions(u.regions).length > 0;
+    // No celular a coluna Regiões some: o badge (só quando restrito) aparece junto dos privilégios
+    const privHtml = badges.length
+      ? badges.join(' ')
+      : '<span class="user-none' + (hasRegions ? ' desk-only' : '') + '">—</span>';
 
     tr.innerHTML = `
       <td><div class="user-cell"><span class="user-av" aria-hidden="true">${escapeHtml(initialsOf(u))}</span><span class="user-username">${escapeHtml(u.username)}</span></div></td>
       <td><span class="user-fullname">${escapeHtml(u.fullName)}</span></td>
-      <td>${badges.join(' ') || '<span class="user-none">—</span>'}</td>
+      <td>${privHtml}${hasRegions ? '<span class="region-inline"> ' + regionBadge + '</span>' : ''}</td>
+      <td>${regionBadge}</td>
       <td>
         <div class="row-actions">
-          <button class="icon-btn" onclick="openEditModal(${idx})" ${u._isDeleted ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Editar</button>
-          <button class="icon-btn danger" onclick="toggleDelete(${idx}, this)" ${isLocked ? 'disabled title="Não pode remover o super admin"' : ''}>${u._isDeleted
+          <button class="icon-btn" onclick="openEditModal(${idx})" ${(u._isDeleted || u.fromRequest) ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Editar</button>
+          <button class="icon-btn danger" onclick="toggleDelete(${idx}, this)" ${isLocked ? 'disabled title="Não pode remover o super admin"' : (u.fromRequest ? 'disabled' : '')}>${u._isDeleted
             ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Restaurar'
             : '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Remover'}</button>
         </div>
@@ -623,6 +950,8 @@ function renderTable() {
 
   document.getElementById('user-count').textContent = userCount;
   document.getElementById('admin-count').textContent = adminCount;
+  // Aviso de "username já existe" nos cards depende da lista de trabalho
+  if (requestsData) renderRequests();
 }
 
 function escapeHtml(s) {
@@ -641,8 +970,29 @@ function initialsOf(u) {
 // =================================================================
 // Modal — add/edit
 // =================================================================
+// Liga/desliga os campos exclusivos da aprovação de solicitação
+// (senha some → nota "criada pela pessoa"; aparece "Avisar por e-mail"; botão vira "Aprovar e publicar").
+function setModalRequestMode(on) {
+  document.getElementById('modal-password-field').style.display = on ? 'none' : '';
+  document.getElementById('modal-request-pw').style.display = on ? '' : 'none';
+  document.getElementById('modal-notify-field').style.display = on ? '' : 'none';
+  const missing = document.getElementById('modal-pages-missing');
+  missing.style.display = 'none';
+  missing.textContent = '';
+  const sb = document.getElementById('modal-save-btn');
+  sb.disabled = false;
+  sb.textContent = on ? 'Aprovar e publicar' : 'Salvar';
+}
+
+function modalSaveLabel() {
+  return (modalCtx && modalCtx.mode === 'approve') ? 'Aprovar e publicar' : 'Salvar';
+}
+
 function openAddModal() {
+  if (commitInFlight) { toast('Espere a publicação em andamento terminar', 'error'); return; }
   modalCtx = { mode: 'add' };
+  setModalRequestMode(false);
+  setModalRegions([]);
   document.getElementById('modal-title').textContent = 'Novo usuário';
   document.getElementById('modal-sub').textContent = 'Preencha os campos. A senha é hashada antes de sair do browser.';
   document.getElementById('modal-username').value = '';
@@ -661,8 +1011,11 @@ function openAddModal() {
 
 function openEditModal(idx) {
   const u = workingUsers[idx];
-  if (!u || u._isDeleted) return;
+  if (!u || u._isDeleted || u.fromRequest) return;
+  if (commitInFlight) { toast('Espere a publicação em andamento terminar', 'error'); return; }
   modalCtx = { mode: 'edit', idx: idx };
+  setModalRequestMode(false);
+  setModalRegions(u.regions);
   document.getElementById('modal-title').textContent = 'Editar usuário';
   document.getElementById('modal-sub').textContent = 'Deixe a senha em branco pra mantê-la inalterada.';
   document.getElementById('modal-username').value = u.username;
@@ -687,6 +1040,59 @@ function closeModal() {
   const sb = document.getElementById('modal-save-btn');
   if (sb) { sb.disabled = false; sb.textContent = 'Salvar'; }
   modalCtx = null;
+}
+
+// Abre o modal em "modo solicitação": tudo pré-preenchido com o pedido, admin pode mudar tudo.
+function openApproveModal(id) {
+  const req = findRequest(id);
+  if (!req || req.status !== 'pending') { toast('Essa solicitação não está mais pendente — atualize a lista', 'error'); return; }
+  if (commitInFlight) { toast('Espere a publicação em andamento terminar', 'error'); return; }
+  modalCtx = { mode: 'approve', reqId: String(req.id), req: req };
+  setModalRequestMode(true);
+
+  const others = workingUsers.filter(u => u._isNew || u._isDirty || u._isDeleted).length;
+  document.getElementById('modal-title').textContent = 'Aprovar acesso — ' + (req.fullName || req.username || req.id);
+  document.getElementById('modal-sub').textContent =
+    'Solicitação ' + req.id + (req.email ? ' · ' + req.email : '') +
+    '. Revise o acesso e as regiões: ao aprovar, o usuário é publicado na hora.' +
+    (others ? ' Atenção: também vai publicar ' + others + (others === 1 ? ' outra mudança pendente' : ' outras mudanças pendentes') + ' da tabela.' : '');
+
+  const uname = lower(req.username);
+  document.getElementById('modal-username').value = uname;
+  document.getElementById('modal-username').disabled = false;
+  document.getElementById('modal-fullname').value = String(req.fullName || '').trim();
+  document.getElementById('modal-password').value = '';
+  document.getElementById('access-modes').classList.remove('disabled');
+
+  // Áreas pedidas → checklist (só as que existem no catálogo; avisa das que não existem)
+  const reqPages = (Array.isArray(req.pages) ? req.pages : []).map(p => lower(p)).filter(Boolean);
+  const known = new Set(getPortalPages().map(p => p.href));
+  const missing = reqPages.filter(p => !known.has(p));
+  setCheckedPages(reqPages);
+  setAccessMode('restricted');
+  if (missing.length) {
+    const el = document.getElementById('modal-pages-missing');
+    el.textContent = 'Pedidas mas fora do catálogo (ignoradas): ' + missing.join(', ');
+    el.style.display = '';
+  }
+
+  setModalRegions(Array.isArray(req.countries) ? req.countries : []);
+  modalRegionsTouched = true;   // na aprovação as regiões do modal sempre valem
+  document.getElementById('modal-notify').checked = true;
+
+  const errEl = document.getElementById('modal-error');
+  errEl.textContent = usernameClash(uname) ? 'O username "' + uname + '" já existe — escolha outro antes de aprovar.' : '';
+  document.getElementById('user-modal').classList.add('visible');
+  setTimeout(() => document.getElementById('modal-username').focus(), 50);
+}
+
+// true se o username já está em uso: lista de trabalho (inclusive marcados pra remover)
+// ou usuários que o servidor manteve e esta página não conhece.
+function usernameClash(username, ignoreIdx) {
+  const k = lower(username);
+  if (!k) return false;
+  if (serverOnlyUsernames.has(k)) return true;
+  return workingUsers.some((u, i) => i !== ignoreIdx && lower(u.username) === k);
 }
 
 async function saveModal() {
@@ -716,6 +1122,24 @@ async function saveModal() {
     !(modalCtx.mode === 'edit' && i === modalCtx.idx)
   );
   if (dupIdx >= 0) { errEl.textContent = 'Já existe um usuário com esse username.'; return; }
+  if (serverOnlyUsernames.has(username) &&
+      !(modalCtx.mode === 'edit' && lower(workingUsers[modalCtx.idx] && workingUsers[modalCtx.idx].username) === username)) {
+    errEl.textContent = 'Esse username já existe no servidor (a lista desta página está desatualizada) — escolha outro.'; return;
+  }
+
+  // Aprovação de solicitação: senha vem do pedido (hash preenchido no backend) e publica na hora
+  if (modalCtx.mode === 'approve') {
+    if (usernameClash(username)) {
+      errEl.textContent = 'Esse username já existe (ou está marcado pra remoção) — escolha outro.'; return;
+    }
+    await approveAndPublish(modalCtx, {
+      username, fullName, isAdm,
+      pages: rolePages,
+      regions: getModalRegions(),
+      notify: document.getElementById('modal-notify').checked,
+    });
+    return;
+  }
 
   const saveBtn = document.getElementById('modal-save-btn');
   saveBtn.disabled = true; saveBtn.textContent = 'Salvando...';
@@ -731,6 +1155,7 @@ async function saveModal() {
       workingUsers.push({
         username, fullName, passwordHash: hash,
         pages: rolePages,
+        regions: getModalRegions(),
         _isNew: true,
       });
       if (isAdm) workingAdmins.add(username);
@@ -767,6 +1192,14 @@ async function saveModal() {
         u.pages = rolePages;
         changed = true;
       }
+      // Regiões valem até pro super admin (é só filtro de visualização)
+      if (modalRegionsTouched) {
+        const newRegions = getModalRegions();
+        if (!sameRegions(u.regions, newRegions)) {
+          u.regions = newRegions;
+          changed = true;
+        }
+      }
       if (changed && !u._isNew) u._isDirty = true;
     }
     closeModal();
@@ -792,7 +1225,8 @@ function confirmRemoveUser(btn, u) {
 
 async function toggleDelete(idx, btn) {
   const u = workingUsers[idx];
-  if (!u) return;
+  if (!u || u.fromRequest) return;
+  if (commitInFlight) { toast('Espere a publicação em andamento terminar', 'error'); return; }
   if (String(u.username).toLowerCase() === SUPER_ADMIN) {
     toast('Não pode remover o super admin', 'error');
     return;
@@ -816,86 +1250,543 @@ async function toggleDelete(idx, btn) {
 // =================================================================
 // Salvar — POST pro Apps Script
 // =================================================================
-async function commitChanges() {
+// opts (todos opcionais): skipConfirm (aprovação: o clique no modal já é a confirmação),
+// commitMessage, notifyRequesters, quiet (sem o toast genérico de sucesso).
+// Retorna { ok: true, res } | { ok: false, error }.
+async function commitChanges(opts) {
+  opts = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts : {};
+  const fail = (error) => ({ ok: false, error: error });
+  if (commitInFlight) {
+    toast('Já tem uma publicação em andamento — espere terminar', 'error');
+    return fail('Já tem uma publicação em andamento');
+  }
   if (!hasChanges()) {
     toast('Nenhuma mudança pra publicar', 'error');
-    return;
+    return fail('Nenhuma mudança pra publicar');
   }
-  const finalUsers = workingUsers
-    .filter(u => !u._isDeleted)
-    .map(u => ({
-      username: u.username,
-      passwordHash: u.passwordHash,
-      fullName: u.fullName,
-      pages: Array.isArray(u.pages) ? u.pages : [],
-    }));
-  const hasFuss = finalUsers.some(u => String(u.username).toLowerCase() === SUPER_ADMIN);
-  if (!hasFuss) {
-    toast('Erro: usuário "fuss" não pode ser removido', 'error');
-    return;
+  const built = buildCommitPayload();
+  if (!built.error && backendLooksOld() && built.users.some(u => u.regions && u.regions.length)) {
+    built.error = 'o backend no ar ainda é anterior à v6.00 e apagaria as regiões em silêncio. ' +
+      'Implante a Nova versão do Apps Script (v6.00), recarregue esta página e publique de novo ' +
+      '(ou deixe "Todos os países" por enquanto).';
   }
-  const finalUsernames = new Set(finalUsers.map(u => String(u.username).toLowerCase()));
-  const finalAdmins = [...workingAdmins].filter(a => finalUsernames.has(a));
-  if (finalAdmins.indexOf(SUPER_ADMIN) < 0) finalAdmins.push(SUPER_ADMIN);
-
-  const summary = summarizeChanges();
-  if (!confirm('Vai publicar ' + summary + '. Confirmar?\n\nIsso commita o auth.js no GitHub. GitHub Pages atualiza em 1–10 min.')) return;
+  if (built.error) {
+    setSaveStatus('error', '✗ ' + built.error);
+    toast('Erro: ' + built.error, 'error');
+    return fail(built.error);
+  }
 
   const btn = document.getElementById('save-btn');
-  const statusEl = document.getElementById('save-status');
+  if (!opts.skipConfirm) {
+    const ok = await confirmPublish(btn, summarizeChanges());
+    if (!ok) { clearStatus(); return fail('Cancelado'); }
+    if (commitInFlight) return fail('Já tem uma publicação em andamento');
+  }
+
+  commitInFlight = true;
   btn.disabled = true; btn.textContent = 'Publicando...';
-  statusEl.className = 'save-status';
-  statusEl.textContent = 'Enviando para o GitHub...';
+  setSaveStatus('', 'Enviando para o GitHub...');
+
+  const payload = {
+    type: 'updateAuthUsers',
+    actorUsername: currentUser.username,
+    users: built.users,
+    admins: built.admins,
+    // Stale-safe: o backend só apaga quem está aqui; quem existe no auth.js do GitHub
+    // e não veio na lista (página carregada de cache velho) é mantido.
+    removed: built.removed,
+    commitMessage: (opts.commitMessage != null) ? String(opts.commitMessage) : document.getElementById('commit-msg').value.trim(),
+  };
+  if (opts.notifyRequesters !== undefined) payload.notifyRequesters = !!opts.notifyRequesters;
+  console.log('[Admin Users] publicando auth.js:', {
+    users: payload.users.length, admins: payload.admins, removed: payload.removed,
+    fromRequest: payload.users.filter(u => u.fromRequest).map(u => u.fromRequest),
+  });
 
   try {
-    const payload = {
-      type: 'updateAuthUsers',
-      actorUsername: currentUser.username,
-      users: finalUsers,
-      admins: finalAdmins,
-      commitMessage: document.getElementById('commit-msg').value.trim(),
-    };
-    const res = await fetch(CONFIG.scriptUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(payload),
-    }).then(r => r.json());
+    const res = await postJson(payload);
+    if (!res || res.success !== true) throw new Error((res && res.error) || 'Erro desconhecido');
 
-    if (!res.success) throw new Error(res.error || 'Erro desconhecido');
+    // Novo baseline = o que foi enviado + os hashes que o backend tirou das solicitações aprovadas
+    const published = built.users.map(u => Object.assign(snapshotUser(u), u.fromRequest ? { fromRequest: u.fromRequest } : {}));
+    (Array.isArray(res.resolvedUsers) ? res.resolvedUsers : []).forEach(r => {
+      const t = r && published.find(p => lower(p.username) === lower(r.username));
+      if (t && r.passwordHash) { t.passwordHash = String(r.passwordHash); delete t.fromRequest; }
+    });
+    const noHash = [];
+    published.forEach(p => { delete p.fromRequest; if (!p.passwordHash) noHash.push(p.username); });
+    // A v6.00 sempre devolve keptFromServer (mesmo vazio). Sem ele = backend antigo: o auth.js
+    // foi gerado SEM regions — o baseline reflete o que está no ar (todos veem todos os países).
+    const oldBackend = !Array.isArray(res.keptFromServer);
+    const lostRegions = oldBackend ? published.filter(p => p.regions && p.regions.length).map(p => p.username) : [];
+    if (oldBackend) published.forEach(p => { p.regions = []; });
+    baselineUsers = published;
+    baselineAdmins = built.admins.map(a => lower(a));
+    initWorkingState();
 
-    statusEl.className = 'save-status success';
-    statusEl.textContent = '✓ ' + (res.message || 'Publicado');
+    const kept = (Array.isArray(res.keptFromServer) ? res.keptFromServer : []).map(k => String(k)).filter(Boolean);
+    kept.forEach(k => serverOnlyUsernames.add(lower(k)));
+
+    const warnings = backendWarnings(res);
+    let msg = '✓ ' + (res.message || 'Publicado');
+    if (kept.length) msg += ' · Mantidos (existem no servidor): ' + kept.join(', ');
+    if (warnings.length) msg += ' · ⚠ ' + warnings.join(' · ');
+    if (lostRegions.length) msg += ' · ⚠ Regiões NÃO gravadas (backend antigo): ' + lostRegions.join(', ');
+    setSaveStatus(warnings.length || lostRegions.length ? 'error' : 'success', msg);
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Publicado';
-    toast('Publicado! GitHub Pages atualiza em 1–10min', 'success');
+    if (!opts.quiet) toast('Publicado! GitHub Pages atualiza em 1–10min', 'success');
+    if (kept.length) {
+      toast('Mantive ' + kept.join(', ') + ': existem no servidor mas não nesta lista (o auth.js carregado estava desatualizado). Recarregue a página em ~10 min pra ver a lista completa.', 'info');
+    }
+    if (noHash.length) {
+      toast('Atenção: ' + noHash.join(', ') + ' ficou sem senha na lista local — recarregue a página (Ctrl+Shift+R) em ~10 min antes de publicar de novo.', 'error');
+    }
+    if (warnings.length) toast('Publicado, mas com avisos: ' + warnings.join(' · '), 'error');
+    if (lostRegions.length) {
+      toast('O backend no ar é anterior à v6.00: as regiões de ' + lostRegions.join(', ') + ' NÃO foram gravadas. Implante a Nova versão, recarregue e configure de novo.', 'error');
+    }
+    console.log('[Admin Users] publicado:', { commitSha: res.commitSha, approvedRequests: res.approvedRequests, keptFromServer: kept, warnings: warnings, oldBackend: oldBackend });
 
-    workingUsers = workingUsers.filter(u => !u._isDeleted).map(u => ({
-      username: u.username,
-      passwordHash: u.passwordHash,
-      fullName: u.fullName,
-      pages: Array.isArray(u.pages) ? u.pages.slice() : [],
-      _origUsername: u.username,
-    }));
     document.getElementById('commit-msg').value = '';
     renderTable();
-    setTimeout(() => { btn.disabled = false; btn.innerHTML = SAVE_BTN_HTML; }, 3000);
+    setTimeout(() => { if (!commitInFlight) { btn.disabled = false; btn.innerHTML = SAVE_BTN_HTML; } }, 3000);
+    return { ok: true, res: res };
   } catch (err) {
-    statusEl.className = 'save-status error';
-    statusEl.textContent = '✗ ' + err.message;
+    const m = (err && err.message) || String(err);
+    setSaveStatus('error', '✗ ' + m);
     btn.disabled = false;
     btn.innerHTML = SAVE_BTN_HTML;
-    toast('Erro: ' + err.message, 'error');
+    toast('Erro: ' + m, 'error');
+    console.warn('[Admin Users] falha ao publicar:', err);
+    return fail(m);
+  } finally {
+    commitInFlight = false;
   }
 }
 
+// Monta users/admins/removed do payload a partir da lista de trabalho. { error } se não dá pra publicar.
+function buildCommitPayload() {
+  const users = [];
+  for (const u of workingUsers) {
+    if (u._isDeleted) continue;
+    const hash = String(u.passwordHash || '');
+    // Hash vazio só vai junto com fromRequest (o backend preenche com o hash do pedido pendente)
+    if (!hash && !u.fromRequest) {
+      return { error: 'Usuário "' + u.username + '" está sem senha (hash vazio). Recarregue a página (Ctrl+Shift+R) e tente de novo.' };
+    }
+    const o = {
+      username: u.username,
+      passwordHash: hash,
+      fullName: u.fullName,
+      pages: Array.isArray(u.pages) ? u.pages.slice() : [],
+      regions: normalizeRegions(u.regions),
+    };
+    if (u.fromRequest) o.fromRequest = String(u.fromRequest);
+    users.push(o);
+  }
+  if (!users.some(u => lower(u.username) === SUPER_ADMIN)) {
+    return { error: 'usuário "fuss" não pode ser removido' };
+  }
+  const finalUsernames = new Set(users.map(u => lower(u.username)));
+  const admins = [...workingAdmins].filter(a => finalUsernames.has(a));
+  if (admins.indexOf(SUPER_ADMIN) < 0) admins.push(SUPER_ADMIN);
+  // removed = quem o admin tirou de propósito nesta sessão: removidos + nome antigo dos renomeados
+  const removed = [];
+  workingUsers.forEach(u => {
+    if (u._isNew || !u._origUsername) return;
+    const orig = lower(u._origUsername);
+    if ((u._isDeleted || orig !== lower(u.username)) && !finalUsernames.has(orig) && removed.indexOf(orig) < 0) {
+      removed.push(orig);
+    }
+  });
+  return { users, admins, removed };
+}
+
+// Confirmação do "Salvar e publicar" no lugar do botão (sem dialog nativo quando o kit de UI carregou).
+function confirmPublish(btn, summary) {
+  if (btn && window.UI && typeof window.UI.confirmInline === 'function') {
+    setSaveStatus('', 'Vai publicar ' + summary + ' — commita o auth.js no GitHub (Pages atualiza em 1–10 min). Confirme no botão.');
+    return window.UI.confirmInline(btn, { yes: 'Publicar', no: 'Cancelar', timeout: 10000 });
+  }
+  return Promise.resolve(confirm('Vai publicar ' + summary + '. Confirmar?\n\nIsso commita o auth.js no GitHub. GitHub Pages atualiza em 1–10 min.'));
+}
+
 function summarizeChanges() {
-  const added = workingUsers.filter(u => u._isNew && !u._isDeleted).length;
-  const edited = workingUsers.filter(u => u._isDirty && !u._isNew && !u._isDeleted).length;
+  const live = workingUsers.filter(u => !u._isDeleted);
+  const approvals = live.filter(u => u._isNew && u.fromRequest).length;
+  const added = live.filter(u => u._isNew && !u.fromRequest).length;
+  const edited = live.filter(u => u._isDirty && !u._isNew).length;
   const removed = workingUsers.filter(u => u._isDeleted && !u._isNew).length;
   const parts = [];
+  if (approvals) parts.push(approvals + (approvals === 1 ? ' aprovação' : ' aprovações'));
   if (added) parts.push(added + ' add');
   if (edited) parts.push(edited + ' edit');
   if (removed) parts.push(removed + ' remove');
   return parts.length ? parts.join(', ') : 'mudanças';
+}
+
+function setSaveStatus(kind, text) {
+  const statusEl = document.getElementById('save-status');
+  statusEl.className = 'save-status' + (kind ? ' ' + kind : '');
+  statusEl.textContent = text;
+}
+
+// =================================================================
+// Aprovar solicitação = adiciona na lista (hash vazio + fromRequest) e publica na hora
+// =================================================================
+async function approveAndPublish(ctx, d) {
+  const reqId = String(ctx.reqId);
+  const errEl = document.getElementById('modal-error');
+  const saveBtn = document.getElementById('modal-save-btn');
+  const entry = {
+    username: d.username,
+    fullName: d.fullName,
+    passwordHash: '',
+    fromRequest: reqId,
+    pages: d.pages,
+    regions: d.regions,
+    _isNew: true,
+  };
+  const adminAdded = d.isAdm && !workingAdmins.has(d.username);
+  workingUsers.push(entry);
+  if (d.isAdm) workingAdmins.add(d.username);
+  renderTable();
+  errEl.textContent = '';
+  saveBtn.disabled = true; saveBtn.textContent = 'Publicando...';
+  console.log('[Admin Users] aprovando solicitação', reqId, '→', d.username);
+
+  const result = await commitChanges({
+    skipConfirm: true,
+    quiet: true,
+    commitMessage: 'admin: aprova acesso de ' + d.username + ' (solicitação ' + reqId + ')',
+    notifyRequesters: d.notify,
+  });
+
+  if (result.ok) {
+    if (modalCtx === ctx) closeModal();
+    const approved = Array.isArray(result.res.approvedRequests) ? result.res.approvedRequests.map(String) : null;
+    // Avisos (ex.: e-mail de aprovação que falhou) já aparecem no toast do commitChanges —
+    // aqui não dá pra afirmar "com aviso por e-mail" se veio aviso.
+    const hasWarnings = backendWarnings(result.res).length > 0;
+    if (approved && approved.indexOf(reqId) < 0) {
+      toast('Usuário ' + d.username + ' publicado, mas a solicitação não voltou como aprovada — confira a lista', 'error');
+    } else {
+      toast('Acesso de ' + d.username + ' aprovado' + (d.notify && !hasWarnings ? ' (com aviso por e-mail)' : '') + '. Começa a funcionar em até 10 min.', 'success');
+      // Marca já na lista local: se a recarga abaixo falhar/atrasar, o card não fica "pendente" com o botão Aprovar
+      const r = findRequest(reqId);
+      if (r) {
+        r.status = 'approved'; r.finalUsername = d.username; r.finalPages = d.pages.slice(); r.finalRegions = d.regions.slice();
+        r.resolvedAt = new Date().toISOString(); r.resolvedBy = currentUser.username;
+      }
+      renderRequests();
+    }
+    loadAccessRequests();
+    return;
+  }
+
+  // Falhou: tira a aprovação pendente da lista pra um retry limpo
+  const i = workingUsers.indexOf(entry);
+  if (i >= 0) workingUsers.splice(i, 1);
+  if (adminAdded) workingAdmins.delete(d.username);
+  renderTable();
+  if (modalCtx === ctx) {
+    errEl.textContent = 'Não publicou: ' + result.error;
+    saveBtn.disabled = false; saveBtn.textContent = 'Aprovar e publicar';
+  }
+  loadAccessRequests();
+}
+
+// =================================================================
+// Solicitações de acesso (painel #requests)
+// =================================================================
+// POST pro Apps Script lendo a resposta (CORS não bloqueia a leitura) — sempre checar success.
+async function postJson(payload) {
+  const r = await fetch(CONFIG.scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify(payload),
+  });
+  const text = await r.text();
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw new Error('Resposta inválida do servidor' + (r.ok ? '' : ' (HTTP ' + r.status + ')'));
+  }
+}
+
+function findRequest(id) {
+  const k = String(id);
+  return (requestsData || []).find(r => String(r.id) === k) || null;
+}
+
+function pageLabelMap() {
+  const m = {};
+  getPortalPages().forEach(p => { m[p.href] = p.label; });
+  return m;
+}
+
+function pagesText(pages, labels) {
+  const list = Array.isArray(pages) ? pages : [];
+  const m = labels || pageLabelMap();
+  return list.map(p => m[lower(p)] || String(p)).join(', ');
+}
+
+function parseIso(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function relTime(iso) {
+  const d = parseIso(iso);
+  if (!d) return '';
+  const s = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (s < 60) return 'agora';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `há ${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `há ${h} h`;
+  const days = Math.floor(h / 24);
+  if (days === 1) return 'ontem';
+  if (days < 30) return `há ${days} dias`;
+  return d.toLocaleDateString('pt-BR');
+}
+
+function fullDate(iso) {
+  const d = parseIso(iso);
+  return d ? d.toLocaleString('pt-BR') : '';
+}
+
+async function loadAccessRequests() {
+  if (!currentUser) return;
+  // Já carregando (ex.: clicou Atualizar e logo depois aprovou): recarrega de novo no fim,
+  // senão a lista fica com a foto de ANTES da aprovação/recusa.
+  if (requestsLoading) { requestsReloadQueued = true; return; }
+  requestsLoading = true;
+  requestsReloadQueued = false;
+  const refreshBtn = document.getElementById('req-refresh');
+  if (refreshBtn) refreshBtn.disabled = true;
+  if (!requestsData) document.getElementById('requests-body').innerHTML = '<div class="req-state">Carregando solicitações…</div>';
+  try {
+    const res = await postJson({ type: 'getAccessRequests', actorUsername: currentUser.username });
+    if (!res || res.success !== true) {
+      let msg = (res && res.error) || 'Erro desconhecido';
+      if (/unknown type/i.test(msg)) msg += ' — o backend v6.00 já foi implantado (Nova versão)?';
+      throw new Error(msg);
+    }
+    requestsData = (Array.isArray(res.requests) ? res.requests : []).filter(r => r && r.id);
+    requestsError = null;
+    if (rejectOpenId && !requestsData.some(r => String(r.id) === rejectOpenId && r.status === 'pending')) rejectOpenId = null;
+    console.log('[Admin Users] solicitações carregadas:', requestsData.length,
+      '(pendentes: ' + requestsData.filter(r => r.status === 'pending').length + ')');
+  } catch (err) {
+    requestsError = (err && err.message) || String(err);
+    console.warn('[Admin Users] falha ao carregar solicitações:', err);
+  } finally {
+    requestsLoading = false;
+    if (refreshBtn) refreshBtn.disabled = false;
+  }
+  renderRequests();
+  // O e-mail de aviso linka pra admin-users.html#requests; o #app só aparece depois do login,
+  // então o navegador não rola sozinho.
+  if (!requestsScrolled) {
+    requestsScrolled = true;
+    if (location.hash === '#requests') {
+      const sec = document.getElementById('requests');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  if (requestsReloadQueued) { requestsReloadQueued = false; loadAccessRequests(); }
+}
+
+function renderRequests() {
+  const body = document.getElementById('requests-body');
+  const countEl = document.getElementById('req-count');
+  if (!body) return;
+  // Preserva o que já foi digitado na recusa aberta (o painel re-renderiza quando a tabela muda)
+  const noteEl = document.getElementById('req-reject-note');
+  const notifyEl = document.getElementById('req-reject-notify');
+  const draftCard = noteEl && noteEl.closest('[data-req-id]');
+  const draft = noteEl ? {
+    id: draftCard ? draftCard.getAttribute('data-req-id') : null,
+    note: noteEl.value,
+    notify: !!(notifyEl && notifyEl.checked),
+    focus: document.activeElement === noteEl,
+  } : null;
+
+  const list = requestsData || [];
+  const pending = list.filter(r => r.status === 'pending');
+  const resolved = list.filter(r => r.status === 'approved' || r.status === 'rejected');
+  if (countEl) {
+    countEl.textContent = requestsData ? String(pending.length) : '–';
+    countEl.classList.toggle('has', pending.length > 0);
+  }
+
+  const labels = pageLabelMap();
+  let html = '';
+  if (requestsError) {
+    html += `<div class="req-state error"><span>Não foi possível carregar as solicitações: ${escapeHtml(requestsError)}</span>`
+      + '<button type="button" class="icon-btn" data-req-retry="1">Tentar de novo</button></div>';
+  }
+  if (requestsData) {
+    html += pending.length
+      ? '<div class="req-list">' + pending.map(r => requestCardHtml(r, labels)).join('') + '</div>'
+      : '<div class="req-state">Nenhuma solicitação pendente</div>';
+    if (resolved.length) {
+      html += `<details class="req-resolved"${resolvedOpen ? ' open' : ''}>`
+        + '<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
+        + `Resolvidas (30 dias) · ${resolved.length}</summary>`
+        + resolved.map(r => resolvedRowHtml(r, labels)).join('')
+        + '</details>';
+    }
+  }
+  body.innerHTML = html;
+
+  const det = body.querySelector('details.req-resolved');
+  if (det) det.addEventListener('toggle', () => { resolvedOpen = det.open; });
+  if (draft && draft.id && draft.id === rejectOpenId) {
+    const n = document.getElementById('req-reject-note');
+    const c = document.getElementById('req-reject-notify');
+    if (n) n.value = draft.note;
+    if (c) c.checked = draft.notify;
+    if (n && draft.focus) n.focus();
+  }
+}
+
+// Card de uma solicitação pendente. TUDO que vem do pedido é input público → escapeHtml.
+function requestCardHtml(r, labels) {
+  const id = String(r.id);
+  const uname = lower(r.username);
+  const clash = usernameClash(uname);
+  const countries = (Array.isArray(r.countries) && r.countries.length)
+    ? r.countries.map(regionLabel).join(', ')
+    : 'Nenhum marcado (veria todos)';
+  const areas = pagesText(r.pages, labels) || '—';
+  const actions = (rejectOpenId === id)
+    ? rejectBoxHtml(id)
+    : `<div class="req-actions">
+        <button type="button" class="icon-btn danger" data-req-reject="${escapeHtml(id)}">Recusar</button>
+        <button type="button" class="btn btn-primary btn-sm" data-req-approve="${escapeHtml(id)}">Aprovar…</button>
+      </div>`;
+  return `<article class="req-item" data-req-id="${escapeHtml(id)}">
+    <div class="req-top">
+      <div style="min-width:0;">
+        <div class="req-name">${escapeHtml(r.fullName || '(sem nome)')}</div>
+        <div class="req-sub">${escapeHtml(r.email || '')}${r.team ? ' · ' + escapeHtml(r.team) : ''}</div>
+      </div>
+      <div class="req-when" title="${escapeHtml(fullDate(r.createdAt))}">${escapeHtml(relTime(r.createdAt))} · <span class="req-id">${escapeHtml(id)}</span></div>
+    </div>
+    <dl class="req-grid">
+      <dt>Username</dt><dd><span class="user-username">${escapeHtml(uname || '—')}</span></dd>
+      <dt>Países</dt><dd>${escapeHtml(countries)}</dd>
+      <dt>Áreas</dt><dd>${escapeHtml(areas)}</dd>
+      <dt>Motivo</dt><dd class="req-reason">${escapeHtml(r.reason || '—')}</dd>
+    </dl>
+    ${clash ? `<div class="req-warn">Já existe um usuário "${escapeHtml(uname)}" — troque o username ao aprovar.</div>` : ''}
+    ${actions}
+  </article>`;
+}
+
+// Área de recusa inline (sem window.confirm — trava a automação do QA)
+function rejectBoxHtml(id) {
+  const dis = rejectBusy ? ' disabled' : '';
+  return `<div class="req-reject">
+    <label for="req-reject-note">Motivo da recusa (opcional — vai no e-mail se avisar)</label>
+    <textarea id="req-reject-note" maxlength="500" placeholder="ex: peça o acesso pelo seu coordenador"${dis}></textarea>
+    <div class="req-reject-actions">
+      <label class="req-check"><input type="checkbox" id="req-reject-notify"${dis}> Avisar por e-mail</label>
+      <button type="button" class="btn btn-ghost btn-sm" data-req-reject-cancel="1"${dis}>Cancelar</button>
+      <button type="button" class="btn btn-danger btn-sm" data-req-reject-confirm="${escapeHtml(id)}"${dis}>${rejectBusy ? 'Recusando…' : 'Confirmar recusa'}</button>
+      <div class="req-inline-error" id="req-reject-error">${escapeHtml(rejectError || '')}</div>
+    </div>
+  </div>`;
+}
+
+function resolvedRowHtml(r, labels) {
+  const ok = r.status === 'approved';
+  let detail = '';
+  if (ok) {
+    const pages = pagesText(r.finalPages, labels);
+    detail = `Login <span class="user-username">${escapeHtml(r.finalUsername || r.username || '')}</span>`
+      + ` · ${escapeHtml(pages || 'sem restrição de páginas')} · ${escapeHtml(regionsText(r.finalRegions))}`;
+  } else if (r.note) {
+    detail = 'Motivo: ' + escapeHtml(r.note);
+  }
+  return `<div class="req-res-row">
+    <span class="badge ${ok ? 'badge-new' : 'badge-err'}">${ok ? 'Aprovada' : 'Recusada'}</span>
+    <span class="req-res-name">${escapeHtml(r.fullName || '(sem nome)')}</span>
+    <span class="req-sub">${escapeHtml(r.email || '')}</span>
+    <span class="req-when" title="${escapeHtml(fullDate(r.resolvedAt))}">${escapeHtml(relTime(r.resolvedAt))}${r.resolvedBy ? ' · por ' + escapeHtml(r.resolvedBy) : ''}</span>
+    ${detail ? `<div class="req-res-detail">${detail}</div>` : ''}
+  </div>`;
+}
+
+// Listener único (delegado) do painel — ids vêm de data-*, nunca de onclick montado com input público.
+function setupRequestsPanel() {
+  const body = document.getElementById('requests-body');
+  if (!body || body.dataset.wired) return;
+  body.dataset.wired = '1';
+  body.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t || t.disabled) return;
+    if (t.dataset.reqRetry) { loadAccessRequests(); return; }
+    if (t.dataset.reqApprove) { openApproveModal(t.dataset.reqApprove); return; }
+    if (t.dataset.reqReject) {
+      if (rejectBusy) return;
+      rejectOpenId = t.dataset.reqReject;
+      rejectError = '';
+      renderRequests();
+      const n = document.getElementById('req-reject-note');
+      if (n) n.focus();
+      return;
+    }
+    if (t.dataset.reqRejectCancel) { rejectOpenId = null; rejectError = ''; renderRequests(); return; }
+    if (t.dataset.reqRejectConfirm) { rejectRequest(t.dataset.reqRejectConfirm); }
+  });
+}
+
+async function rejectRequest(id) {
+  if (rejectBusy || !currentUser) return;
+  const noteEl = document.getElementById('req-reject-note');
+  const notifyEl = document.getElementById('req-reject-notify');
+  const note = noteEl ? noteEl.value.trim() : '';
+  const notify = !!(notifyEl && notifyEl.checked);
+  rejectBusy = true;
+  rejectError = '';
+  renderRequests();
+  try {
+    const res = await postJson({
+      type: 'resolveAccessRequest',
+      actorUsername: currentUser.username,
+      id: String(id),
+      action: 'reject',
+      note: note,
+      notify: notify,
+    });
+    if (!res || res.success !== true) throw new Error((res && res.error) || 'Erro desconhecido');
+    console.log('[Admin Users] solicitação recusada:', id, notify ? '(com e-mail)' : '(sem e-mail)');
+    rejectBusy = false;
+    rejectOpenId = null;
+    const r = findRequest(id);
+    if (r) { r.status = 'rejected'; r.note = note; r.resolvedAt = new Date().toISOString(); r.resolvedBy = currentUser.username; }
+    renderRequests();
+    // O backend responde success:true mesmo se o e-mail falhou (notified:false + warnings)
+    const mailFailed = notify && res.notified !== true;
+    if (mailFailed) {
+      const w = backendWarnings(res);
+      toast('Solicitação recusada, mas o e-mail pra pessoa NÃO foi enviado' + (w.length ? ': ' + w.join(' · ') : ''), 'error');
+    } else {
+      toast('Solicitação recusada' + (notify ? ' (com aviso por e-mail)' : ''), 'success');
+    }
+    loadAccessRequests();
+  } catch (err) {
+    const m = (err && err.message) || String(err);
+    rejectBusy = false;
+    rejectError = 'Não recusou: ' + m;
+    renderRequests();
+    toast('Erro ao recusar: ' + m, 'error');
+    console.warn('[Admin Users] falha ao recusar solicitação:', err);
+  }
 }
 
 function clearStatus() {

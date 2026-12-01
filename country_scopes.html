@@ -6,11 +6,11 @@
 <title>Country Scopes · Aceolution LATAM</title>
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
 <!-- Config centralizada de usuários (USERS, ADMIN_USERNAMES, sha256, validateLogin) -->
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
+<script src="/common.js?v=20261201v600"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -623,6 +623,14 @@
     .tb-sep { display: none; }
   }
 
+  /* v6.00: região do usuário — aviso "Mostrando só: …" e estado vazio (só existem no DOM com região) */
+  .cs-region-note { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+  .cs-region-empty {
+    padding: 48px 20px; text-align: center;
+    font-size: 14px; line-height: 1.5; color: var(--c-text-muted);
+    background: var(--c-surface); border: 1px dashed var(--c-border-strong); border-radius: 14px;
+  }
+
 </style>
 
 </head>
@@ -752,22 +760,27 @@ function startApp(user) {
       localStorage.setItem('preferredLang', newLang);
       applyI18n();
       renderTabs();
+      renderRegionEmpty();
     },
     onRefresh: () => {
       // Limpa cache (em memória + localStorage) e recarrega o país atual
       state.cache = {};
       if (typeof clearDataCache === 'function') clearDataCache();
-      loadCountry(state.country);
+      if (state.country) loadCountry(state.country);
     },
   });
   document.getElementById('app-content').style.display = '';
+  // v6.00: aba padrão = 1º país da região do usuário (sem região: AR, como sempre)
+  const vis = visibleCountries();
+  if (!vis.some(c => c.code === state.country)) state.country = vis.length ? vis[0].code : null;
   applyI18n();
   renderTabs();
   const monthInput = document.getElementById('scope-month');
   monthInput.value = state.month;
   monthInput.addEventListener('change', () => onMonthChange(monthInput.value));
   document.getElementById('sel-filter').addEventListener('keydown', (e) => { if (e.key === 'Enter') selectByFilter(); });
-  loadCountry(state.country);
+  if (state.country) loadCountry(state.country);
+  else renderRegionEmpty();
   if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
 }
 
@@ -893,6 +906,7 @@ const I18N = {
     pdfShared: 'Áreas com mais de um motorista (sequência)',
     pdfMapCaption: 'Áreas atribuídas no mês — contorno na cor do motorista',
     fetchError: 'Erro ao carregar dados',
+    regionEmpty: 'Nenhum dos países desta página está na sua região.',
   },
   es: {
     brandSub: 'Country Scopes',
@@ -994,6 +1008,7 @@ const I18N = {
     pdfShared: 'Áreas con más de un conductor (secuencia)',
     pdfMapCaption: 'Áreas asignadas en el mes — contorno en el color del conductor',
     fetchError: 'Error al cargar datos',
+    regionEmpty: 'Ninguno de los países de esta página está en tu región.',
   },
   en: {
     brandSub: 'Country Scopes',
@@ -1095,6 +1110,7 @@ const I18N = {
     pdfShared: 'Areas with more than one driver (sequence)',
     pdfMapCaption: 'Areas assigned this month — outline in the driver color',
     fetchError: 'Error loading data',
+    regionEmpty: 'None of the countries on this page are in your region.',
   },
 };
 
@@ -1159,21 +1175,60 @@ function initMap() {
 function renderTabs() {
   const tabs = document.getElementById('country-tabs');
   tabs.innerHTML = '';
-  CONFIG.countries.forEach(c => {
+  const list = visibleCountries();
+  list.forEach(c => {
     const btn = document.createElement('button');
     btn.className = 'country-tab' + (c.code === state.country ? ' active' : '');
     btn.innerHTML = `<span class="flag">${c.flag}</span> ${c.name}`;
     btn.addEventListener('click', () => switchCountry(c.code));
     tabs.appendChild(btn);
   });
+  tabs.style.display = list.length ? '' : 'none';   // v6.00: região sem AR/CO → sem a pílula vazia
+  renderRegionNote();
+}
+
+// =================================================================
+// v6.00: região do usuário (common.js → regions do auth.js). Conveniência, não segurança.
+// Sem região: visibleCountries() === CONFIG.countries e nada muda.
+// =================================================================
+function visibleCountries() {
+  return (typeof svFilterByRegion === 'function') ? svFilterByRegion(CONFIG.countries, c => c.name) : CONFIG.countries;
+}
+function regionRestricted() {
+  return typeof svAllowedCountries === 'function' && !!svAllowedCountries();
+}
+// "Mostrando só: …" depois das abas. Só entra no DOM quando há região.
+function renderRegionNote() {
+  const old = document.getElementById('cs-region-note');
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  if (!html) { if (old) old.remove(); return; }
+  if (old) { old.innerHTML = html; return; }
+  const tabs = document.getElementById('country-tabs');
+  if (tabs) tabs.insertAdjacentHTML('afterend', `<span class="cs-region-note" id="cs-region-note">${html}</span>`);
+}
+// Região sem nenhum país desta página (só AR/CO): esconde mapa/stats/ações e mostra uma mensagem.
+function renderRegionEmpty() {
+  if (state.country || !regionRestricted()) return;
+  ['stats-row', 'map-wrapper'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  document.querySelectorAll('.map-legend, .scope-toolbar').forEach(el => { el.style.display = 'none'; });
+  let box = document.getElementById('cs-region-empty');
+  if (!box) {
+    const head = document.querySelector('.cs-head');
+    if (!head) return;
+    head.insertAdjacentHTML('afterend', '<div class="cs-region-empty" id="cs-region-empty"></div>');
+    box = document.getElementById('cs-region-empty');
+  }
+  box.textContent = t('regionEmpty');
+  console.log('[CountryScopes Region] nenhum país da região nesta página');
 }
 
 async function switchCountry(code) {
   if (code === state.country && state.cache[code]) return;
   if (state.selectMode) toggleSelectMode(false);
   state.country = code;
+  const list = visibleCountries();
   document.querySelectorAll('.country-tab').forEach((b, i) => {
-    b.classList.toggle('active', CONFIG.countries[i].code === code);
+    b.classList.toggle('active', !!list[i] && list[i].code === code);
   });
   await loadCountry(code);
 }
@@ -1201,6 +1256,8 @@ async function loadCountry(code) {
 
       const countryName = (CONFIG.countries.find(c => c.code === code) || {}).name || '';
       const allDrivers = driversRes.drivers || [];
+      // v6.00: lista inteira (findDriver acha nome/cidade de quem já tem atribuição, mesmo fora da
+      // região); o recorte por região é só no dropdown (populateDriverSelect)
       state.allDrivers = allDrivers;
 
       // Merge GeoJSON com scope atualizado (overrides status/km/lastComputed)
@@ -1966,7 +2023,9 @@ function populateDriverSelect(selectedEmail) {
   const sel = document.getElementById('asg-driver');
   if (!sel) return;
   const countryName = ((CONFIG.countries.find(c => c.code === state.country) || {}).name || '').toLowerCase();
-  const all = (state.allDrivers || []).filter(d => d.email);
+  // v6.00: dropdown (optgroups) só com os países da região do usuário (sem região → a mesma lista)
+  const inRegion = (typeof svFilterByRegion === 'function') ? svFilterByRegion(state.allDrivers || [], d => d.country) : (state.allDrivers || []);
+  const all = inRegion.filter(d => d.email);
   const rank = d => String(d.country || '').toLowerCase() === countryName ? 0 : 1;
   const sorted = all.slice().sort((a, b) =>
     rank(a) - rank(b)

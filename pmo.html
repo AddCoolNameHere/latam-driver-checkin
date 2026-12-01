@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex, nofollow">
 <title>PMO Hub · LATAM · Aceolution</title>
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
-<script src="/auth.js?v=20261117b"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
+<script src="/common.js?v=20261201v600"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -55,6 +55,8 @@
     margin-top: 4px;
   }
   .page-head-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  /* v6.00: aviso "Mostrando só: …" (região do usuário) — só existe no DOM quando há região */
+  .pmo-region-note { margin-top: 8px; display: flex; min-width: 0; }
 
   /* Botão "outline" do shadcn (Dashboard / atualizar) */
   .nav-link {
@@ -991,6 +993,7 @@ function setLang(lang) {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
+  renderRegionNote();
   // Re-render lista pra atualizar labels das categorias
   renderCommentsList();
 }
@@ -1013,7 +1016,45 @@ let state = {
   selectedDriver: null,    // { name, email, country }
   selectedCategory: null,  // 'accident' | 'conduct' | 'vehicle' | 'note' | 'positive'
   comments: [],
+  countryByEmail: {},      // v6.00: email → país (todos os motoristas), pra nota antiga sem país
 };
+
+// ================================================================
+// v6.00: região do usuário (regions no auth.js, via common.js).
+// Conveniência, não segurança. Sem região: tudo exatamente como antes.
+// ================================================================
+
+function regionRestricted() {
+  return typeof svAllowedCountries === 'function' && typeof svCountryAllowed === 'function' && !!svAllowedCountries();
+}
+// Tira do {país: [motoristas]} os países fora da região (dropdown com optgroup + filtro seguem).
+function regionDriversByCountry(byCountry) {
+  if (!regionRestricted() || !byCountry || typeof byCountry !== 'object' || Array.isArray(byCountry)) return byCountry;
+  const out = {};
+  state.countryByEmail = {};
+  Object.keys(byCountry).forEach(c => {
+    (byCountry[c] || []).forEach(d => {
+      if (d && d.email) state.countryByEmail[String(d.email).toLowerCase()] = d.country || c;
+    });
+    if (svCountryAllowed(c)) out[c] = byCountry[c];
+  });
+  console.log('[PMO Region] países no dropdown:', Object.keys(out).join(', ') || '(nenhum)');
+  return out;
+}
+// Notas só de motoristas da região. Nota sem país usa o país do motorista (por email).
+function regionComments(list) {
+  if (!regionRestricted()) return list;
+  return list.filter(c => svCountryAllowed(c.country || state.countryByEmail[String(c.driverEmail || '').toLowerCase()] || ''));
+}
+// "Mostrando só: …" embaixo do subtítulo. Só entra no DOM quando há região.
+function renderRegionNote() {
+  const old = document.getElementById('pmo-region-note');
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  if (!html) { if (old) old.remove(); return; }
+  if (old) { old.innerHTML = html; return; }
+  const host = document.querySelector('.page-head-text');
+  if (host) host.insertAdjacentHTML('beforeend', `<div class="pmo-region-note" id="pmo-region-note">${html}</div>`);
+}
 
 // ================================================================
 // Tabs
@@ -1055,9 +1096,11 @@ async function loadDrivers() {
       ? await cachedFetch(url, 600)
       : await fetch(url).then(r => r.json());
     if (res.success && res.drivers) {
-      state.driversByCountry = canonDriversByCountry(res.drivers);
+      state.driversByCountry = regionDriversByCountry(canonDriversByCountry(res.drivers));
       populateDriverSelect();
       populateFilterDriverSelect();
+      // v6.00: notas sem país dependem do país do motorista → refiltra se já chegaram
+      if (regionRestricted() && state.comments.length) renderCommentsList();
     } else {
       select.innerHTML = '<option>' + t('errorLoad') + '</option>';
     }
@@ -1256,7 +1299,7 @@ function renderCommentsList() {
   const filterDriver = document.getElementById('filter-driver').value;
   const filterCat = document.getElementById('filter-cat').value;
 
-  let filtered = state.comments;
+  let filtered = regionComments(state.comments);
   if (filterDriver) {
     filtered = filtered.filter(c => (c.driverEmail || '').toLowerCase() === filterDriver.toLowerCase());
   }
@@ -1363,6 +1406,7 @@ document.addEventListener('DOMContentLoaded', () => {
     sub: 'Acesso interno',
     onSuccess: () => {
       applyI18n();
+      renderRegionNote();
       loadSavedAuthor();
       loadDrivers();
       loadComments();

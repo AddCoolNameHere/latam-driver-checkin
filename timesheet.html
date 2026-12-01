@@ -8,10 +8,10 @@
 <meta name="robots" content="noindex, nofollow">
 <!-- Shell compartilhado: auth + login (common) + tema salvo/toggleTheme (theme.js) + tokens/fonte Geist (theme.css).
      A sidebar vem do sv-shell.js (fim do body), igual às outras páginas admin. -->
-<script src="/auth.js?v=20261117b"></script>
-<script src="/common.js?v=20261015ui"></script>
+<script src="/auth.js?v=20261201v600"></script>
+<script src="/common.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
 :root {
   --c-primary:#2C5282; --c-primary-dark:#1A365D; --c-accent:#4A9FE0;
@@ -428,6 +428,7 @@ const I18N = {
     thDriver:'Motorista', thCountry:'País', thHours:'Horas', thTs:'Timesheet', thRate:'Valor/h',
     thBase:'Base', thReimb:'Reimbursement', thDed:'Deductions', thTotal:'Total',
     loading:'Carregando…', empty:'Nenhum motorista na quinzena', error:'Erro ao carregar',
+    emptyRegion:'Nenhum motorista dos seus países na quinzena',
     cached:'Dados do cache · clica em atualizar', fresh:'Dados atualizados',
     srcFill:'sem check-in', srcCheckin:'check-in', gap:'gap',
     addExtra:'Valor extra', noEmail:'—',
@@ -463,6 +464,7 @@ const I18N = {
     thDriver:'Conductor', thCountry:'País', thHours:'Horas', thTs:'Timesheet', thRate:'Valor/h',
     thBase:'Base', thReimb:'Reimbursement', thDed:'Deductions', thTotal:'Total',
     loading:'Cargando…', empty:'Sin conductores en la quincena', error:'Error al cargar',
+    emptyRegion:'Sin conductores de tus países en la quincena',
     cached:'Datos en caché · clic en actualizar', fresh:'Datos actualizados',
     srcFill:'sin check-in', srcCheckin:'check-in', gap:'gap',
     addExtra:'Valor extra', noEmail:'—',
@@ -498,6 +500,7 @@ const I18N = {
     thDriver:'Driver', thCountry:'Country', thHours:'Hours', thTs:'Timesheet', thRate:'Rate',
     thBase:'Base', thReimb:'Reimbursement', thDed:'Deductions', thTotal:'Total',
     loading:'Loading…', empty:'No drivers this biweekly', error:'Loading error',
+    emptyRegion:'No drivers from your countries this biweekly',
     cached:'Cached data · click refresh', fresh:'Fresh data',
     srcFill:'no check-in', srcCheckin:'check-in', gap:'gap',
     addExtra:'Adjustment', noEmail:'—',
@@ -535,6 +538,7 @@ let isSuperAdmin = false;
 let state = {
   period:{ start:'', end:'' },
   drivers:[], filtered:[], adjustments:[],
+  allDrivers:[],         // v6.00: lista ANTES do filtro de região (só pro "Sincronizar com a ACE", ação do admin)
   overrides:{},          // driverKey -> horas editadas
   aceTabs:[], fromCache:false,
 };
@@ -625,9 +629,25 @@ function applyI18n() {
   const fc = document.getElementById('f-country'); if (fc.options.length) fc.options[0].textContent = i.allCountries;
   document.documentElement.lang = currentLang;
   updateNote();
+  renderRegionNote();
   if (state.drivers.length) render();
 }
 function updateNote() { document.getElementById('pb-note').textContent = t().note; }
+// v6.00: aviso "Mostrando só: Brasil, Argentina" ao lado do filtro de país — só pra quem tem região
+// no auth.js (svRegionNoteHtml devolve '' sem região → nada é inserido e o layout fica igual).
+function renderRegionNote() {
+  const html = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  let el = document.getElementById('ts-region-note');
+  if (!html) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('span');
+    el.id = 'ts-region-note';
+    el.style.cssText = 'display:inline-flex;min-width:0;max-width:100%;';
+    const fc = document.getElementById('f-country');
+    fc.parentNode.insertBefore(el, fc.nextSibling);
+  }
+  el.innerHTML = html;
+}
 
 /* ================= Render ================= */
 function applyFilters() {
@@ -734,9 +754,13 @@ async function loadData(forceRefresh) {
     let list = Array.isArray(res.drivers) ? res.drivers : [];
     list = list.filter(d => EXCLUDE_NAMES.indexOf(nkey(d.name)) < 0);
     list.forEach(d => { if (d && d.country) d.country = canonCountry(d.country); });
+    // v6.00: região do usuário (auth.js) — tabela, filtro de país, KPIs e CSV só com os países dele.
+    // Sem região o svFilterByRegion devolve a MESMA lista (nada muda). A ACE continua com a lista inteira.
+    state.allDrivers = list;
+    if (typeof svFilterByRegion === 'function') list = svFilterByRegion(list, d => d.country);
     state.drivers = list;
     if (!forceRefresh) state.overrides = {};   // reset edições ao trocar período
-    if (!state.drivers.length) { showState(t().empty); return; }
+    if (!state.drivers.length) { showState(state.allDrivers.length ? t().emptyRegion : t().empty); return; }
     await loadAdjustments(forceRefresh);
     buildFilters();
     hideState();
@@ -882,7 +906,8 @@ function aceRows() {
   // horas FINAIS (após edições) + reembolso/desconto por nome, só quem tem nome.
   // ded é negativo no nosso sistema → mando o abs (a ACE subtrai a Deduction).
   // EUA/Canadá ficam fora (a ACE é só LATAM; eles apareciam como "não estão na aba").
-  return state.drivers.filter(d => d.name && !isNorthAmerica(d.country)).map(d => {
+  // v6.00: allDrivers = lista sem o filtro de região → o que vai pra ACE não muda com a região do usuário.
+  return state.allDrivers.filter(d => d.name && !isNorthAmerica(d.country)).map(d => {
     const r = computeRow(d);
     return { name: d.name, hours: r.hours, reimb: r.reimb, ded: Math.abs(r.ded) };
   });
@@ -890,7 +915,7 @@ function aceRows() {
 function updateAceNaNote() {
   const el = document.getElementById('ace-na-note');
   if (!el) return;
-  const n = state.drivers.filter(d => d.name && isNorthAmerica(d.country)).length;
+  const n = state.allDrivers.filter(d => d.name && isNorthAmerica(d.country)).length;
   el.hidden = !n;
   if (!n) { el.innerHTML = ''; return; }
   const i = t();

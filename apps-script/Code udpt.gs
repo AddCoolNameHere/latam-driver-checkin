@@ -330,7 +330,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v5.99',   // v5.99: relatórios NA (10h30 NJ) + não-campo fora da operação + correção automática da planilha dos EUA + dedupe HR Global + payroll NA (valor da HR Global, sem autofill antes do início) + ACE sem NA + cache do portal + Ramp robusto · v5.98: América do Norte — RH lido da "Mastersheet RH" (LATAM + NA, cópia automática) + VID fixo + NA nos relatórios/folha/payroll + inativos NA na HR Global + rota POST do Plano 2027 (mapas/decisões)
+        version: 'v6.00',   // v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -343,6 +343,7 @@ function doGet(e) {
                     'POST analyzeDriver', 'POST saveVehicleIssue', 'POST assetWeekly',
                     'POST savePMONote', 'POST editPMONote', 'POST deletePMONote',
                     'POST submitArgentinaCash', 'POST submitDriverDocs', 'POST updateAuthUsers',
+                    'POST requestAccess', 'POST getAccessRequests', 'POST resolveAccessRequest',
                     'previewDailyReport', 'previewNaDailyReport', 'previewNaWeeklyReport',
                     'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'writeAceHours', 'POST writeAceHoursManual',
                     'getPayrollAdjustments', 'POST savePayrollAdjustment', 'POST deletePayrollAdjustment',
@@ -716,6 +717,17 @@ function doPost(e) {
     // e caíam no "Unknown type" (salvar mapa/decisão nunca funcionou no ar). Agora: qualquer tipo com Plan2027 no nome.
     if (/^[a-z]+Plan2027[A-Za-z]*$/.test(String(data.type || ''))) {
       return jsonResponse(plan2027Dispatch_(data));
+    }
+    // v6.00: solicitação de acesso ao portal (request-access.html) — PÚBLICO; planilha própria, NUNCA a Mastersheet
+    if (data.type === 'requestAccess') {
+      return jsonResponse(requestAccess_(data));
+    }
+    // v6.00: fila de solicitações no admin-users.html (#requests) — só super admin
+    if (data.type === 'getAccessRequests' || data.type === 'resolveAccessRequest') {
+      if (!isSuperAdminBackend_(data.actorUsername)) {
+        return jsonResponse({ success: false, error: 'Permissão negada. Apenas o super admin pode ver/resolver solicitações de acesso.' });
+      }
+      return jsonResponse(data.type === 'getAccessRequests' ? getAccessRequests_(data) : resolveAccessRequest_(data));
     }
 
     ensureSheetsExist();
@@ -12765,6 +12777,11 @@ function isSuperAdminBackend_(username) {
  *          actorUsername, commitMessage? } e commita novo auth.js no GitHub.
  * v5.50: `pages` (opcional) = lista de páginas .html que um usuário RESTRITO pode
  *        acessar (ex: ['ops-map.html']). Vazio/ausente = acesso normal (tiers).
+ * v6.00: `regions` (opcional) = países que o user vê (nome canônico; validado/normalizado).
+ *        `fromRequest` (opcional) = id da solicitação de acesso; senha vazia → backend usa
+ *        o hash da solicitação pendente. Body pode ter `notifyRequesters` (default true) e
+ *        `removed` (usernames apagados de propósito → liga o merge à prova de auth.js velho).
+ *        Ver accessReqPrepareAuthUsers_ / accessReqMergeServerUsers_ / accessReqAfterCommit_.
  *
  * Requer no Script Properties:
  *   - GITHUB_TOKEN  (Personal Access Token com contents:write no repo)
@@ -12772,6 +12789,12 @@ function isSuperAdminBackend_(username) {
  *   - GITHUB_BRANCH (opcional, default: main)
  */
 function updateAuthUsersHandler_(data) {
+  // ---- v6.00: fromRequest (hash da solicitação) + regions validadas; data.users vira cópia limpa ----
+  const accPrep = accessReqPrepareAuthUsers_(data);
+  if (accPrep.error) {
+    return { success: false, error: accPrep.error };
+  }
+
   // ---- Validações ----
   if (!Array.isArray(data.users) || data.users.length === 0) {
     return { success: false, error: 'Lista de users vazia ou inválida' };
@@ -12837,6 +12860,7 @@ function updateAuthUsersHandler_(data) {
 
   // ---- 1. Buscar SHA do arquivo atual ----
   let currentSha;
+  let ghFile = null;   // v6.00: o conteúdo atual também serve pro merge (accessReqMergeServerUsers_)
   try {
     const getRes = UrlFetchApp.fetch(apiUrl + '?ref=' + encodeURIComponent(branch), {
       method: 'get',
@@ -12851,10 +12875,31 @@ function updateAuthUsersHandler_(data) {
                getRes.getContentText().substring(0, 250),
       };
     }
-    currentSha = JSON.parse(getRes.getContentText()).sha;
+    ghFile = JSON.parse(getRes.getContentText());
+    currentSha = ghFile.sha;
   } catch (err) {
     return { success: false, error: 'Erro de rede ao buscar auth.js: ' + err.toString() };
   }
+
+  // ---- 1a. v6.00: aprovação com username que JÁ existe no auth.js atual (painel carregou um
+  // auth.js velho do cache) → recusa, senão a senha da pessoa nova sobrescreveria a conta antiga
+  if (accPrep.approvals && accPrep.approvals.length) {
+    let srvNames = null;
+    try {
+      const b64 = String((ghFile && ghFile.content) || '').replace(/\s+/g, '');
+      if (b64) srvNames = parseAuthJsUsers_(Utilities.newBlob(Utilities.base64Decode(b64)).getDataAsString('UTF-8'))
+        .map(function (u) { return String(u.username || '').toLowerCase().trim(); });
+    } catch (e) { Logger.log('[Access Requests] ⚠ não li o auth.js atual pra conferir username da aprovação: ' + e); }
+    const clash = srvNames ? accPrep.approvals.find(function (a) { return srvNames.indexOf(a.username) >= 0; }) : null;
+    if (clash) {
+      return { success: false, code: 'USERNAME_TAKEN',
+        error: 'O usuário "' + clash.username + '" já existe no auth.js publicado (o painel estava com uma versão antiga). ' +
+               'Recarregue a página e aprove a solicitação ' + clash.id + ' com outro username.' };
+    }
+  }
+
+  // ---- 1b. v6.00: merge à prova de auth.js velho (só quando o painel manda `removed`) ----
+  const accMerge = accessReqMergeServerUsers_(data, ghFile);
 
   // ---- 2. Montar novo conteúdo do auth.js ----
   const newContent = buildAuthJsContent_(data.users, data.admins);
@@ -12864,6 +12909,7 @@ function updateAuthUsersHandler_(data) {
   const commitMsg = String(data.commitMessage || '').trim()
     || ('admin: atualiza auth.js via painel (' +
         new Date().toISOString().substring(0, 10) + ')');
+  let committed;
   try {
     const putRes = UrlFetchApp.fetch(apiUrl, {
       method: 'put',
@@ -12886,7 +12932,7 @@ function updateAuthUsersHandler_(data) {
       };
     }
     const commit = JSON.parse(putRes.getContentText());
-    return {
+    committed = {
       success: true,
       message: 'auth.js commitado. GitHub Pages atualiza em 1-10min — force Ctrl+Shift+R depois.',
       commitSha: commit.commit && commit.commit.sha,
@@ -12894,6 +12940,18 @@ function updateAuthUsersHandler_(data) {
     };
   } catch (err) {
     return { success: false, error: 'Erro de rede ao commitar: ' + err.toString() };
+  }
+
+  // ---- 4. v6.00: solicitações aprovadas (planilha + e-mail). Falha aqui vira aviso, nunca erro: o commit já foi ----
+  try {
+    return accessReqAfterCommit_(data, accPrep, accMerge, committed);
+  } catch (err) {
+    Logger.log('[Access Requests] ⚠ pós-commit falhou: ' + (err && err.stack || err));
+    committed.approvedRequests = [];
+    committed.resolvedUsers = accPrep.resolvedUsers || [];
+    committed.keptFromServer = accMerge.kept || [];
+    committed.warnings = ['auth.js commitado, mas o pós-commit das solicitações falhou: ' + String(err && err.message || err)];
+    return committed;
   }
 }
 
@@ -12908,11 +12966,18 @@ function buildAuthJsContent_(users, admins) {
       var ps = u.pages.map(function(p){ return JSON.stringify(String(p).toLowerCase().trim()); }).join(', ');
       pagesLine = '    pages: [' + ps + '],\n';
     }
+    // v6.00: regions (opcional) = países que a pessoa vê no mapa/listas; vazio = todos
+    var regionsLine = '';
+    if (Array.isArray(u.regions) && u.regions.length) {
+      var rs = u.regions.map(function(r){ return JSON.stringify(String(r).trim()); }).join(', ');
+      regionsLine = '    regions: [' + rs + '],\n';
+    }
     return '  {\n' +
            '    username: ' + JSON.stringify(String(u.username).toLowerCase().trim()) + ',\n' +
            '    passwordHash: ' + JSON.stringify(String(u.passwordHash).toLowerCase().trim()) + ',\n' +
            '    fullName: ' + JSON.stringify(String(u.fullName).trim()) + ',\n' +
            pagesLine +
+           regionsLine +
            '  },';
   }).join('\n');
 
@@ -13002,6 +13067,16 @@ function buildAuthJsContent_(users, admins) {
     '}',
     '',
     '// ----------------------------------------------------------------',
+    '// HELPER: países que o usuário vê (região). Array de nomes de país ou null = vê todos.',
+    '// Não é segurança: só tira do mapa/listas os países que a pessoa não usa (common.js).',
+    '// ----------------------------------------------------------------',
+    'function userRegions(username) {',
+    '  if (!username) return null;',
+    '  const u = USERS.find(x => x.username.toLowerCase() === String(username).toLowerCase());',
+    '  return (u && Array.isArray(u.regions) && u.regions.length) ? u.regions.slice() : null;',
+    '}',
+    '',
+    '// ----------------------------------------------------------------',
     '// SESSION: SSO cross-page via localStorage (8h TTL)',
     '// ----------------------------------------------------------------',
     'const SESSION_KEY = \'aceolution_latam_session\';',
@@ -13039,6 +13114,961 @@ function buildAuthJsContent_(users, admins) {
     '}',
     '',
   ].join('\n');
+}
+
+
+// ================================================================
+// v6.00: SOLICITAÇÃO DE ACESSO AO PORTAL + REGIÕES POR USUÁRIO
+//
+// Fluxo:
+//   1. request-access.html (PÚBLICA) → POST requestAccess: a pessoa pede login
+//      (nome, e-mail, time, usuário, senha JÁ em SHA-256, países, áreas, motivo).
+//      Vai pra uma planilha PRÓPRIA ("Portal LATAM — Solicitações de acesso", id em
+//      ACCESS_REQUESTS_SPREADSHEET_ID) — NUNCA a Mastersheet — e o super admin recebe
+//      e-mail (Script Property ACCESS_REQUEST_NOTIFY; vazio = EMAIL_CONFIG.recipients).
+//   2. admin-users.html (#requests) → POST getAccessRequests: pendentes + resolvidas
+//      nos últimos 30 dias. NUNCA devolve o hash da senha.
+//   3. Aprovar = o admin põe a pessoa na lista (páginas + regiões) e clica "Salvar e
+//      publicar" → updateAuthUsers com fromRequest:'<id>' e senha vazia (o backend pega
+//      o hash da solicitação). Depois do commit a solicitação vira approved, o hash some
+//      da planilha e a pessoa recebe e-mail no idioma dela.
+//      Recusar = POST resolveAccessRequest {action:'reject', note, notify}.
+//   4. regions (nome canônico em inglês) vão pro auth.js; o common.js filtra mapa/listas.
+//      Conveniência, não segurança.
+//
+// Proteções: honeypot (website), validação de tudo aqui no servidor, usuários reservados
+// e já existentes, 1 pendente por usuário/e-mail, até 20 solicitações/hora no total e
+// 3 por e-mail em 24h, no máximo 40 e-mails de aviso por dia.
+// O hash da senha NUNCA vai pra e-mail nem pra log.
+// ▶ Opcional no editor: setupAccessRequests() — cria/abre a planilha e loga o link.
+// ================================================================
+const ACCESS_REQ = {
+  propKey: 'ACCESS_REQUESTS_SPREADSHEET_ID',
+  notifyKey: 'ACCESS_REQUEST_NOTIFY',
+  mailCountKey: 'ACCESS_REQUEST_MAIL_COUNT',
+  title: 'Portal LATAM — Solicitações de acesso',
+  sheet: 'Access Requests',
+  portalBase: 'https://latamace.com/',
+  authJsUrl: 'https://latamace.com/auth.js',
+  adminUrl: 'https://latamace.com/admin-users.html#requests',
+  usersCacheKey: 'acc_req_auth_users_v1',
+  maxPerHour: 20,       // solicitações gravadas por hora (todas as pessoas)
+  maxPerEmailDay: 3,    // por e-mail em 24h (conta na planilha: o CacheService só guarda até 6h)
+  maxMailsPerDay: 40,   // e-mails de aviso pro admin por dia
+  listDays: 30,         // getAccessRequests: resolvidas nos últimos N dias
+};
+const ACCESS_REQ_HEADERS_ = ['ID', 'Created At', 'Status', 'Full Name', 'Email', 'Username', 'Password Hash', 'Team',
+  'Countries', 'Pages', 'Reason', 'Lang', 'Resolved At', 'Resolved By', 'Final Username', 'Final Pages', 'Final Regions', 'Note'];
+const ACCESS_REQ_RESERVED_ = ['fuss', 'admin', 'root', 'super', 'system', 'test'];
+// Mesmos 8 países e aliases do common.js (SV_COUNTRIES / SV_COUNTRY_ALIASES) — manter os dois iguais.
+const ACCESS_REQ_COUNTRIES_ = [
+  { name: 'Brazil',        pt: 'Brasil' },
+  { name: 'Argentina',     pt: 'Argentina' },
+  { name: 'Chile',         pt: 'Chile' },
+  { name: 'Colombia',      pt: 'Colômbia' },
+  { name: 'Mexico',        pt: 'México' },
+  { name: 'Peru',          pt: 'Peru' },
+  { name: 'United States', pt: 'Estados Unidos' },
+  { name: 'Canada',        pt: 'Canadá' },
+];
+const ACCESS_REQ_COUNTRY_ALIASES_ = {
+  'brasil': 'brazil', 'br': 'brazil', 'ar': 'argentina', 'cl': 'chile', 'co': 'colombia',
+  'mx': 'mexico', 'pe': 'peru',
+  'us': 'united states', 'usa': 'united states', 'u.s.': 'united states', 'u.s.a.': 'united states',
+  'united states of america': 'united states', 'estados unidos': 'united states',
+  'eua': 'united states', 'eeuu': 'united states', 'ee.uu.': 'united states', 'ca': 'canada',
+};
+// Áreas oferecidas no request-access.html (só pra deixar o e-mail do admin legível)
+const ACCESS_REQ_AREAS_ = [
+  { label: 'Dashboard e motoristas',    pages: ['dashboard.html', 'driver-profile.html'] },
+  { label: 'Mapa de operações e áreas', pages: ['ops-map.html', 'country_scopes.html'] },
+  { label: 'Discos',                    pages: ['disks.html'] },
+  { label: 'Recrutamento',              pages: ['recruitment.html'] },
+  { label: 'Payroll e fundos',          pages: ['timesheet.html', 'ramp.html'] },
+  { label: 'PMO',                       pages: ['pmo.html'] },
+];
+const ACCESS_REQ_ID_RE_ = /^AR-\d{8}-[a-z0-9]{4,12}$/i;
+
+// ---------- países ----------
+
+/** Chave de país sem acento/caixa, com aliases (mesma regra do svCountryKey do common.js). */
+function accessReqCountryKey_(c) {
+  if (c == null) return '';
+  let k = String(c).trim().toLowerCase();
+  try { k = k.normalize('NFD'); } catch (e) {}
+  k = k.replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
+  return ACCESS_REQ_COUNTRY_ALIASES_[k] || k;
+}
+
+/** Nome canônico (inglês) do país, ou '' se não é um dos 8. */
+function accessReqCanonicalCountry_(c) {
+  const k = accessReqCountryKey_(c);
+  if (!k) return '';
+  const hit = ACCESS_REQ_COUNTRIES_.find(function (x) { return accessReqCountryKey_(x.name) === k; });
+  return hit ? hit.name : '';
+}
+
+/** Nome do país em português (pros e-mails do admin). */
+function accessReqCountryPt_(name) {
+  const hit = ACCESS_REQ_COUNTRIES_.find(function (x) { return x.name === name; });
+  return hit ? hit.pt : String(name);
+}
+
+/**
+ * Lista de países → { list } (canônicos, na ordem de ACCESS_REQ_COUNTRIES_, sem repetir) | { error }.
+ * null/ausente/vazio = [] (= todos os países).
+ */
+function accessReqNormalizeCountries_(raw) {
+  if (raw == null || raw === '') return { list: [] };
+  if (!Array.isArray(raw)) return { error: 'países precisa ser uma lista' };
+  if (raw.length > 40) return { error: 'países demais' };
+  const seen = {};
+  for (const c of raw) {
+    if (typeof c !== 'string') return { error: 'país inválido: ' + String(c).slice(0, 40) };
+    const name = accessReqCanonicalCountry_(c);
+    if (!name) return { error: 'país inválido: ' + c.slice(0, 40) };
+    seen[name] = true;
+  }
+  return { list: ACCESS_REQ_COUNTRIES_.map(function (x) { return x.name; }).filter(function (n) { return seen[n]; }) };
+}
+
+/** Lista de páginas → { list } (minúsculas, sem repetir, ≤ 20) | { error }. */
+function accessReqNormalizePages_(raw) {
+  if (raw == null || raw === '') return { list: [] };
+  if (!Array.isArray(raw)) return { error: 'páginas precisa ser uma lista' };
+  if (raw.length > 20) return { error: 'no máximo 20 páginas' };
+  const out = [];
+  for (const p of raw) {
+    const v = typeof p === 'string' ? p.trim().toLowerCase() : '';
+    if (!v || v.length > 80 || !/^[a-z0-9._-]+\.html$/.test(v)) return { error: 'página inválida: ' + String(p).slice(0, 60) };
+    if (out.indexOf(v) < 0) out.push(v);
+  }
+  return { list: out };
+}
+
+// ---------- texto ----------
+
+/** Texto de 1 linha: sem caractere de controle, espaços colapsados. */
+function accessReqLine_(v) {
+  return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Texto de várias linhas (motivo/observação): mantém \n, tira o resto dos caracteres de controle. */
+function accessReqMultiline_(v) {
+  return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Célula de texto segura: TODO texto ganha apóstrofo (o Sheets guarda como texto e o apóstrofo some).
+ * Mais forte que o hrgCell_: ele só protege fórmula/dígitos, e o Sheets também converteria
+ * "1e5" (usuário), "50%", "TRUE", "$10"… — e um apóstrofo digitado pela pessoa no início sumiria.
+ */
+function accessReqCell_(v) {
+  if (v == null) return '';
+  if (v instanceof Date || typeof v === 'number' || typeof v === 'boolean') return v;
+  const s = String(v).replace(/\r\n?/g, '\n').trim();
+  return s ? "'" + s : '';
+}
+
+/** Valida e limpa o payload do request-access.html → { req } | { field, error }. */
+function accessReqValidate_(data) {
+  const bad = function (field, error) { return { field: field, error: error }; };
+  const fullName = accessReqLine_(data.fullName);
+  if (fullName.length < 2 || fullName.length > 80) return bad('fullName', 'nome precisa ter de 2 a 80 caracteres');
+  const email = accessReqLine_(data.email).toLowerCase();
+  // apóstrofo vale antes do @ (o'brien@...) — o request-access.html aceita, então aqui também
+  if (email.length > 120 || !/^[^\s@<>()",;:\\]+@[^\s@<>()"',;:\\]+\.[a-z0-9-]{2,}$/.test(email)) return bad('email', 'e-mail inválido');
+  const username = accessReqLine_(data.username).toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) return bad('username', 'usuário inválido (3 a 30 caracteres: letras minúsculas, números, . _ -)');
+  const passwordHash = String(data.passwordHash == null ? '' : data.passwordHash).trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(passwordHash)) return bad('passwordHash', 'senha inválida (esperado o hash SHA-256)');
+  const team = accessReqLine_(data.team);
+  if (team.length > 80) return bad('team', 'time: no máximo 80 caracteres');
+  const reason = accessReqMultiline_(data.reason);
+  if (reason.length > 600) return bad('reason', 'motivo: no máximo 600 caracteres');
+  const cs = accessReqNormalizeCountries_(data.countries);
+  if (cs.error) return bad('countries', cs.error);
+  const ps = accessReqNormalizePages_(data.pages);
+  if (ps.error) return bad('pages', ps.error);
+  const lg = String(data.lang == null ? '' : data.lang).trim().toLowerCase();
+  return { req: {
+    fullName: fullName, email: email, username: username, passwordHash: passwordHash, team: team, reason: reason,
+    countries: cs.list, pages: ps.list, lang: (lg === 'es' || lg === 'en') ? lg : 'pt',
+  } };
+}
+
+// ---------- planilha ----------
+
+/** Abre a planilha de solicitações. create=true cria se ainda não existe (chamar COM o lock). null = não configurada. */
+function accessReqSs_(create) {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty(ACCESS_REQ.propKey);
+  if (id) {
+    // id salvo que não abre = erro (não cria outra por cima: pode ser só instabilidade do Google)
+    try { return SpreadsheetApp.openById(id); } catch (e) {
+      throw new Error('não consegui abrir a planilha de solicitações (' + ACCESS_REQ.propKey + '=' + id + '): ' + e);
+    }
+  }
+  if (!create) return null;
+  const ss = SpreadsheetApp.create(ACCESS_REQ.title);
+  props.setProperty(ACCESS_REQ.propKey, ss.getId());
+  Logger.log('[Access Requests] planilha criada: ' + ss.getUrl());
+  return ss;
+}
+
+function accessReqHeaderKey_(h) { return String(h == null ? '' : h).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+/**
+ * Aba "Access Requests" → { ss, sheet, headers, col } (col = chave do cabeçalho → índice 0-based;
+ * colunas lidas PELO NOME, tolerante a coluna trocada de lugar).
+ * write=true: cria planilha/aba/cabeçalho que faltar (chamar COM o lock). write=false: só lê; null se não existe.
+ */
+function accessReqSheet_(write) {
+  const ss = accessReqSs_(write);
+  if (!ss) return null;
+  let sheet = ss.getSheetByName(ACCESS_REQ.sheet);
+  if (!sheet) {
+    if (!write) return null;
+    const sheets = ss.getSheets();
+    if (sheets.length === 1 && sheets[0].getLastRow() === 0 && sheets[0].getLastColumn() === 0) {
+      sheet = sheets[0];   // planilha recém-criada: reaproveita a "Sheet1" vazia
+      sheet.setName(ACCESS_REQ.sheet);
+    } else {
+      sheet = ss.insertSheet(ACCESS_REQ.sheet);
+    }
+  }
+  const lastCol = sheet.getLastColumn();
+  let headers = lastCol ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h == null ? '' : h).trim(); }) : [];
+  if (write) {
+    const have = {};
+    headers.forEach(function (h) { if (h) have[accessReqHeaderKey_(h)] = true; });
+    const add = ACCESS_REQ_HEADERS_.filter(function (h) { return !have[accessReqHeaderKey_(h)]; });
+    if (add.length) {
+      const need = headers.length + add.length;
+      if (sheet.getMaxColumns() < need) sheet.insertColumnsAfter(sheet.getMaxColumns(), need - sheet.getMaxColumns());
+      sheet.getRange(1, headers.length + 1, 1, add.length).setValues([add]);
+      sheet.getRange(1, 1, 1, need).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+      headers = headers.concat(add);
+    }
+  }
+  const col = {};
+  headers.forEach(function (h, i) { const k = accessReqHeaderKey_(h); if (k && col[k] == null) col[k] = i; });
+  return { ss: ss, sheet: sheet, headers: headers, col: col };
+}
+
+function accessReqSplit_(s) { return String(s == null ? '' : s).split(',').map(function (x) { return x.trim(); }).filter(String); }
+
+function accessReqDate_(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/** Linhas da aba → objetos (row = nº da linha na planilha). Linha sem ID é ignorada. */
+function accessReqRows_(ctx) {
+  const last = ctx.sheet.getLastRow();
+  if (last < 2 || !ctx.headers.length) return [];
+  const vals = ctx.sheet.getRange(2, 1, last - 1, ctx.headers.length).getValues();
+  const out = [];
+  vals.forEach(function (r, i) {
+    const g = function (name) { const c = ctx.col[accessReqHeaderKey_(name)]; return c == null ? '' : r[c]; };
+    const s = function (name) { const v = g(name); return String(v == null ? '' : v).trim(); };
+    const id = s('ID');
+    if (!id) return;
+    const lang = s('Lang').toLowerCase();
+    out.push({
+      row: i + 2, id: id,
+      createdAt: accessReqDate_(g('Created At')),
+      status: s('Status').toLowerCase(),
+      fullName: s('Full Name'), email: s('Email').toLowerCase(), username: s('Username').toLowerCase(),
+      passwordHash: s('Password Hash').replace(/^'/, '').toLowerCase(),
+      team: s('Team'), countries: accessReqSplit_(s('Countries')), pages: accessReqSplit_(s('Pages')),
+      reason: s('Reason'), lang: (lang === 'es' || lang === 'en') ? lang : 'pt',
+      resolvedAt: accessReqDate_(g('Resolved At')), resolvedBy: s('Resolved By'),
+      finalUsername: s('Final Username').toLowerCase(), finalPages: accessReqSplit_(s('Final Pages')),
+      finalRegions: accessReqSplit_(s('Final Regions')), note: s('Note'),
+    });
+  });
+  return out;
+}
+
+/** Grava células da linha `row` ({ 'Cabeçalho': valor }); cabeçalho que não existe é ignorado. */
+function accessReqSetCells_(ctx, row, values) {
+  Object.keys(values).forEach(function (h) {
+    const c = ctx.col[accessReqHeaderKey_(h)];
+    if (c != null) ctx.sheet.getRange(row, c + 1).setValue(values[h]);
+  });
+}
+
+/** O que o admin-users.html recebe — NUNCA o hash. */
+function accessReqPublic_(r) {
+  const iso = function (d) { return d ? d.toISOString() : ''; };
+  return {
+    id: r.id, createdAt: iso(r.createdAt), status: r.status, fullName: r.fullName, email: r.email, team: r.team,
+    username: r.username, countries: r.countries, pages: r.pages, reason: r.reason, lang: r.lang,
+    resolvedAt: iso(r.resolvedAt), resolvedBy: r.resolvedBy, finalUsername: r.finalUsername,
+    finalPages: r.finalPages, finalRegions: r.finalRegions, note: r.note,
+    hasPassword: /^[a-f0-9]{64}$/.test(r.passwordHash),   // pendente sem hash = admin precisa definir senha
+  };
+}
+
+/** Roda fn com o lock do script (curto: só a leitura + escrita da aba). */
+function accessReqWithLock_(fn) {
+  const lock = LockService.getScriptLock();
+  let ok = false;
+  try { ok = lock.tryLock(20000); } catch (e) { ok = false; }
+  if (!ok) throw new Error('sistema ocupado, tente de novo em alguns segundos');
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function accessReqNewId_(rows, now) {
+  const day = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMdd');
+  const used = {};
+  rows.forEach(function (r) { used[r.id.toUpperCase()] = true; });
+  const rand = function (n) { return Utilities.getUuid().replace(/[^a-f0-9]/gi, '').slice(0, n).toLowerCase(); };
+  for (let i = 0; i < 20; i++) {
+    const id = 'AR-' + day + '-' + rand(4);
+    if (!used[id.toUpperCase()]) return id;
+  }
+  return 'AR-' + day + '-' + rand(8);
+}
+
+/**
+ * Usernames que já existem no auth.js publicado (cache 10 min). null = não deu pra ler
+ * (aí a checagem é pulada — o painel ainda barra username duplicado na hora de aprovar).
+ */
+function accessReqExistingUsernames_() {
+  const cache = CacheService.getScriptCache();
+  try { const c = cache.get(ACCESS_REQ.usersCacheKey); if (c) return JSON.parse(c); } catch (e) {}
+  try {
+    const res = UrlFetchApp.fetch(ACCESS_REQ.authJsUrl + '?t=' + Date.now(), { muteHttpExceptions: true, followRedirects: true });
+    if (res.getResponseCode() !== 200) {
+      Logger.log('[Access Requests] auth.js publicado respondeu HTTP ' + res.getResponseCode() + ' — pulei a checagem de usuário existente');
+      return null;
+    }
+    const text = res.getContentText();
+    const list = [];
+    const re = /username:\s*"([^"]+)"/g;
+    let m;
+    while ((m = re.exec(text))) list.push(m[1].toLowerCase().trim());
+    if (!list.length) return null;   // não parece o auth.js
+    try { cache.put(ACCESS_REQ.usersCacheKey, JSON.stringify(list), 600); } catch (e) {}
+    return list;
+  } catch (e) {
+    Logger.log('[Access Requests] não consegui ler o auth.js publicado (' + e + ') — pulei a checagem de usuário existente');
+    return null;
+  }
+}
+
+// ---------- e-mails ----------
+
+function accessReqNotifyTo_() {
+  const p = PropertiesService.getScriptProperties().getProperty(ACCESS_REQ.notifyKey);
+  return String(p || EMAIL_CONFIG.recipients || '').trim();
+}
+
+/** Conta 1 e-mail de aviso do dia; false = já mandou maxMailsPerDay hoje. */
+function accessReqMailBudget_() {
+  const props = PropertiesService.getScriptProperties();
+  const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd');
+  let st = {};
+  try { st = JSON.parse(props.getProperty(ACCESS_REQ.mailCountKey) || '{}') || {}; } catch (e) { st = {}; }
+  const n = st.d === day ? (Number(st.n) || 0) : 0;
+  if (n >= ACCESS_REQ.maxMailsPerDay) return false;
+  props.setProperty(ACCESS_REQ.mailCountKey, JSON.stringify({ d: day, n: n + 1 }));
+  return true;
+}
+
+function accessReqMailShell_(title, inner) {
+  return '<div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;color:#1A202C;">' +
+    '<div style="background:#2C5282;color:#ffffff;padding:16px 20px;border-radius:8px 8px 0 0;font-size:17px;font-weight:bold;">' +
+    escapeHtml_(title) + '</div>' +
+    '<div style="border:1px solid #E2E8F0;border-top:none;padding:18px 20px;border-radius:0 0 8px 8px;font-size:14px;line-height:1.55;">' +
+    inner + '</div></div>';
+}
+
+function accessReqMailButton_(href, label) {
+  return '<p style="margin:18px 0 8px;"><a href="' + escapeHtml_(href) + '" style="background:#2C5282;color:#ffffff;' +
+    'text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold;display:inline-block;">' + escapeHtml_(label) + '</a></p>';
+}
+
+/** Texto multi-linha escapado (\n → <br>). */
+function accessReqHtmlText_(s) { return escapeHtml_(s).replace(/\n/g, '<br>'); }
+
+/** Páginas → "Área (pág, pág)" por linha; página fora das áreas conhecidas vai crua. */
+function accessReqAreasText_(pages) {
+  if (!pages || !pages.length) return 'Nenhuma marcada (decidir na aprovação)';
+  const left = pages.slice();
+  const parts = [];
+  ACCESS_REQ_AREAS_.forEach(function (a) {
+    if (a.pages.every(function (p) { return left.indexOf(p) >= 0; })) {
+      parts.push(a.label + ' (' + a.pages.join(', ') + ')');
+      a.pages.forEach(function (p) { left.splice(left.indexOf(p), 1); });
+    }
+  });
+  return parts.concat(left).join('\n');
+}
+
+/** Aviso pro super admin (PT). Sem hash. Retorna true se mandou. */
+function accessReqNotifyAdmin_(r, id, createdAt) {
+  const to = accessReqNotifyTo_();
+  if (!to) { Logger.log('[Access Requests] ⚠ sem destinatário pro aviso de ' + id); return false; }
+  if (!accessReqMailBudget_()) {
+    Logger.log('[Access Requests] ⚠ limite de ' + ACCESS_REQ.maxMailsPerDay + ' avisos/dia atingido — ' + id + ' ficou só na planilha');
+    return false;
+  }
+  const countries = r.countries.length ? r.countries.map(accessReqCountryPt_).join(', ') : 'Todos (sem restrição)';
+  const rows = [
+    ['Nome', r.fullName], ['E-mail', r.email], ['Time', r.team || '—'], ['Usuário pedido', r.username],
+    ['Países', countries], ['Áreas', accessReqAreasText_(r.pages)], ['Motivo', r.reason || '—'],
+    ['Data', Utilities.formatDate(createdAt, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm')], ['ID', id],
+  ];
+  const table = '<table style="border-collapse:collapse;width:100%;font-size:14px;">' + rows.map(function (kv) {
+    return '<tr><td style="padding:6px 10px 6px 0;color:#4A5568;vertical-align:top;white-space:nowrap;border-bottom:1px solid #EDF2F7;">' +
+      escapeHtml_(kv[0]) + '</td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #EDF2F7;">' +
+      accessReqHtmlText_(kv[1]) + '</td></tr>';
+  }).join('') + '</table>';
+  const inner = '<p style="margin:0 0 12px;">Alguém pediu acesso ao portal LATAM. Aprove (escolhendo páginas e região) ou recuse no painel de usuários.</p>' +
+    table + accessReqMailButton_(ACCESS_REQ.adminUrl, 'Abrir solicitações') +
+    '<p style="margin:8px 0 0;color:#718096;font-size:12px;">Responder este e-mail fala direto com a pessoa.</p>';
+  MailApp.sendEmail({
+    to: to,
+    subject: '[Portal LATAM] Solicitação de acesso — ' + r.fullName,
+    htmlBody: accessReqMailShell_('Nova solicitação de acesso', inner),
+    name: 'Portal LATAM',
+    replyTo: r.email,
+  });
+  return true;
+}
+
+const ACCESS_REQ_MAIL_I18N_ = {
+  pt: {
+    okSubject: '[Portal LATAM] Seu acesso foi aprovado', okTitle: 'Acesso aprovado',
+    hi: 'Olá, {name}!', okBody: 'Sua solicitação de acesso ao portal LATAM foi aprovada.',
+    userLbl: 'Usuário', pwdReq: 'Senha: a que você escolheu na solicitação.',
+    pwdAdmin: 'Senha: definida pelo administrador — ele vai te passar por outro canal.',
+    btn: 'Abrir o portal',
+    wait: 'Pode levar até 10 minutos pra começar a funcionar. Se o login ainda não entrar, espere um pouco e recarregue a página (Ctrl+Shift+R).',
+    noSubject: '[Portal LATAM] Sua solicitação de acesso', noTitle: 'Solicitação de acesso',
+    noBody: 'Obrigado pelo interesse. Sua solicitação de acesso ao portal LATAM (usuário {username}) não foi aprovada por enquanto.',
+    noteLbl: 'Observação', footer: 'Dúvidas? É só responder este e-mail.',
+  },
+  es: {
+    okSubject: '[Portal LATAM] Tu acceso fue aprobado', okTitle: 'Acceso aprobado',
+    hi: '¡Hola, {name}!', okBody: 'Tu solicitud de acceso al portal LATAM fue aprobada.',
+    userLbl: 'Usuario', pwdReq: 'Contraseña: la que elegiste en la solicitud.',
+    pwdAdmin: 'Contraseña: la definió el administrador — te la enviará por otro medio.',
+    btn: 'Abrir el portal',
+    wait: 'Puede tardar hasta 10 minutos en empezar a funcionar. Si todavía no puedes entrar, espera un poco y recarga la página (Ctrl+Shift+R).',
+    noSubject: '[Portal LATAM] Tu solicitud de acceso', noTitle: 'Solicitud de acceso',
+    noBody: 'Gracias por tu interés. Tu solicitud de acceso al portal LATAM (usuario {username}) no fue aprobada por ahora.',
+    noteLbl: 'Observación', footer: '¿Dudas? Solo responde este correo.',
+  },
+  en: {
+    okSubject: '[Portal LATAM] Your access was approved', okTitle: 'Access approved',
+    hi: 'Hi {name},', okBody: 'Your request for access to the LATAM portal was approved.',
+    userLbl: 'Username', pwdReq: 'Password: the one you chose in your request.',
+    pwdAdmin: 'Password: set by the administrator — they will send it to you separately.',
+    btn: 'Open the portal',
+    wait: 'It can take up to 10 minutes to start working. If you still can\'t log in, wait a bit and reload the page (Ctrl+Shift+R).',
+    noSubject: '[Portal LATAM] Your access request', noTitle: 'Access request',
+    noBody: 'Thanks for your interest. Your request for access to the LATAM portal (username {username}) was not approved at this time.',
+    noteLbl: 'Note', footer: 'Questions? Just reply to this email.',
+  },
+};
+
+function accessReqFirstName_(fullName) { return String(fullName || '').trim().split(/\s+/)[0] || ''; }
+
+/** E-mail de aprovação pra pessoa (idioma dela). Sem senha/hash. */
+function accessReqMailApproved_(to, lang, fullName, username, pages, hashFromRequest) {
+  const t = ACCESS_REQ_MAIL_I18N_[lang] || ACCESS_REQ_MAIL_I18N_.pt;
+  const link = ACCESS_REQ.portalBase + ((pages && pages[0]) || 'dashboard.html');
+  const inner = '<p style="margin:0 0 10px;">' + escapeHtml_(t.hi.replace('{name}', accessReqFirstName_(fullName))) + '</p>' +
+    '<p style="margin:0 0 10px;">' + escapeHtml_(t.okBody) + '</p>' +
+    '<p style="margin:0 0 4px;">' + escapeHtml_(t.userLbl) + ': <b>' + escapeHtml_(username) + '</b></p>' +
+    '<p style="margin:0 0 4px;">' + escapeHtml_(hashFromRequest ? t.pwdReq : t.pwdAdmin) + '</p>' +
+    accessReqMailButton_(link, t.btn) +
+    '<p style="margin:8px 0 10px;color:#4A5568;">' + escapeHtml_(t.wait) + '</p>' +
+    '<p style="margin:0;color:#718096;font-size:12px;">' + escapeHtml_(t.footer) + '</p>';
+  MailApp.sendEmail({ to: to, subject: t.okSubject, htmlBody: accessReqMailShell_(t.okTitle, inner), name: 'Portal LATAM' });
+}
+
+/** E-mail de recusa pra pessoa (idioma dela), com a observação do admin se tiver. */
+function accessReqMailRejected_(r, note) {
+  const t = ACCESS_REQ_MAIL_I18N_[r.lang] || ACCESS_REQ_MAIL_I18N_.pt;
+  const inner = '<p style="margin:0 0 10px;">' + escapeHtml_(t.hi.replace('{name}', accessReqFirstName_(r.fullName))) + '</p>' +
+    '<p style="margin:0 0 10px;">' + escapeHtml_(t.noBody.replace('{username}', r.username)) + '</p>' +
+    (note ? '<div style="margin:0 0 12px;padding:10px 12px;background:#F7FAFC;border-left:3px solid #4A9FE0;">' +
+      '<b>' + escapeHtml_(t.noteLbl) + ':</b><br>' + accessReqHtmlText_(note) + '</div>' : '') +
+    '<p style="margin:0;color:#718096;font-size:12px;">' + escapeHtml_(t.footer) + '</p>';
+  MailApp.sendEmail({ to: r.email, subject: t.noSubject, htmlBody: accessReqMailShell_(t.noTitle, inner), name: 'Portal LATAM' });
+}
+
+// ---------- endpoints ----------
+
+/**
+ * POST requestAccess (PÚBLICO) — {fullName, email, team, username, passwordHash, countries, pages, reason, lang, website}
+ * → {success:true, id} | {success:false, error, code: USERNAME_TAKEN|ALREADY_PENDING|RATE_LIMIT|INVALID|SERVER}.
+ */
+function requestAccess_(data) {
+  try {
+    data = data || {};
+    // honeypot: campo escondido que só robô preenche → finge sucesso, não grava nem avisa
+    if (String(data.website == null ? '' : data.website).trim()) {
+      Logger.log('[Access Requests] honeypot preenchido — ignorado');
+      return { success: true, id: 'AR-ignored' };
+    }
+    const v = accessReqValidate_(data);
+    if (v.error) return { success: false, code: 'INVALID', error: v.error, field: v.field };
+    const r = v.req;
+    const taken = { success: false, code: 'USERNAME_TAKEN', error: 'esse usuário já existe — escolha outro' };
+    if (ACCESS_REQ_RESERVED_.indexOf(r.username) >= 0) return taken;
+    const existing = accessReqExistingUsernames_();
+    if (existing && existing.indexOf(r.username) >= 0) return taken;
+
+    const saved = accessReqWithLock_(function () {
+      const tz = Session.getScriptTimeZone();
+      const now = new Date();
+      const cache = CacheService.getScriptCache();
+      const hourKey = 'acc_req_h_' + Utilities.formatDate(now, tz, 'yyyyMMddHH');
+      const hourN = Number(cache.get(hourKey)) || 0;
+      if (hourN >= ACCESS_REQ.maxPerHour) return { code: 'RATE_LIMIT', error: 'muitas solicitações agora — tente de novo daqui a 1 hora' };
+      const ctx = accessReqSheet_(true);
+      const rows = accessReqRows_(ctx);
+      const dayAgo = now.getTime() - 86400000;
+      // aprovado há pouco: o auth.js publicado pode ainda não ter o usuário (Pages leva até 10 min)
+      if (rows.some(function (x) { return x.status === 'approved' && x.finalUsername === r.username && x.resolvedAt && x.resolvedAt.getTime() >= dayAgo; })) {
+        return { code: 'USERNAME_TAKEN', error: taken.error };
+      }
+      if (rows.some(function (x) { return x.status === 'pending' && x.email === r.email; })) {
+        return { code: 'ALREADY_PENDING', error: 'já existe uma solicitação pendente com esse usuário ou e-mail' };
+      }
+      // usuário pendente de OUTRA pessoa (outro e-mail): pra esta pessoa é "usuário ocupado, escolha outro" —
+      // ALREADY_PENDING mandaria ela esperar a resposta de um pedido que nem foi gravado
+      if (rows.some(function (x) { return x.status === 'pending' && x.username === r.username; })) {
+        return { code: 'USERNAME_TAKEN', error: taken.error };
+      }
+      const sameEmail = rows.filter(function (x) { return x.email === r.email && x.createdAt && x.createdAt.getTime() >= dayAgo; }).length;
+      if (sameEmail >= ACCESS_REQ.maxPerEmailDay) return { code: 'RATE_LIMIT', error: 'muitas solicitações com esse e-mail hoje — tente amanhã' };
+
+      const id = accessReqNewId_(rows, now);
+      const vals = {};
+      vals[accessReqHeaderKey_('ID')] = id;
+      vals[accessReqHeaderKey_('Created At')] = now;
+      vals[accessReqHeaderKey_('Status')] = 'pending';
+      vals[accessReqHeaderKey_('Full Name')] = accessReqCell_(r.fullName);
+      vals[accessReqHeaderKey_('Email')] = accessReqCell_(r.email);
+      vals[accessReqHeaderKey_('Username')] = accessReqCell_(r.username);
+      vals[accessReqHeaderKey_('Password Hash')] = "'" + r.passwordHash;   // apóstrofo: hash só com dígitos/"e" não vira número
+      vals[accessReqHeaderKey_('Team')] = accessReqCell_(r.team);
+      vals[accessReqHeaderKey_('Countries')] = accessReqCell_(r.countries.join(', '));
+      vals[accessReqHeaderKey_('Pages')] = accessReqCell_(r.pages.join(', '));
+      vals[accessReqHeaderKey_('Reason')] = accessReqCell_(r.reason);
+      vals[accessReqHeaderKey_('Lang')] = r.lang;
+      ctx.sheet.appendRow(ctx.headers.map(function (h) {
+        const k = accessReqHeaderKey_(h);
+        return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : '';
+      }));
+      try { cache.put(hourKey, String(hourN + 1), 3600); } catch (e) {}
+      return { id: id, createdAt: now };
+    });
+    if (saved.code) return { success: false, code: saved.code, error: saved.error };
+
+    Logger.log('[Access Requests] nova solicitação ' + saved.id + ' — usuário ' + r.username);
+    try { accessReqNotifyAdmin_(r, saved.id, saved.createdAt); } catch (e) {
+      Logger.log('[Access Requests] ⚠ aviso por e-mail de ' + saved.id + ' falhou: ' + e);
+    }
+    return { success: true, id: saved.id };
+  } catch (err) {
+    Logger.log('[Access Requests] requestAccess erro: ' + (err && err.stack || err));
+    // endpoint PÚBLICO: detalhe (id da planilha, mensagem do Google) só no log
+    const msg = String(err && err.message || err);
+    return { success: false, code: 'SERVER', error: /ocupado/.test(msg) ? msg : 'erro no servidor — tente de novo mais tarde' };
+  }
+}
+
+/**
+ * POST getAccessRequests (super admin — checado no doPost) → {success, pending:N, requests:[...]}.
+ * Pendentes (todas) + resolvidas nos últimos 30 dias, mais novas primeiro. Sem hash.
+ */
+function getAccessRequests_(data) {
+  try {
+    const ctx = accessReqSheet_(false);
+    if (!ctx) return { success: true, pending: 0, requests: [], configured: false };
+    const rows = accessReqRows_(ctx);
+    const cutoff = Date.now() - ACCESS_REQ.listDays * 86400000;
+    const t = function (d) { return d ? d.getTime() : 0; };
+    const list = rows.filter(function (r) {
+      if (r.status === 'pending') return true;
+      return t(r.resolvedAt || r.createdAt) >= cutoff;
+    }).sort(function (a, b) { return t(b.createdAt) - t(a.createdAt); });
+    return {
+      success: true,
+      pending: rows.filter(function (r) { return r.status === 'pending'; }).length,
+      requests: list.map(accessReqPublic_),
+    };
+  } catch (err) {
+    Logger.log('[Access Requests] getAccessRequests erro: ' + (err && err.stack || err));
+    return { success: false, error: String(err && err.message || err) };
+  }
+}
+
+/**
+ * POST resolveAccessRequest (super admin — checado no doPost) — {id, action:'reject', note, notify}.
+ * Recusa: status rejected, hash apagado, e-mail pra pessoa só se notify. Aprovar é pelo updateAuthUsers (fromRequest).
+ */
+function resolveAccessRequest_(data) {
+  try {
+    const action = String(data.action == null ? '' : data.action).trim().toLowerCase();
+    if (action !== 'reject') {
+      return { success: false, code: 'INVALID', error: 'ação inválida (aqui só "reject" — aprovar é pelo Salvar e publicar)' };
+    }
+    const id = String(data.id == null ? '' : data.id).trim();
+    if (!ACCESS_REQ_ID_RE_.test(id)) return { success: false, code: 'INVALID', error: 'id de solicitação inválido' };
+    const note = accessReqMultiline_(data.note).slice(0, 600);
+    const notify = data.notify === true || data.notify === 'true';
+    const actor = String(data.actorUsername || '').toLowerCase().trim();
+    const res = accessReqWithLock_(function () {
+      const ctx = accessReqSheet_(false);
+      if (!ctx) return { error: 'planilha de solicitações ainda não existe' };
+      const r = accessReqRows_(ctx).find(function (x) { return x.id.toUpperCase() === id.toUpperCase(); });
+      if (!r) return { error: 'solicitação não encontrada: ' + id };
+      if (r.status !== 'pending') return { error: 'a solicitação ' + id + ' já está ' + (r.status || 'resolvida') };
+      accessReqSetCells_(ctx, r.row, {
+        'Status': 'rejected', 'Resolved At': new Date(), 'Resolved By': accessReqCell_(actor),
+        'Note': accessReqCell_(note), 'Password Hash': '',
+      });
+      return { req: r };
+    });
+    if (res.error) return { success: false, error: res.error };
+    Logger.log('[Access Requests] ' + id + ' recusada por ' + actor + (notify ? ' (com e-mail)' : ' (sem e-mail)'));
+    const out = { success: true, id: res.req.id, notified: false };
+    if (notify) {
+      try { accessReqMailRejected_(res.req, note); out.notified = true; } catch (e) {
+        Logger.log('[Access Requests] ⚠ e-mail de recusa de ' + id + ' falhou: ' + e);
+        out.warnings = ['recusada, mas o e-mail pra pessoa falhou: ' + String(e && e.message || e)];
+      }
+    }
+    return out;
+  } catch (err) {
+    Logger.log('[Access Requests] resolveAccessRequest erro: ' + (err && err.stack || err));
+    return { success: false, error: String(err && err.message || err) };
+  }
+}
+
+// ---------- updateAuthUsers (v6.00) ----------
+
+/**
+ * ANTES da validação do updateAuthUsers:
+ *  • user com fromRequest e senha vazia → hash da solicitação PENDENTE (erro se não achar / não pendente);
+ *  • regions validadas e normalizadas pro nome canônico (vazio = omite);
+ *  • data.users vira cópia limpa (username/passwordHash/fullName/pages/regions — sem fromRequest).
+ * Valores de username/passwordHash/fullName/pages vão como vieram: a validação e o
+ * buildAuthJsContent_ de sempre continuam decidindo (payload antigo gera o mesmo auth.js).
+ * → { approvals:[{id, username, hashFromRequest, email, fullName, lang}], resolvedUsers:[{username, passwordHash}] } | { error }
+ */
+function accessReqPrepareAuthUsers_(data) {
+  const out = { approvals: [], resolvedUsers: [] };
+  if (!Array.isArray(data.users)) return out;   // a validação de sempre responde
+  let rows = null;
+  const findReq = function (id) {
+    if (!rows) {
+      const ctx = accessReqSheet_(false);
+      if (!ctx) throw new Error('planilha de solicitações ainda não existe');
+      rows = accessReqRows_(ctx);
+    }
+    return rows.find(function (x) { return x.id.toUpperCase() === id.toUpperCase(); }) || null;
+  };
+  const usedIds = {};
+  const clean = [];
+  for (const u of data.users) {
+    if (!u || typeof u !== 'object') { clean.push(u); continue; }
+    const c = { username: u.username, passwordHash: u.passwordHash, fullName: u.fullName };
+    if (u.pages !== undefined) c.pages = u.pages;
+    if (u.regions != null) {
+      const rg = accessReqNormalizeCountries_(u.regions);
+      if (rg.error) return { error: 'regions inválido pro user ' + u.username + ': ' + rg.error };
+      if (rg.list.length) c.regions = rg.list;
+    }
+    const fromReq = String(u.fromRequest == null ? '' : u.fromRequest).trim();
+    if (fromReq) {
+      if (!ACCESS_REQ_ID_RE_.test(fromReq)) return { error: 'fromRequest inválido pro user ' + u.username + ': ' + fromReq.slice(0, 40) };
+      if (usedIds[fromReq.toUpperCase()]) return { error: 'a solicitação ' + fromReq + ' aparece em dois usuários' };
+      usedIds[fromReq.toUpperCase()] = true;
+      const emptyHash = !String(u.passwordHash == null ? '' : u.passwordHash).trim();
+      let req;
+      try { req = findReq(fromReq); } catch (e) {
+        if (emptyHash) return { error: 'não consegui ler a solicitação ' + fromReq + ': ' + String(e && e.message || e) };
+        Logger.log('[Access Requests] ⚠ não li a solicitação ' + fromReq + ' (' + e + ') — sigo sem marcar');
+        req = null;
+      }
+      const pending = !!req && req.status === 'pending';
+      if (emptyHash) {
+        if (!req) return { error: 'solicitação ' + fromReq + ' não encontrada (user ' + u.username + ')' };
+        if (!pending) return { error: 'a solicitação ' + fromReq + ' não está pendente (' + (req.status || '?') + ') — defina uma senha pro user ' + u.username };
+        if (!/^[a-f0-9]{64}$/.test(req.passwordHash)) return { error: 'a solicitação ' + fromReq + ' está sem senha guardada — defina uma senha pro user ' + u.username };
+        c.passwordHash = req.passwordHash;
+        out.resolvedUsers.push({ username: String(u.username == null ? '' : u.username).toLowerCase().trim(), passwordHash: req.passwordHash });
+      }
+      if (pending) {
+        out.approvals.push({ id: req.id, username: String(u.username == null ? '' : u.username).toLowerCase().trim(),
+          hashFromRequest: emptyHash, email: req.email, fullName: req.fullName, lang: req.lang });
+      } else if (req) {
+        Logger.log('[Access Requests] fromRequest ' + fromReq + ' já está ' + req.status + ' — só publico o user, sem marcar de novo');
+      }
+    }
+    clean.push(c);
+  }
+  data.users = clean;
+  return out;
+}
+
+/**
+ * Lê os USERS de um auth.js gerado pelo buildAuthJsContent_ (ou editado à mão, com cuidado):
+ * pega o bloco 'const USERS = [ ... ];' e interpreta os objetos (chaves sem aspas ou com aspas,
+ * strings "..." ou '...', arrays de strings, vírgula sobrando, comentários). Lança erro se não entender.
+ * → [{ username, passwordHash, fullName, pages?, regions? }] (username/hash em minúsculas)
+ */
+function parseAuthJsUsers_(text) {
+  const src = String(text == null ? '' : text);
+  const m0 = /const\s+USERS\s*=\s*\[/.exec(src);
+  if (!m0) throw new Error('bloco "const USERS = [" não encontrado');
+  let i = m0.index + m0[0].length - 1;   // no '['
+  const toks = [];
+  let depth = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '/' && src[i + 1] === '/') { const nl = src.indexOf('\n', i); i = nl < 0 ? src.length : nl + 1; continue; }
+    if (ch === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); if (e < 0) throw new Error('comentário sem fim'); i = e + 2; continue; }
+    if ('{}[],:'.indexOf(ch) >= 0) {
+      toks.push({ t: ch });
+      i++;
+      if (ch === '[' || ch === '{') depth++;
+      else if (ch === ']' || ch === '}') { depth--; if (depth === 0) break; }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== ch) { if (src[j] === '\\') j++; j++; }
+      if (j >= src.length) throw new Error('string sem fim na posição ' + i);
+      let body = src.slice(i + 1, j);
+      if (ch === "'") {   // '...' → "..." pro JSON.parse: \' vira ', " ganha barra
+        let conv = '';
+        for (let k = 0; k < body.length; k++) {
+          if (body[k] === '\\' && k + 1 < body.length) { conv += body[k + 1] === "'" ? "'" : '\\' + body[k + 1]; k++; }
+          else conv += body[k] === '"' ? '\\"' : body[k];
+        }
+        body = conv;
+      }
+      toks.push({ t: 's', v: JSON.parse('"' + body + '"') });
+      i = j + 1;
+      continue;
+    }
+    const m = /^(?:[A-Za-z_$][\w$]*|-?\d+(?:\.\d+)?)/.exec(src.slice(i, i + 64));
+    if (!m) throw new Error('caractere inesperado "' + ch + '" na posição ' + i);
+    toks.push({ t: 'id', v: m[0] });
+    i += m[0].length;
+  }
+  if (depth !== 0) throw new Error('bloco USERS sem fechamento');
+  let p = 0;
+  const peek = function () { return toks[p]; };
+  const expect = function (t) { const k = toks[p++]; if (!k || k.t !== t) throw new Error('esperava "' + t + '" no token ' + (p - 1)); return k; };
+  const value = function () {
+    const k = peek();
+    if (!k) throw new Error('fim inesperado');
+    if (k.t === 's') { p++; return k.v; }
+    if (k.t === 'id') {
+      p++;
+      if (k.v === 'true') return true;
+      if (k.v === 'false') return false;
+      if (k.v === 'null') return null;
+      if (/^-?\d/.test(k.v)) return Number(k.v);
+      throw new Error('valor não suportado: ' + k.v);
+    }
+    if (k.t === '[') {
+      p++;
+      const arr = [];
+      while (peek() && peek().t !== ']') {
+        arr.push(value());
+        if (peek() && peek().t === ',') p++; else break;
+      }
+      expect(']');
+      return arr;
+    }
+    if (k.t === '{') {
+      p++;
+      const o = {};
+      while (peek() && peek().t !== '}') {
+        const key = toks[p++];
+        if (!key || (key.t !== 'id' && key.t !== 's')) throw new Error('chave inválida no token ' + (p - 1));
+        expect(':');
+        o[key.v] = value();
+        if (peek() && peek().t === ',') p++; else break;
+      }
+      expect('}');
+      return o;
+    }
+    throw new Error('token inesperado "' + k.t + '"');
+  };
+  const arr = value();
+  if (!Array.isArray(arr)) throw new Error('USERS não é uma lista');
+  return arr.filter(function (o) { return o && typeof o === 'object' && typeof o.username === 'string' && o.username.trim(); })
+    .map(function (o) {
+      const u = {
+        username: o.username.toLowerCase().trim(),
+        passwordHash: String(o.passwordHash == null ? '' : o.passwordHash).toLowerCase().trim(),
+        fullName: String(o.fullName == null ? '' : o.fullName).trim(),
+      };
+      if (Array.isArray(o.pages)) u.pages = o.pages.map(function (x) { return String(x); });
+      if (Array.isArray(o.regions)) u.regions = o.regions.map(function (x) { return String(x); });
+      return u;
+    });
+}
+
+/**
+ * Merge à prova de auth.js velho: quando o painel manda `removed` (usernames que o admin apagou
+ * DE PROPÓSITO), quem está no auth.js ATUAL do GitHub e não veio em `users` nem em `removed` é
+ * MANTIDO (o painel pode ter carregado um auth.js velho do cache do CDN e não conhecer um aprovado
+ * recente — sem isso, o próximo "Salvar e publicar" apagaria a pessoa). Sem `removed` = como antes.
+ * Muta data.users (acrescenta no fim). → { kept:[usernames], warnings:[] }
+ */
+function accessReqMergeServerUsers_(data, ghFile) {
+  const res = { kept: [], warnings: [] };
+  if (!Array.isArray(data.removed)) return res;
+  let serverUsers;
+  let serverText = '';
+  try {
+    const b64 = String((ghFile && ghFile.content) || '').replace(/\s+/g, '');
+    if (!b64) throw new Error('o GitHub não mandou o conteúdo do auth.js');
+    serverText = Utilities.newBlob(Utilities.base64Decode(b64)).getDataAsString('UTF-8');
+    serverUsers = parseAuthJsUsers_(serverText);
+  } catch (e) {
+    Logger.log('[Access Requests] ⚠ merge: não li os usuários do auth.js atual (' + e + ') — sigo sem merge');
+    res.warnings.push('não consegui ler o auth.js atual pra conferir usuários novos — publiquei só a lista do painel (' + String(e && e.message || e) + ')');
+    return res;
+  }
+  const inPayload = {};
+  data.users.forEach(function (u) { if (u && u.username) inPayload[String(u.username).toLowerCase().trim()] = true; });
+  const removed = {};
+  data.removed.forEach(function (x) { if (x != null) removed[String(x).toLowerCase().trim()] = true; });
+  // admins do auth.js atual: quem for mantido continua admin (o painel velho nem sabe que a pessoa existe)
+  const serverAdmins = {};
+  const am = /const\s+ADMIN_USERNAMES\s*=\s*\[([^\]]*)\]/.exec(serverText);
+  if (am) {
+    const are = /["']([^"']+)["']/g;
+    let x;
+    while ((x = are.exec(am[1]))) serverAdmins[x[1].toLowerCase().trim()] = true;
+  }
+  const adminsNow = {};
+  (Array.isArray(data.admins) ? data.admins : []).forEach(function (a) { adminsNow[String(a).toLowerCase().trim()] = true; });
+  serverUsers.forEach(function (su) {
+    const key = su.username;
+    if (!key || inPayload[key] || removed[key]) return;
+    if (!/^[a-z0-9._-]+$/.test(key) || !/^[a-f0-9]{64}$/.test(su.passwordHash) || !su.fullName) {
+      res.warnings.push('usuário "' + key + '" do auth.js atual está mal formado — não mantive');
+      return;
+    }
+    const u = { username: key, passwordHash: su.passwordHash, fullName: su.fullName };
+    if (Array.isArray(su.pages) && su.pages.length) {
+      // restrito continua restrito: lista de páginas sumir = acesso TOTAL, então nada de
+      // descartar a lista inteira por causa de 1 entrada estranha ou de mais de 20 páginas
+      const pl = [];
+      su.pages.forEach(function (p) { const v = String(p == null ? '' : p).toLowerCase().trim(); if (v && pl.indexOf(v) < 0) pl.push(v); });
+      if (!pl.length) {
+        res.warnings.push('usuário "' + key + '" do auth.js atual tem lista de páginas vazia/estranha — não mantive');
+        return;
+      }
+      u.pages = pl;
+    }
+    if (Array.isArray(su.regions)) {
+      const rl = [];   // só os países conhecidos; desconhecido some (região é conveniência, não segurança)
+      su.regions.forEach(function (r) { const n = accessReqCanonicalCountry_(r); if (n && rl.indexOf(n) < 0) rl.push(n); });
+      if (rl.length) u.regions = rl;
+    }
+    data.users.push(u);
+    inPayload[key] = true;
+    res.kept.push(key);
+    if (serverAdmins[key] && !adminsNow[key] && Array.isArray(data.admins)) {
+      data.admins.push(key);
+      adminsNow[key] = true;
+    }
+  });
+  if (res.kept.length) Logger.log('[Access Requests] merge: mantidos do auth.js atual: ' + res.kept.join(', '));
+  return res;
+}
+
+/**
+ * DEPOIS do commit ok: marca as solicitações (fromRequest pendentes) como approved — final username/
+ * páginas/regiões, quem e quando, hash apagado — e manda o e-mail pra pessoa (a menos que
+ * notifyRequesters === false). Falha aqui vira `warnings`, nunca derruba o commit.
+ * Acrescenta approvedRequests / resolvedUsers / keptFromServer na resposta.
+ */
+function accessReqAfterCommit_(data, prep, merge, out) {
+  out.approvedRequests = [];
+  out.resolvedUsers = (prep && prep.resolvedUsers) || [];
+  out.keptFromServer = (merge && merge.kept) || [];
+  const warnings = ((merge && merge.warnings) || []).slice();
+  // lista nova de usernames pro requestAccess barrar repetido já (sem esperar o Pages atualizar)
+  try {
+    CacheService.getScriptCache().put(ACCESS_REQ.usersCacheKey,
+      JSON.stringify(data.users.map(function (u) { return String(u.username).toLowerCase().trim(); })), 600);
+  } catch (e) {}
+  const approvals = (prep && prep.approvals) || [];
+  if (approvals.length) {
+    const actor = String(data.actorUsername || '').toLowerCase().trim();
+    const byUser = {};
+    data.users.forEach(function (u) { byUser[String(u.username).toLowerCase().trim()] = u; });
+    const done = [];
+    try {
+      accessReqWithLock_(function () {
+        const ctx = accessReqSheet_(true);
+        const rows = accessReqRows_(ctx);
+        const now = new Date();
+        approvals.forEach(function (a) {
+          const r = rows.find(function (x) { return x.id === a.id; });
+          if (!r || r.status !== 'pending') { warnings.push('a solicitação ' + a.id + ' não estava mais pendente — não marquei de novo'); return; }
+          const u = byUser[a.username] || {};
+          const pages = Array.isArray(u.pages) ? u.pages.map(function (p) { return String(p).toLowerCase().trim(); }) : [];
+          const regions = Array.isArray(u.regions) ? u.regions.slice() : [];
+          accessReqSetCells_(ctx, r.row, {
+            'Status': 'approved', 'Resolved At': now, 'Resolved By': accessReqCell_(actor),
+            'Final Username': accessReqCell_(a.username), 'Final Pages': accessReqCell_(pages.join(', ')),
+            'Final Regions': accessReqCell_(regions.join(', ')), 'Password Hash': '',
+          });
+          done.push({ a: a, pages: pages });
+          out.approvedRequests.push(a.id);
+        });
+      });
+    } catch (e) {
+      Logger.log('[Access Requests] ⚠ commit ok, mas não marquei as solicitações: ' + (e && e.stack || e));
+      warnings.push('auth.js commitado, mas não consegui marcar as solicitações como aprovadas: ' + String(e && e.message || e));
+    }
+    if (out.approvedRequests.length) Logger.log('[Access Requests] aprovadas por ' + actor + ': ' + out.approvedRequests.join(', '));
+    if (data.notifyRequesters !== false) {
+      done.forEach(function (d) {
+        try { accessReqMailApproved_(d.a.email, d.a.lang, d.a.fullName, d.a.username, d.pages, d.a.hashFromRequest); } catch (e) {
+          Logger.log('[Access Requests] ⚠ e-mail de aprovação de ' + d.a.id + ' falhou: ' + e);
+          warnings.push('não consegui mandar o e-mail de aprovação de ' + d.a.id + ': ' + String(e && e.message || e));
+        }
+      });
+    }
+  }
+  if (warnings.length) out.warnings = warnings;
+  return out;
+}
+
+/** ▶ Rodar no editor (opcional): cria/abre a planilha de solicitações e loga o link + quem recebe o aviso. */
+function setupAccessRequests() {
+  const ctx = accessReqWithLock_(function () { return accessReqSheet_(true); });
+  const url = ctx.ss.getUrl();
+  Logger.log('[Access Requests] planilha: ' + url);
+  Logger.log('[Access Requests] aviso de nova solicitação vai pra: ' + accessReqNotifyTo_());
+  return url;
 }
 
 
@@ -14732,7 +15762,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v5.99';
+const P27_V_ = 'v6.00';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',

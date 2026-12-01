@@ -6,10 +6,10 @@
 <title>Discos · LATAM · Aceolution</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
-<script src="/auth.js?v=20261117b"></script>
+<script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261015ui"></script>
-<link rel="stylesheet" href="/theme.css?v=20261023toggle">
+<script src="/common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
 <!--
   Discos (SSDs) — quem tem cada disco, transferências e devoluções.
   Fonte: aba "SSD Tracking" (confirmação disco a disco do relatório semanal, v5.86)
@@ -185,6 +185,7 @@ const I18N = {
     kSwaps: 'Trocas (7 dias)', kSwapsSub: 'cheios com motoristas: {n}', full: 'Cheio', cOut: 'Saiu (cheio)', cIn: 'Entrou (vazio)', cNotes: 'Observação',
     photo: 'foto', map: 'mapa', mailFail: 'e-mail falhou', swapOn: 'Troca {d}',
     stSwapOut: 'Troca: tirou da câmera (cheio)', stSwapIn: 'Troca: colocou na câmera',
+    regionEmpty: 'Nenhum disco ou motorista dos países da sua região.',
   },
   es: {
     title: 'Discos', sub: 'Dónde está cada disco: quién lo tiene, qué se transfirió y qué se devolvió. Viene de la confirmación disco por disco del informe semanal; quien todavía no confirmó aparece con su último informe.',
@@ -211,6 +212,7 @@ const I18N = {
     kSwaps: 'Cambios (7 días)', kSwapsSub: 'llenos con conductores: {n}', full: 'Lleno', cOut: 'Salió (lleno)', cIn: 'Entró (vacío)', cNotes: 'Observación',
     photo: 'foto', map: 'mapa', mailFail: 'falló el e-mail', swapOn: 'Cambio {d}',
     stSwapOut: 'Cambio: lo sacó de la cámara (lleno)', stSwapIn: 'Cambio: lo puso en la cámara',
+    regionEmpty: 'Ningún disco ni conductor de los países de tu región.',
   },
   en: {
     title: 'Disks', sub: 'Where every disk is: who has it, what was handed over and what was returned. Comes from the disk-by-disk confirmation in the weekly report; drivers who have not confirmed yet show their last report.',
@@ -237,6 +239,7 @@ const I18N = {
     kSwaps: 'Swaps (7 days)', kSwapsSub: 'full disks with drivers: {n}', full: 'Full', cOut: 'Out (full)', cIn: 'In (empty)', cNotes: 'Notes',
     photo: 'photo', map: 'map', mailFail: 'e-mail failed', swapOn: 'Swap {d}',
     stSwapOut: 'Swap: took out of the camera (full)', stSwapIn: 'Swap: put in the camera',
+    regionEmpty: 'No disks or drivers from your region\'s countries.',
   },
 };
 
@@ -343,7 +346,28 @@ function prepare(res) {
     D.transfers.push(Object.assign({}, ev, { outcome }));
   });
   D.transfers.reverse();
+  applyRegion(D);
   return D;
+}
+
+/* v6.00: região do usuário (regions no auth.js, via common.js) — conveniência, não segurança.
+   Filtra as listas que viram KPIs/chips/abas/dropdown. Os índices (driverBy/diskBy) e o cálculo
+   das transferências ficam com tudo, pra "onde está agora" e o país do outro motorista seguirem
+   certos. Transferência fica se um dos dois lados é da região. Sem região: nada muda. */
+function applyRegion(D) {
+  if (typeof svFilterByRegion !== 'function' || typeof svAllowedCountries !== 'function' || !svAllowedCountries()) return;
+  const byCountry = x => x && x.country;
+  D.disks = svFilterByRegion(D.disks, byCountry);
+  D.events = svFilterByRegion(D.events, byCountry);
+  D.swaps = svFilterByRegion(D.swaps, byCountry);
+  D.drivers = svFilterByRegion(D.drivers, byCountry);
+  D.transfers = D.transfers.filter(ev => svCountryAllowed(ev.country) ||
+    svCountryAllowed((D.driverBy[ev.otherEmail] || {}).country || ''));
+  D.regionRestricted = true;
+  // filtro salvo na sessão apontando pra país/motorista fora da região → limpa (senão tudo some sem chip ativo)
+  if (F.country && !svCountryAllowed(F.country)) F.country = '';
+  if (F.driver && !D.drivers.some(d => d.email === F.driver)) F.driver = '';
+  console.log('[Disks Region] ' + D.drivers.length + ' motoristas, ' + D.disks.length + ' discos na região');
 }
 
 /* ---------- filtros ---------- */
@@ -390,6 +414,15 @@ function render() {
   const D = DATA;
   document.getElementById('page-date').textContent = t('updated') + ' ' + fmtDate(D.generatedAt, true);
 
+  // v6.00: aviso "Mostrando só: …" ('' sem região) + estado vazio quando a região não tem nada aqui
+  const regionNote = (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(currentLang) : '';
+  if (D.regionRestricted && !D.drivers.length && !D.disks.length && !D.events.length && !D.swaps.length) {
+    document.getElementById('content').innerHTML =
+      (regionNote ? '<div class="filters">' + regionNote + '</div>' : '') +
+      '<div class="panel"><div class="empty">' + esc(t('regionEmpty')) + '</div></div>';
+    return;
+  }
+
   const inUse = D.disks.filter(d => d.kind === 'in_use');
   const transit = D.disks.filter(d => d.kind === 'transit');
   const returned = D.disks.filter(d => d.kind === 'returned');
@@ -432,7 +465,7 @@ function render() {
         <button class="chip ${!F.country ? 'active' : ''}" data-country="">${esc(t('all'))} <span class="n">${inUse.length}</span></button>
         ${COUNTRIES.filter(c => D.drivers.some(d => d.country === c.key)).map(c =>
           `<button class="chip ${F.country === c.key ? 'active' : ''}" data-country="${c.key}">${c.flag} ${c.key} <span class="n">${countryCount(c.key)}</span></button>`).join('')}
-      </div>
+      </div>${regionNote}
       <select id="f-driver"><option value="">${esc(t('allDrivers'))}</option>${driverOpts}</select>
       <input id="f-q" type="search" placeholder="${esc(t('search'))}" value="${esc(F.q)}" autocomplete="off">
       ${F.country || F.driver || F.q ? `<button class="clear" id="f-clear">${esc(t('clear'))}</button>` : ''}
@@ -538,7 +571,8 @@ function tableTransfers() {
 }
 
 function nowCell(code) {
-  const cur = (DATA.disks.find(d => d.code === code && d.source === 'ledger')) || (DATA.diskBy[code] || [])[0];
+  // diskBy = índice com TODOS os discos (mesma ordem de DATA.disks), então funciona igual com região
+  const cur = ((DATA.diskBy[code] || []).find(d => d.source === 'ledger')) || (DATA.diskBy[code] || [])[0];
   if (!cur) return '—';
   if (cur.kind === 'in_use') return `<span class="badge b-info">${esc(t('nowWith', { n: cur.holderName || '?' }))}</span>`;
   if (cur.kind === 'transit') return `<span class="badge b-warn">${esc(t('nowTransit', { n: cur.toName || '?' }))}</span>`;

@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Solicitar acesso · Aceolution</title>
+<meta name="description" content="Solicite seu usuário do portal Street View da Aceolution.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1A365D">
+<link rel="icon" type="image/png" href="aceolution-globe.png">
+<link rel="apple-touch-icon" href="aceolution-globe-hd.png">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<!-- auth.js: sha256() + USERS (pra avisar usuário já existente). common.js: SV_COUNTRIES, SV_REGION_GROUPS, escapeHtml.
+     Página pública: NÃO carrega theme.js (fica sempre no claro, igual driver-registration). -->
+<script src="auth.js?v=20261201v600"></script>
+<script src="common.js?v=20261201v600"></script>
+<link rel="stylesheet" href="theme.css?v=20261201v600">
+<style>
+/* ============================================================
+ * request-access.html — pedido de usuário do portal (v6.00)
+ * Público (sem login). POST type 'requestAccess' → backend grava numa
+ * planilha PRÓPRIA (nunca a Mastersheet) e manda e-mail pro super admin,
+ * que aprova no admin-users.html escolhendo páginas + países (regions).
+ * A senha vira SHA-256 aqui no navegador; a senha em si nunca sai daqui.
+ * Visual = tela de login (common.js injectLogin / .ac-login-* do theme.css).
+ * ============================================================ */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --ra-ok-bg: #F0FDF4;
+  --ra-bad-bg: #FEF2F2;
+  --ra-warn-bg: #FFFBEB; --ra-warn-bd: #FDE68A; --ra-warn-tx: #92400E;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--c-surface); color: var(--c-text);
+  font-family: var(--font-sans); font-size: 14px; line-height: 1.5; min-height: 100vh;
+}
+button { font: inherit; color: inherit; }
+input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.ra-ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ra-sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ra-hp { position: absolute; left: -5000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+.ra-mono { font-family: var(--font-mono); }
+
+/* ---------- Layout: painel da marca (sticky) + formulário ---------- */
+.ra-screen { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); min-height: 100vh; min-height: 100dvh; }
+.ra-aside { position: sticky; top: 0; height: 100vh; height: 100dvh; }
+.ra-steps { list-style: none; margin: 30px 0 0; padding: 0; display: grid; gap: 14px; }
+.ra-steps li { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; line-height: 1.45; color: rgba(255,255,255,0.86); }
+.ra-steps li b {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 600; color: #fff;
+  background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22);
+}
+.ra-steps li span { padding-top: 3px; }
+
+.ra-main { display: flex; justify-content: center; padding: 44px 32px 48px; background: var(--c-surface); }
+.ra-card { width: 100%; max-width: 540px; }
+.ra-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+.ra-top .ac-login-logo { margin: 0; }
+.ra-title { margin: 0 0 6px; }
+.ra-sub { margin: 0 0 22px; }
+
+/* "Como funciona" dentro do card — só no celular (no desktop está no painel da marca) */
+.ra-how { display: none; margin: 0 0 22px; padding: 14px 16px; border-radius: var(--radius-xl); background: var(--c-bg-tint); }
+.ra-how-t { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-primary); margin-bottom: 10px; }
+.ra-how-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ra-how-steps li { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; color: var(--c-primary-dark); line-height: 1.4; }
+.ra-how-steps li b {
+  flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11.5px; font-weight: 600; color: #fff; background: var(--c-primary);
+}
+.ra-how-steps li span { padding-top: 2px; }
+
+/* ---------- Seções ---------- */
+.ra-sec { border-top: 1px solid var(--c-border); padding-top: 22px; margin-top: 8px; }
+.ra-sec:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+.ra-sec-h {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 16px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-muted);
+}
+.ra-sec-h span {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--c-bg-tint); color: var(--c-primary); font-size: 11.5px; letter-spacing: 0;
+}
+
+/* ---------- Campos (mesma linguagem do .ac-login-card) ---------- */
+.ra-field { margin-bottom: 18px; min-width: 0; }
+.ra-field > label, .ra-label { display: block; font-size: 13.5px; font-weight: 500; color: var(--c-text); margin-bottom: 7px; }
+.ra-req { color: var(--c-danger); margin-left: 3px; }
+.ra-opt { font-weight: 400; font-size: 12px; color: var(--c-text-dim); margin-left: 5px; }
+.ra-input {
+  display: block; width: 100%; height: 40px; padding: 0 12px; margin: 0;
+  border: 1px solid var(--c-border-strong); border-radius: var(--radius-md);
+  background: var(--c-surface); color: var(--c-text); font-size: 14px;
+  box-shadow: var(--shadow-xs); outline: none; -webkit-appearance: none; appearance: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.ra-input::placeholder { color: var(--c-text-dim); }
+.ra-input:focus { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--ring); }
+textarea.ra-input { height: auto; min-height: 84px; padding: 10px 12px; resize: vertical; line-height: 1.45; }
+select.ra-input {
+  padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+.ra-field.invalid .ra-input { border-color: var(--c-danger); background-color: var(--ra-bad-bg); }
+.ra-field.invalid .ra-input:focus { box-shadow: 0 0 0 3px rgba(185,28,28,0.16); }
+.ra-hint { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--c-text-muted); margin-top: 6px; line-height: 1.4; }
+.ra-hint-top { margin: -2px 0 10px; }
+.ra-hint.ok { color: var(--c-success); font-weight: 500; }
+.ra-hint .ra-ic { width: 14px; height: 14px; }
+.ra-err { display: flex; align-items: flex-start; gap: 5px; font-size: 12.5px; font-weight: 500; color: var(--c-danger); margin-top: 6px; line-height: 1.4; }
+.ra-err .ra-ic { width: 14px; height: 14px; margin-top: 1px; }
+.ra-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.ra-counter { font-size: 12px; color: var(--c-text-dim); text-align: right; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Senha ---------- */
+.ra-pw { position: relative; }
+.ra-pw .ra-input { padding-right: 46px; }
+.ra-pw-toggle {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 34px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--c-text-muted); cursor: pointer;
+}
+.ra-pw-toggle:hover { color: var(--c-text); background: var(--c-bg); }
+.ra-pw-toggle .ra-ic { width: 18px; height: 18px; }
+.ra-reqs { list-style: none; margin: -8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--c-text-muted); }
+.ra-reqs li { display: inline-flex; align-items: center; gap: 6px; transition: color .15s; }
+.ra-dot {
+  width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid var(--c-border-strong); color: transparent; transition: background .15s, border-color .15s;
+}
+.ra-dot .ra-ic { width: 10px; height: 10px; stroke-width: 3.2; }
+.ra-reqs li.ok { color: var(--c-success); }
+.ra-reqs li.ok .ra-dot { background: var(--c-success); border-color: var(--c-success); color: #fff; }
+.ra-note {
+  display: flex; align-items: flex-start; gap: 10px; margin: 2px 0 18px; padding: 11px 13px;
+  border-radius: var(--radius-lg); border: 1px solid var(--c-border); background: var(--c-bg);
+  font-size: 12.5px; line-height: 1.5; color: var(--c-text-muted);
+}
+.ra-note .ra-ic { margin-top: 1px; color: var(--c-primary); }
+
+/* ---------- Chips de país (botões com aria-pressed) ---------- */
+.ra-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ra-chips + .ra-chips { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--c-border); }
+.ra-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px;
+  border: 1px solid var(--c-border-strong); border-radius: 999px; background: var(--c-surface);
+  font-size: 13.5px; font-weight: 500; color: var(--c-text); cursor: pointer; box-shadow: var(--shadow-xs);
+  transition: background .15s, border-color .15s, color .15s, transform .1s;
+}
+.ra-chip:hover { border-color: var(--c-accent); }
+.ra-chip:active { transform: scale(.97); }
+.ra-chip .ra-ic { width: 14px; height: 14px; }
+.ra-chip .ra-chip-ic { display: none; }
+.ra-chip[aria-pressed="true"] { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.ra-chip[aria-pressed="true"] .ra-chip-ic { display: inline-block; }
+.ra-chip:focus-visible, .ra-btn:focus-visible, .ra-banner-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+.ra-chip-group { background: var(--c-bg-tint); border-color: transparent; color: var(--c-primary-dark); font-weight: 600; box-shadow: none; }
+.ra-sum { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; font-size: 12.5px; color: var(--c-text-muted); line-height: 1.45; }
+.ra-sum .ra-ic { width: 14px; height: 14px; margin-top: 1px; color: var(--c-primary); }
+.ra-sum b { color: var(--c-text); font-weight: 600; }
+
+/* ---------- Áreas (cards com checkbox) ---------- */
+.ra-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.ra-area {
+  position: relative; display: flex; align-items: flex-start; gap: 11px; padding: 12px 34px 12px 12px;
+  border: 1px solid var(--c-border-strong); border-radius: var(--radius-xl); background: var(--c-surface);
+  box-shadow: var(--shadow-xs); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.ra-area:hover { border-color: var(--c-accent); }
+.ra-area:has(input:focus-visible) { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--ring); }
+.ra-area.on { border-color: var(--c-primary); background: var(--c-bg-tint); }
+.ra-area-ic { flex: none; width: 34px; height: 34px; border-radius: var(--radius-lg); display: grid; place-items: center; background: var(--c-bg-tint); color: var(--c-primary); }
+.ra-area.on .ra-area-ic { background: var(--c-surface); }
+.ra-area-ic .ra-ic { width: 18px; height: 18px; }
+.ra-area-txt { min-width: 0; }
+.ra-area-t { display: block; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.ra-area-d { display: block; font-size: 12.5px; color: var(--c-text-muted); line-height: 1.4; margin-top: 3px; }
+.ra-area-check {
+  position: absolute; top: 11px; right: 11px; width: 18px; height: 18px; border-radius: 5px;
+  display: grid; place-items: center; border: 1.5px solid var(--c-border-strong); color: transparent; background: var(--c-surface);
+}
+.ra-area-check .ra-ic { width: 12px; height: 12px; stroke-width: 3; }
+.ra-area.on .ra-area-check { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.ra-field.invalid .ra-area { border-color: var(--c-danger); }
+
+/* ---------- Avisos + botão ---------- */
+.ra-banner { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; margin: 4px 0 14px; border-radius: var(--radius-lg); font-size: 13.5px; line-height: 1.45; }
+.ra-banner .ra-ic { margin-top: 2px; }
+.ra-banner.err { background: var(--ra-bad-bg); border: 1px solid rgba(185,28,28,0.25); color: #991B1B; }
+.ra-banner.warn { background: var(--ra-warn-bg); border: 1px solid var(--ra-warn-bd); color: var(--ra-warn-tx); }
+.ra-banner-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ra-banner-btn {
+  height: 30px; padding: 0 12px; border-radius: var(--radius-md); cursor: pointer;
+  border: 1px solid currentColor; background: transparent; font-size: 13px; font-weight: 600;
+}
+.ra-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; font-size: 14.5px; text-decoration: none; }
+.ra-btn[aria-busy="true"] { cursor: progress; }
+.ra-spin { animation: ra-spin .8s linear infinite; }
+@keyframes ra-spin { to { transform: rotate(360deg); } }
+.ra-have { margin: 18px 0 0; font-size: 13px; color: var(--c-text-dim); }
+.ra-have a { color: var(--c-primary); font-weight: 600; text-decoration: none; }
+.ra-have a:hover { text-decoration: underline; }
+.ra-legal { margin: 22px 0 0; }
+
+/* ---------- Concluído ---------- */
+.ra-done { text-align: center; padding-top: 6px; }
+.ra-done-ic { width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center; background: var(--ra-ok-bg); color: var(--c-success); }
+.ra-done-ic .ra-ic { width: 32px; height: 32px; stroke-width: 2.4; }
+.ra-done-h { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; outline: none; }
+.ra-done-sub { margin: 8px 0 0; font-size: 14.5px; color: var(--c-text-muted); line-height: 1.55; overflow-wrap: anywhere; }
+.ra-done-sub b { color: var(--c-text); font-weight: 600; }
+.ra-recap { margin: 22px 0 0; text-align: left; border: 1px solid var(--c-border); border-radius: var(--radius-xl); overflow: hidden; }
+.ra-recap-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 11px 14px; font-size: 13.5px; }
+.ra-recap-row + .ra-recap-row { border-top: 1px solid var(--c-border); }
+.ra-recap-row > span:first-child { color: var(--c-text-muted); flex: none; }
+.ra-recap-row .v { font-weight: 600; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.ra-done-notes { list-style: none; margin: 16px 0 22px; padding: 0; display: grid; gap: 8px; text-align: left; }
+.ra-done-notes li { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: var(--c-text-muted); line-height: 1.45; }
+.ra-done-notes .ra-ic { margin-top: 2px; color: var(--c-primary); }
+
+/* ---------- Celular ---------- */
+@media (max-width: 860px) {
+  .ra-screen { grid-template-columns: 1fr; }
+  .ra-main { padding: calc(var(--sat) + 22px) 16px calc(var(--sab) + 32px); }
+  .ra-how { display: block; }
+  .ra-input { height: 44px; font-size: 16px; }   /* 16px: o iOS não dá zoom no foco */
+  textarea.ra-input { font-size: 16px; }
+}
+@media (max-width: 520px) {
+  .ra-top { margin-bottom: 22px; }
+  .ra-top .ac-login-logo { height: 26px; }
+  .ra-title { font-size: 22px; }
+  .ra-grid2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ra-chip, .ra-area, .ra-input { transition: none; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<noscript>
+  <p style="padding:24px;font-family:sans-serif">Ative o JavaScript para solicitar acesso. · Activa JavaScript para solicitar acceso. · Please enable JavaScript to request access.</p>
+</noscript>
+
+<script>
+// Tudo dentro de uma IIFE: nada vaza pro escopo global (auth.js/common.js são compartilhados).
+(function () {
+'use strict';
+
+// ================================================================
+// CONFIG
+// ================================================================
+const CFG = {
+  // Mesma URL do Web App que admin-users.html / driver-registration.html usam (CONFIG.scriptUrl)
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbzNgMr7RXi4d1rhF3xBJVUk0EvAgYgRXGNgW_QBEAp-eI2jqahRynmQPwd6Q4m5EsSv/exec',
+  backendVersion: 'v6.00',     // Code udpt.gs com POST requestAccess
+  timeoutMs: 30000,
+  loginUrl: 'dashboard.html',
+};
+
+// ==== PURE: regras de validação (sem DOM — o teste no Node extrai este bloco) ====
+const LIMITS = { nameMax: 80, emailMax: 120, teamOtherMax: 60, reasonMax: 600, usernameMax: 30, passwordMax: 128 };
+const RESERVED_USERNAMES = ['fuss', 'admin', 'root', 'super', 'system', 'test'];
+const USERNAME_RE = /^[a-z0-9._-]{3,30}$/;
+const PW_MIN = 8;   // fácil pra galera: 8+ caracteres, sem exigir letra/número
+const LANGS = ['pt', 'es', 'en'];
+// value = o que vai pro backend (nome fixo, em inglês); o rótulo na tela vem do I18N (team_<id>)
+const TEAMS = [
+  { id: 'ace_latam', value: 'Aceolution LATAM' },
+  { id: 'ace_na',    value: 'Aceolution North America' },
+  { id: 'google',    value: 'Google / CTS' },
+  { id: 'other',     value: '' },
+];
+// Área pedida → páginas (contrato v6.00). O admin pode ajustar na aprovação.
+const AREAS = [
+  { id: 'dashboard',   icon: 'chart',    pages: ['dashboard.html', 'driver-profile.html'] },
+  { id: 'ops',         icon: 'pin',      pages: ['ops-map.html', 'country_scopes.html'] },
+  { id: 'disks',       icon: 'disk',     pages: ['disks.html'] },
+  { id: 'recruitment', icon: 'userPlus', pages: ['recruitment.html'] },
+  { id: 'payroll',     icon: 'wallet',   pages: ['timesheet.html', 'ramp.html'] },
+  { id: 'pmo',         icon: 'notes',    pages: ['pmo.html'] },
+];
+// Ordem de checagem/foco
+const FIELD_ORDER = ['fullName', 'email', 'team', 'teamOther', 'username', 'password', 'password2', 'countries', 'areas', 'reason'];
+
+function pickLang(queryLang, navLang) {
+  const q = String(queryLang || '').toLowerCase();
+  if (LANGS.indexOf(q) >= 0) return q;
+  const n = String(navLang || '').toLowerCase().slice(0, 2);
+  return LANGS.indexOf(n) >= 0 ? n : 'pt';
+}
+/** Usuário sempre minúsculo e sem espaço (o resto a regex barra). */
+function normalizeUsername(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
+}
+/** 'empty' | 'format' | 'reserved' | 'taken' | 'ok' */
+function usernameStatus(u, takenList) {
+  u = normalizeUsername(u);
+  if (!u) return 'empty';
+  if (!USERNAME_RE.test(u)) return 'format';
+  if (RESERVED_USERNAMES.indexOf(u) >= 0) return 'reserved';
+  if ((takenList || []).some(x => String(x || '').toLowerCase() === u)) return 'taken';
+  return 'ok';
+}
+/** Sugestão a partir do nome: "Maria José Silva" → "maria.silva" */
+function suggestUsername(fullName) {
+  const parts = String(fullName || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '';
+  const s = parts.length > 1 ? parts[0] + '.' + parts[parts.length - 1] : parts[0];
+  return s.slice(0, LIMITS.usernameMax).replace(/[._-]+$/, '');
+}
+function passwordChecks(p) {
+  p = String(p == null ? '' : p);
+  return { len: p.length >= PW_MIN };
+}
+function passwordOk(p) {
+  const c = passwordChecks(p);
+  return c.len && String(p).length <= LIMITS.passwordMax;
+}
+// Mesma regra do backend (accessReqValidate_ no Code udpt.gs) — senão o servidor recusa com INVALID
+// algo que a página deixou passar (ex.: apóstrofo, vírgula, domínio terminando em ponto).
+const EMAIL_RE = /^[^\s@<>()"',;:\\]+@[^\s@<>()"',;:\\]+\.[a-z0-9-]{2,}$/;
+function emailOk(e) {
+  const v = String(e == null ? '' : e).trim().toLowerCase();
+  return v.length <= LIMITS.emailMax && EMAIL_RE.test(v);
+}
+/** Seleção de países em ordem canônica; todos marcados = [] (= todos os países). */
+function normalizeCountrySelection(sel, allNames) {
+  const picked = allNames.filter(n => (sel || []).indexOf(n) >= 0);
+  return picked.length === allNames.length ? [] : picked;
+}
+function toggleCountry(sel, name, allNames) {
+  const has = (sel || []).indexOf(name) >= 0;
+  return normalizeCountrySelection(has ? sel.filter(x => x !== name) : (sel || []).concat([name]), allNames);
+}
+function groupNames(group, countries) {
+  return countries.filter(c => c.group === group).map(c => c.name);
+}
+function groupFullySelected(sel, group, countries) {
+  const g = groupNames(group, countries);
+  return (sel || []).length > 0 && g.length > 0 && g.every(n => sel.indexOf(n) >= 0);
+}
+function toggleGroup(sel, group, countries) {
+  const g = groupNames(group, countries);
+  const all = countries.map(c => c.name);
+  sel = sel || [];
+  if (groupFullySelected(sel, group, countries)) return normalizeCountrySelection(sel.filter(n => g.indexOf(n) < 0), all);
+  return normalizeCountrySelection(sel.concat(g), all);
+}
+function pagesForAreas(areaIds, areas) {
+  const out = [];
+  areas.forEach(a => {
+    if ((areaIds || []).indexOf(a.id) >= 0) a.pages.forEach(p => { if (out.indexOf(p) < 0) out.push(p); });
+  });
+  return out;
+}
+/** { campo: chaveDeErro } — vazio = tudo ok. */
+function validateForm(f, takenList) {
+  const e = {};
+  const name = String(f.fullName || '').trim();
+  if (!name) e.fullName = 'errRequired';
+  else if (name.length < 3) e.fullName = 'errName';
+  else if (name.length > LIMITS.nameMax) e.fullName = 'errTooLong';
+
+  const email = String(f.email || '').trim();
+  if (!email) e.email = 'errRequired';
+  else if (!emailOk(email)) e.email = 'errEmail';
+
+  if (!f.team || !TEAMS.some(x => x.id === f.team)) e.team = 'errRequired';
+  else if (f.team === 'other') {
+    const o = String(f.teamOther || '').trim();
+    if (!o) e.teamOther = 'errRequired';
+    else if (o.length > LIMITS.teamOtherMax) e.teamOther = 'errTooLong';
+  }
+
+  const us = usernameStatus(f.username, takenList);
+  if (us === 'empty') e.username = 'errRequired';
+  else if (us !== 'ok') e.username = 'u_' + us;
+
+  if (!f.password) e.password = 'errRequired';
+  else if (!passwordOk(f.password)) e.password = 'errPwRules';
+  if (!f.password2) e.password2 = 'errRequired';
+  else if (f.password2 !== f.password) e.password2 = 'errPwMatch';
+
+  if (!Array.isArray(f.areas) || !f.areas.length) e.areas = 'errAreas';
+  if (String(f.reason || '').length > LIMITS.reasonMax) e.reason = 'errTooLong';
+  return e;
+}
+/** Código de erro do backend → chave de mensagem. */
+function serverErrorKey(code, message) {
+  const c = String(code || '').toUpperCase();
+  if (c === 'USERNAME_TAKEN') return 'srvTaken';
+  if (c === 'ALREADY_PENDING') return 'srvPending';
+  if (c === 'RATE_LIMIT') return 'srvRate';
+  if (c === 'INVALID') return 'srvInvalid';
+  // Backend ainda sem a v6.00 (não reimplantado) responde "Unknown type: requestAccess"
+  if (/unknown (type|action)/i.test(String(message || ''))) return 'srvNotReady';
+  return 'srvServer';
+}
+/** Campo que o backend recusou (INVALID → data.field) → campo do formulário ('' = desconhecido). */
+function serverFieldToFormKey(field, team) {
+  const map = { fullName: 'fullName', email: 'email', username: 'username', passwordHash: 'password',
+    team: team === 'other' ? 'teamOther' : 'team', reason: 'reason', countries: 'countries', pages: 'areas' };
+  return map[String(field || '')] || '';
+}
+function buildPayload(f, passwordHash, lang, honeypot) {
+  const team = TEAMS.find(x => x.id === f.team);
+  return {
+    type: 'requestAccess',
+    fullName: String(f.fullName || '').trim().replace(/\s+/g, ' '),
+    email: String(f.email || '').trim().toLowerCase(),
+    team: f.team === 'other' ? String(f.teamOther || '').trim() : (team ? team.value : ''),
+    username: normalizeUsername(f.username),
+    passwordHash: passwordHash,
+    countries: (f.countries || []).slice(),          // [] = todos os países
+    pages: pagesForAreas(f.areas || [], AREAS),
+    reason: String(f.reason || '').trim().slice(0, LIMITS.reasonMax),
+    lang: LANGS.indexOf(lang) >= 0 ? lang : 'pt',
+    website: String(honeypot || ''),                 // honeypot: humano deixa vazio
+  };
+}
+// ==== /PURE ====
+
+// ================================================================
+// I18N
+// ================================================================
+const I18N = {
+  pt: {
+    docTitle: 'Solicitar acesso · Aceolution',
+    langLabel: 'Idioma',
+    kicker: 'Street View · LATAM',
+    headline: 'Peça seu acesso ao <span>portal da operação.</span>',
+    tagline: 'Conte quem você é e do que precisa. O administrador aprova e libera só as páginas e os países do seu trabalho.',
+    howTitle: 'Como funciona',
+    step1: 'Você envia este pedido',
+    step2: 'O administrador aprova e escolhe as páginas e os países que você vê',
+    step3: 'Você recebe um e-mail com o seu usuário',
+    title: 'Solicitar acesso',
+    sub: 'Crie seu usuário do portal Street View. Ele só começa a funcionar depois que o administrador aprovar.',
+    secYou: 'Sobre você', secLogin: 'Seu login', secNeeds: 'O que você precisa ver',
+    optional: 'opcional',
+    l_fullName: 'Nome completo',
+    l_email: 'E-mail de trabalho', h_email: 'A resposta chega neste e-mail.',
+    l_team: 'Time / empresa', p_team: 'Escolha',
+    team_ace_latam: 'Aceolution LATAM', team_ace_na: 'Aceolution América do Norte', team_google: 'Google / CTS', team_other: 'Outro',
+    l_teamOther: 'Qual time ou empresa?',
+    l_username: 'Usuário desejado', h_username: 'Minúsculas, números e . _ - (de 3 a 30 caracteres).',
+    u_ok: 'Disponível — a confirmação final é no envio.',
+    u_taken: 'Esse usuário já existe — escolha outro.',
+    u_reserved: 'Esse nome é reservado — escolha outro.',
+    u_format: 'Use só minúsculas, números e . _ - (de 3 a 30 caracteres).',
+    l_password: 'Senha', l_password2: 'Confirme a senha',
+    showPw: 'Mostrar senha', hidePw: 'Ocultar senha',
+    req_len: 'Pelo menos 8 caracteres', req_letter: 'Uma letra', req_digit: 'Um número',
+    reqMet: 'cumprido', reqNotMet: 'pendente',
+    pwNote: 'A senha vira um código (hash SHA-256) aqui mesmo no navegador — a gente nunca recebe a senha em si. O login do portal é simples, então não reaproveite a senha do seu e-mail, do banco ou de outro serviço.',
+    l_countries: 'Países com que você trabalha',
+    h_countries: 'O mapa e as listas vão mostrar só esses países. Na dúvida, deixe "Todos os países".',
+    allCountries: 'Todos os países',
+    seeAll: 'Você vai ver <b>todos os países</b>.',
+    seeSome: 'Você vai ver: <b>{list}</b>',
+    l_areas: 'Áreas que você precisa', h_areas: 'Marque pelo menos uma. O administrador pode ajustar na aprovação.',
+    area_dashboard: 'Dashboard e motoristas', areaD_dashboard: 'KPIs, mapa da operação e o perfil de cada motorista.',
+    area_ops: 'Mapa de operações e áreas', areaD_ops: 'Casas, posição dos motoristas e áreas de cada país.',
+    area_disks: 'Discos', areaD_disks: 'Controle dos SSDs e trocas de disco.',
+    area_recruitment: 'Recrutamento', areaD_recruitment: 'Andamento dos candidatos e contratações.',
+    area_payroll: 'Folha e fundos', areaD_payroll: 'Horas, folha de pagamento e pedidos de fundos.',
+    area_pmo: 'PMO', areaD_pmo: 'Notas e acompanhamento do projeto.',
+    l_reason: 'Motivo / observações', p_reason: 'Ex.: coordeno o Chile e preciso acompanhar os motoristas.',
+    btnSend: 'Enviar solicitação', sending: 'Enviando…',
+    haveAccount: 'Já tem usuário?', signIn: 'Entrar',
+    legal: 'Acesso restrito ao time Aceolution e a parceiros do projeto. Cada pedido é revisado manualmente.',
+    errRequired: 'Campo obrigatório', errName: 'Escreva seu nome completo', errEmail: 'E-mail inválido',
+    errTooLong: 'Muito longo', errPwRules: 'A senha ainda não cumpre os requisitos', errPwMatch: 'As senhas não são iguais',
+    errAreas: 'Escolha pelo menos uma área',
+    errFix: 'Confira os campos destacados ({n}).',
+    errDeps: 'A página não carregou por completo. Recarregue com Ctrl+Shift+R (ou feche e abra de novo no celular).',
+    errCrypto: 'Seu navegador não conseguiu proteger a senha. Atualize o navegador e tente de novo.',
+    srvTaken: 'Esse usuário já existe — escolha outro e envie de novo.',
+    srvPending: 'Já existe uma solicitação pendente para este e-mail ou usuário. Aguarde a resposta do administrador.',
+    srvRate: 'Muitas solicitações em pouco tempo. Tente de novo mais tarde.',
+    srvInvalid: 'O servidor recusou alguns dados ({m}). Confira e tente de novo.',
+    srvInvalidField: 'O servidor recusou o campo "{f}". Confira e tente de novo.',
+    srvServer: 'Não deu pra enviar agora (erro no servidor). Seus dados continuam aqui — tente de novo.',
+    srvNetwork: 'Sem conexão ou o servidor demorou demais. Seus dados continuam aqui — tente de novo.',
+    srvNotReady: 'As solicitações ainda não estão no ar do nosso lado. Tente mais tarde ou fale com o administrador.',
+    retry: 'Tentar de novo',
+    doneTitle: 'Solicitação enviada!',
+    doneSub: 'Obrigado, {name}. Assim que o administrador aprovar, você recebe um e-mail em {email}.',
+    doneId: 'Número da solicitação', doneUser: 'Usuário pedido', doneEmail: 'E-mail',
+    doneDelay: 'Depois da aprovação, o login pode levar até 10 minutos pra começar a funcionar.',
+    doneKeep: 'Guarde a senha que você criou — ela não vai no e-mail.',
+    doneBack: 'Voltar pro login',
+  },
+  es: {
+    docTitle: 'Solicitar acceso · Aceolution',
+    langLabel: 'Idioma',
+    kicker: 'Street View · LATAM',
+    headline: 'Solicita tu acceso al <span>portal de la operación.</span>',
+    tagline: 'Cuéntanos quién eres y qué necesitas. El administrador aprueba y habilita solo las páginas y los países de tu trabajo.',
+    howTitle: 'Cómo funciona',
+    step1: 'Envías esta solicitud',
+    step2: 'El administrador la aprueba y elige las páginas y los países que ves',
+    step3: 'Recibes un e-mail con tu usuario',
+    title: 'Solicitar acceso',
+    sub: 'Crea tu usuario del portal Street View. Solo empieza a funcionar cuando el administrador lo apruebe.',
+    secYou: 'Sobre ti', secLogin: 'Tu acceso', secNeeds: 'Qué necesitas ver',
+    optional: 'opcional',
+    l_fullName: 'Nombre completo',
+    l_email: 'E-mail de trabajo', h_email: 'La respuesta llega a este e-mail.',
+    l_team: 'Equipo / empresa', p_team: 'Elige',
+    team_ace_latam: 'Aceolution LATAM', team_ace_na: 'Aceolution Norteamérica', team_google: 'Google / CTS', team_other: 'Otro',
+    l_teamOther: '¿Qué equipo o empresa?',
+    l_username: 'Usuario deseado', h_username: 'Minúsculas, números y . _ - (de 3 a 30 caracteres).',
+    u_ok: 'Disponible — la confirmación final es al enviar.',
+    u_taken: 'Ese usuario ya existe — elige otro.',
+    u_reserved: 'Ese nombre está reservado — elige otro.',
+    u_format: 'Usa solo minúsculas, números y . _ - (de 3 a 30 caracteres).',
+    l_password: 'Contraseña', l_password2: 'Confirma la contraseña',
+    showPw: 'Mostrar contraseña', hidePw: 'Ocultar contraseña',
+    req_len: 'Al menos 8 caracteres', req_letter: 'Una letra', req_digit: 'Un número',
+    reqMet: 'cumplido', reqNotMet: 'pendiente',
+    pwNote: 'La contraseña se convierte en un código (hash SHA-256) aquí mismo en el navegador — nunca recibimos la contraseña en sí. El acceso al portal es simple, así que no reutilices la contraseña de tu e-mail, de tu banco ni de otro servicio.',
+    l_countries: 'Países con los que trabajas',
+    h_countries: 'El mapa y las listas mostrarán solo esos países. Si dudas, deja "Todos los países".',
+    allCountries: 'Todos los países',
+    seeAll: 'Vas a ver <b>todos los países</b>.',
+    seeSome: 'Vas a ver: <b>{list}</b>',
+    l_areas: 'Áreas que necesitas', h_areas: 'Marca al menos una. El administrador puede ajustarlo al aprobar.',
+    area_dashboard: 'Dashboard y conductores', areaD_dashboard: 'KPIs, mapa de la operación y el perfil de cada conductor.',
+    area_ops: 'Mapa de operaciones y áreas', areaD_ops: 'Casas, posición de los conductores y áreas de cada país.',
+    area_disks: 'Discos', areaD_disks: 'Control de los SSD y cambios de disco.',
+    area_recruitment: 'Reclutamiento', areaD_recruitment: 'Avance de los candidatos y contrataciones.',
+    area_payroll: 'Nómina y fondos', areaD_payroll: 'Horas, nómina y pedidos de fondos.',
+    area_pmo: 'PMO', areaD_pmo: 'Notas y seguimiento del proyecto.',
+    l_reason: 'Motivo / observaciones', p_reason: 'Ej.: coordino Chile y necesito seguir a los conductores.',
+    btnSend: 'Enviar solicitud', sending: 'Enviando…',
+    haveAccount: '¿Ya tienes usuario?', signIn: 'Entrar',
+    legal: 'Acceso restringido al equipo Aceolution y a socios del proyecto. Cada solicitud se revisa manualmente.',
+    errRequired: 'Campo obligatorio', errName: 'Escribe tu nombre completo', errEmail: 'E-mail inválido',
+    errTooLong: 'Demasiado largo', errPwRules: 'La contraseña todavía no cumple los requisitos', errPwMatch: 'Las contraseñas no coinciden',
+    errAreas: 'Elige al menos un área',
+    errFix: 'Revisa los campos marcados ({n}).',
+    errDeps: 'La página no cargó por completo. Recárgala con Ctrl+Shift+R (o ciérrala y ábrela de nuevo en el celular).',
+    errCrypto: 'Tu navegador no pudo proteger la contraseña. Actualiza el navegador e inténtalo de nuevo.',
+    srvTaken: 'Ese usuario ya existe — elige otro y envía de nuevo.',
+    srvPending: 'Ya hay una solicitud pendiente para este e-mail o usuario. Espera la respuesta del administrador.',
+    srvRate: 'Demasiadas solicitudes en poco tiempo. Inténtalo más tarde.',
+    srvInvalid: 'El servidor rechazó algunos datos ({m}). Revisa e inténtalo de nuevo.',
+    srvInvalidField: 'El servidor rechazó el campo "{f}". Revísalo e inténtalo de nuevo.',
+    srvServer: 'No se pudo enviar ahora (error del servidor). Tus datos siguen aquí — inténtalo de nuevo.',
+    srvNetwork: 'Sin conexión o el servidor tardó demasiado. Tus datos siguen aquí — inténtalo de nuevo.',
+    srvNotReady: 'Las solicitudes todavía no están activas de nuestro lado. Inténtalo más tarde o habla con el administrador.',
+    retry: 'Intentar de nuevo',
+    doneTitle: '¡Solicitud enviada!',
+    doneSub: 'Gracias, {name}. Cuando el administrador la apruebe, recibirás un e-mail en {email}.',
+    doneId: 'Número de solicitud', doneUser: 'Usuario solicitado', doneEmail: 'E-mail',
+    doneDelay: 'Después de la aprobación, el acceso puede tardar hasta 10 minutos en empezar a funcionar.',
+    doneKeep: 'Guarda la contraseña que creaste — no va en el e-mail.',
+    doneBack: 'Volver al inicio de sesión',
+  },
+  en: {
+    docTitle: 'Request access · Aceolution',
+    langLabel: 'Language',
+    kicker: 'Street View · LATAM',
+    headline: 'Request access to <span>the operations portal.</span>',
+    tagline: 'Tell us who you are and what you need. The admin approves it and unlocks only the pages and countries you work with.',
+    howTitle: 'How it works',
+    step1: 'You send this request',
+    step2: 'The admin approves it and picks the pages and countries you see',
+    step3: 'You get an e-mail with your username',
+    title: 'Request access',
+    sub: 'Create your Street View portal login. It only starts working after the admin approves it.',
+    secYou: 'About you', secLogin: 'Your login', secNeeds: 'What you need to see',
+    optional: 'optional',
+    l_fullName: 'Full name',
+    l_email: 'Work e-mail', h_email: "We'll send the answer to this e-mail.",
+    l_team: 'Team / company', p_team: 'Choose',
+    team_ace_latam: 'Aceolution LATAM', team_ace_na: 'Aceolution North America', team_google: 'Google / CTS', team_other: 'Other',
+    l_teamOther: 'Which team or company?',
+    l_username: 'Desired username', h_username: 'Lowercase letters, numbers and . _ - (3 to 30 characters).',
+    u_ok: 'Available — final check happens when you send.',
+    u_taken: 'That username is already taken — pick another.',
+    u_reserved: 'That name is reserved — pick another.',
+    u_format: 'Use only lowercase letters, numbers and . _ - (3 to 30 characters).',
+    l_password: 'Password', l_password2: 'Confirm password',
+    showPw: 'Show password', hidePw: 'Hide password',
+    req_len: 'At least 8 characters', req_letter: 'A letter', req_digit: 'A number',
+    reqMet: 'met', reqNotMet: 'not met yet',
+    pwNote: "Your password is turned into a code (SHA-256 hash) right here in your browser — we never receive the password itself. The portal login is lightweight, so don't reuse the password from your e-mail, bank or any other service.",
+    l_countries: 'Countries you work with',
+    h_countries: 'The map and lists will show only these countries. If unsure, keep "All countries".',
+    allCountries: 'All countries',
+    seeAll: "You'll see <b>all countries</b>.",
+    seeSome: "You'll see: <b>{list}</b>",
+    l_areas: 'Areas you need', h_areas: 'Pick at least one. The admin can adjust it when approving.',
+    area_dashboard: 'Dashboard & drivers', areaD_dashboard: "KPIs, the operations map and each driver's profile.",
+    area_ops: 'Ops map & areas', areaD_ops: 'Houses, driver positions and the areas of each country.',
+    area_disks: 'Disks', areaD_disks: 'SSD tracking and disk swaps.',
+    area_recruitment: 'Recruitment', areaD_recruitment: 'Candidate pipeline and hiring.',
+    area_payroll: 'Payroll & funds', areaD_payroll: 'Hours, payroll and fund requests.',
+    area_pmo: 'PMO', areaD_pmo: 'Project notes and follow-up.',
+    l_reason: 'Reason / notes', p_reason: 'E.g. I coordinate Chile and need to follow the drivers.',
+    btnSend: 'Send request', sending: 'Sending…',
+    haveAccount: 'Already have an account?', signIn: 'Sign in',
+    legal: 'Restricted to the Aceolution team and project partners. Every request is reviewed manually.',
+    errRequired: 'Required', errName: 'Enter your full name', errEmail: 'Invalid e-mail',
+    errTooLong: 'Too long', errPwRules: "The password doesn't meet the requirements yet", errPwMatch: "Passwords don't match",
+    errAreas: 'Pick at least one area',
+    errFix: 'Check the highlighted fields ({n}).',
+    errDeps: "The page didn't fully load. Reload it with Ctrl+Shift+R (or close and reopen it on your phone).",
+    errCrypto: "Your browser couldn't protect the password. Update your browser and try again.",
+    srvTaken: 'That username is already taken — pick another and send again.',
+    srvPending: "There's already a pending request for this e-mail or username. Please wait for the admin's answer.",
+    srvRate: 'Too many requests in a short time. Please try again later.',
+    srvInvalid: 'The server rejected some of the data ({m}). Check it and try again.',
+    srvInvalidField: 'The server rejected the "{f}" field. Check it and try again.',
+    srvServer: "Couldn't send right now (server error). Your answers are still here — try again.",
+    srvNetwork: 'No connection or the server took too long. Your answers are still here — try again.',
+    srvNotReady: "Requests aren't live on our side yet. Try again later or contact the admin.",
+    retry: 'Try again',
+    doneTitle: 'Request sent!',
+    doneSub: "Thanks, {name}. Once the admin approves it, you'll get an e-mail at {email}.",
+    doneId: 'Request number', doneUser: 'Requested username', doneEmail: 'E-mail',
+    doneDelay: 'After approval, your login can take up to 10 minutes to start working.',
+    doneKeep: "Keep the password you created — it won't be in the e-mail.",
+    doneBack: 'Back to sign in',
+  },
+};
+
+// ================================================================
+// HELPERS
+// ================================================================
+function esc(s) {
+  if (typeof escapeHtml === 'function') return escapeHtml(s);
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function t(key, vars) {
+  let s = (I18N[S.lang] || I18N.pt)[key];
+  if (s == null) s = I18N.pt[key];
+  if (s == null) return key;
+  if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(String(vars[k])); });
+  return s;
+}
+const ICON_PATHS = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  chart: '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+  disk: '<path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/>',
+  userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  notes: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  alert: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  spin: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+};
+function ic(name, cls) {
+  return `<svg class="ra-ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`;
+}
+function reducedMotion() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+}
+
+/** SHA-256 hex da senha CRUA (igual ao validateLogin do auth.js). Senha nunca sai do navegador. */
+async function hashPassword(pw) {
+  if (typeof sha256 === 'function') return sha256(pw);
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** POST no Apps Script (text/plain → sem preflight; a resposta é legível — sempre checa success). */
+async function apiPost(payload, timeoutMs) {
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    let res;
+    try {
+      res = await fetch(CFG.scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+    } catch (e) {
+      throw Object.assign(new Error(e && e.name === 'AbortError' ? 'timeout' : 'network'), { network: true });
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw Object.assign(new Error('timeout'), { network: true });
+      throw Object.assign(new Error('HTTP ' + res.status), { code: 'SERVER' });
+    }
+    if (!data || data.success !== true) {
+      throw Object.assign(new Error((data && data.error) || 'server error'),
+        { code: (data && data.code) || 'SERVER', field: (data && data.field) || '' });
+    }
+    return data;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// ================================================================
+// DEPENDÊNCIAS (common.js / auth.js)
+// ================================================================
+const HAS_DEPS = typeof SV_COUNTRIES !== 'undefined' && Array.isArray(SV_COUNTRIES) && SV_COUNTRIES.length > 0 &&
+                 typeof SV_REGION_GROUPS !== 'undefined';
+const COUNTRIES = HAS_DEPS ? SV_COUNTRIES : [];
+const GROUPS = HAS_DEPS ? SV_REGION_GROUPS : {};
+const ALL_COUNTRY_NAMES = COUNTRIES.map(c => c.name);
+
+function countryName(name) {
+  const c = COUNTRIES.find(x => x.name === name);
+  return c ? (c.label[S.lang] || c.label.pt || name) : name;
+}
+/** Usuários que já existem no auth.js publicado + os que o servidor recusou nesta sessão. */
+function takenUsernames() {
+  const list = (typeof USERS !== 'undefined' && Array.isArray(USERS))
+    ? USERS.map(u => String((u && u.username) || '').toLowerCase()).filter(Boolean)
+    : [];
+  return list.concat(S.serverTaken);
+}
+
+// ================================================================
+// ESTADO
+// ================================================================
+const S = {
+  lang: 'pt',
+  view: 'form',               // 'form' | 'done'
+  f: {
+    fullName: '', email: '', team: '', teamOther: '', username: '',
+    password: '', password2: '', countries: [], areas: [], reason: '',
+  },
+  usernameEdited: false,      // false → o usuário é sugerido a partir do nome
+  showPw: false,
+  touched: {},
+  tried: false,
+  sending: false,
+  depsMissing: false,
+  serverTaken: [],
+  banner: null,               // { kind: 'err'|'warn', key, vars, retry }
+  result: null,               // { id, email, username, fullName }
+};
+const root = document.getElementById('root');
+
+// ================================================================
+// RENDER
+// ================================================================
+function stepsHtml(cls) {
+  return `<ol class="${cls}">${['step1', 'step2', 'step3'].map((k, i) => `<li><b>${i + 1}</b><span>${esc(t(k))}</span></li>`).join('')}</ol>`;
+}
+function asideHtml() {
+  return `
+  <aside class="ac-login-aside ra-aside">
+    <img src="aceolution-globe-hd.png" alt="" class="ac-login-globe">
+    <img src="https://aceolution.com/img/logo2.png" alt="" class="ac-login-aside-logo">
+    <div class="ac-login-quote">
+      <div class="ac-login-kicker"><i></i>${esc(t('kicker'))}</div>
+      <div class="ac-login-headline">${t('headline')}</div>
+      <div class="ac-login-tagline">${esc(t('tagline'))}</div>
+      ${stepsHtml('ra-steps')}
+    </div>
+    <div class="ac-login-aside-foot">© ${new Date().getFullYear()} Aceolution do Brasil</div>
+  </aside>`;
+}
+function langSwitchHtml() {
+  return `<div class="ac-lang-switch" role="group" aria-label="${esc(t('langLabel'))}">${LANGS.map(l =>
+    `<button type="button" data-lang="${l}" lang="${l}" class="${S.lang === l ? 'active' : ''}" aria-pressed="${S.lang === l}">${l.toUpperCase()}</button>`).join('')}</div>`;
+}
+function labelHtml(key, req) {
+  return `<label for="f-${key}" id="l-${key}">${esc(t('l_' + key))}${req
+    ? '<span class="ra-req" aria-hidden="true">*</span>'
+    : `<span class="ra-opt">(${esc(t('optional'))})</span>`}</label>`;
+}
+/** Campo de texto/textarea. o: { type, ac, im, max, ph, hintKey, rows, extra, req, after } */
+function fieldHtml(key, o) {
+  o = o || {};
+  const req = o.req !== false;
+  const describedBy = (o.hintKey ? 'h-' + key + ' ' : '') + 'e-' + key;
+  const attrs = `id="f-${key}" name="${key}" data-k="${key}" class="ra-input" aria-describedby="${describedBy}"` +
+    (req ? ' aria-required="true"' : '') +
+    (o.ac ? ` autocomplete="${o.ac}"` : '') + (o.im ? ` inputmode="${o.im}"` : '') +
+    (o.max ? ` maxlength="${o.max}"` : '') + (o.ph ? ` placeholder="${esc(t(o.ph))}"` : '') + (o.extra || '');
+  const ctl = o.rows ? `<textarea ${attrs} rows="${o.rows}"></textarea>` : `<input ${attrs} type="${o.type || 'text'}">`;
+  return `<div class="ra-field" data-field="${key}">${labelHtml(key, req)}${ctl}` +
+    (o.after || '') +
+    (o.hintKey ? `<div class="ra-hint" id="h-${key}" aria-live="polite">${esc(t(o.hintKey))}</div>` : '') +
+    `<div class="ra-err" id="e-${key}" aria-live="polite" hidden></div></div>`;
+}
+function bannerHtml() {
+  const b = S.banner;
+  if (!b) return '';
+  // fieldKey: rótulo do campo calculado na hora (troca de idioma traduz o aviso junto)
+  const vars = b.fieldKey ? Object.assign({}, b.vars, { f: t('l_' + b.fieldKey) }) : b.vars;
+  return `<div class="ra-banner ${b.kind}">${ic(b.kind === 'err' ? 'alert' : 'clock')}` +
+    `<div class="ra-banner-body"><span>${esc(t(b.key, vars))}</span>` +
+    (b.retry ? `<button type="button" class="ra-banner-btn" id="ra-retry">${esc(t('retry'))}</button>` : '') +
+    `</div></div>`;
+}
+function sendBtnInner() {
+  return S.sending
+    ? `${ic('spin', 'ra-spin')}<span>${esc(t('sending'))}</span>`
+    : `<span>${esc(t('btnSend'))}</span>${ic('send')}`;
+}
+
+function formHtml() {
+  const L = LIMITS;
+  return `
+  <h1 class="ac-login-title ra-title">${esc(t('title'))}</h1>
+  <p class="ac-login-sub ra-sub">${esc(t('sub'))}</p>
+  <div class="ra-how"><div class="ra-how-t">${esc(t('howTitle'))}</div>${stepsHtml('ra-how-steps')}</div>
+
+  <form id="ra-form" novalidate>
+    <div class="ra-hp" aria-hidden="true"><label for="f-hpx">Deixe em branco</label><input id="f-hpx" name="ra_hpx_field" type="text" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other"></div>
+
+    <section class="ra-sec" aria-labelledby="sec-you">
+      <h2 class="ra-sec-h" id="sec-you"><span aria-hidden="true">1</span>${esc(t('secYou'))}</h2>
+      ${fieldHtml('fullName', { ac: 'name', max: L.nameMax })}
+      ${fieldHtml('email', { type: 'email', ac: 'email', im: 'email', max: L.emailMax, hintKey: 'h_email', extra: ' autocapitalize="none" spellcheck="false"' })}
+      <div class="ra-field" data-field="team">
+        ${labelHtml('team', true)}
+        <select id="f-team" name="team" data-k="team" class="ra-input" aria-required="true" aria-describedby="e-team">
+          <option value="">${esc(t('p_team'))}</option>
+          ${TEAMS.map(x => `<option value="${x.id}">${esc(t('team_' + x.id))}</option>`).join('')}
+        </select>
+        <div class="ra-err" id="e-team" aria-live="polite" hidden></div>
+      </div>
+      <div id="team-other-wrap" hidden>${fieldHtml('teamOther', { ac: 'organization', max: L.teamOtherMax })}</div>
+    </section>
+
+    <section class="ra-sec" aria-labelledby="sec-login">
+      <h2 class="ra-sec-h" id="sec-login"><span aria-hidden="true">2</span>${esc(t('secLogin'))}</h2>
+      ${fieldHtml('username', { ac: 'username', max: L.usernameMax, hintKey: 'h_username', extra: ' autocapitalize="none" autocorrect="off" spellcheck="false"' })}
+      <div class="ra-grid2">
+        <div class="ra-field" data-field="password">
+          ${labelHtml('password', true)}
+          <div class="ra-pw">
+            <input id="f-password" name="password" data-k="password" type="password" class="ra-input" autocomplete="new-password" maxlength="${L.passwordMax}" aria-required="true" aria-describedby="h-password e-password">
+            <button type="button" class="ra-pw-toggle" id="pw-toggle" aria-controls="f-password f-password2"></button>
+          </div>
+          <div class="ra-err" id="e-password" aria-live="polite" hidden></div>
+        </div>
+        ${fieldHtml('password2', { type: 'password', ac: 'new-password', max: L.passwordMax })}
+      </div>
+      <ul class="ra-reqs" id="h-password">
+        ${['len'].map(k => `<li data-req="${k}"><span class="ra-dot">${ic('check')}</span><span>${esc(t('req_' + k))}</span><span class="ra-sr" data-req-state></span></li>`).join('')}
+      </ul>
+      <div class="ra-note" style="margin-top:14px">${ic('lock')}<span>${esc(t('pwNote'))}</span></div>
+    </section>
+
+    <section class="ra-sec" aria-labelledby="sec-needs">
+      <h2 class="ra-sec-h" id="sec-needs"><span aria-hidden="true">3</span>${esc(t('secNeeds'))}</h2>
+      ${HAS_DEPS ? `
+      <div class="ra-field" data-field="countries">
+        <div class="ra-label" id="l-countries">${esc(t('l_countries'))}<span class="ra-opt">(${esc(t('optional'))})</span></div>
+        <div class="ra-hint ra-hint-top" id="h-countries">${esc(t('h_countries'))}</div>
+        <div role="group" aria-labelledby="l-countries" aria-describedby="h-countries">
+          <div class="ra-chips">
+            <button type="button" class="ra-chip" data-chip="all" aria-pressed="true">${ic('globe')}${esc(t('allCountries'))}</button>
+            ${Object.keys(GROUPS).map(g => `<button type="button" class="ra-chip ra-chip-group" data-chip="group" data-group="${esc(g)}" aria-pressed="false">${ic('check', 'ra-chip-ic')}${esc((GROUPS[g].label && GROUPS[g].label[S.lang]) || g)}</button>`).join('')}
+          </div>
+          <div class="ra-chips">
+            ${COUNTRIES.map(c => `<button type="button" class="ra-chip" data-chip="country" data-country="${esc(c.name)}" aria-pressed="false">${ic('check', 'ra-chip-ic')}${esc(countryName(c.name))}</button>`).join('')}
+          </div>
+        </div>
+        <div class="ra-sum" id="ra-countries-sum" aria-live="polite"></div>
+      </div>` : ''}
+
+      <div class="ra-field" data-field="areas">
+        <div class="ra-label" id="l-areas">${esc(t('l_areas'))}<span class="ra-req" aria-hidden="true">*</span></div>
+        <div class="ra-hint ra-hint-top" id="h-areas">${esc(t('h_areas'))}</div>
+        <div class="ra-areas" role="group" aria-labelledby="l-areas" aria-describedby="h-areas e-areas">
+          ${AREAS.map(a => `
+          <label class="ra-area" data-area-card="${a.id}">
+            <input type="checkbox" class="ra-sr" data-area="${a.id}" value="${a.id}">
+            <span class="ra-area-ic">${ic(a.icon)}</span>
+            <span class="ra-area-txt"><span class="ra-area-t">${esc(t('area_' + a.id))}</span><span class="ra-area-d">${esc(t('areaD_' + a.id))}</span></span>
+            <span class="ra-area-check" aria-hidden="true">${ic('check')}</span>
+          </label>`).join('')}
+        </div>
+        <div class="ra-err" id="e-areas" aria-live="polite" hidden></div>
+      </div>
+
+      ${fieldHtml('reason', { rows: 3, max: L.reasonMax, ph: 'p_reason', req: false, after: `<div class="ra-counter" id="c-reason" aria-hidden="true"></div>` })}
+    </section>
+
+    <div id="ra-banner" aria-live="assertive" aria-atomic="true">${bannerHtml()}</div>
+    <button type="submit" class="ac-login-btn ra-btn" id="ra-send"${S.sending || S.depsMissing ? ' disabled' : ''}${S.sending ? ' aria-busy="true"' : ''}>${sendBtnInner()}</button>
+    <p class="ra-have">${esc(t('haveAccount'))} <a href="${CFG.loginUrl}">${esc(t('signIn'))} →</a></p>
+    <p class="ac-login-legal ra-legal">${esc(t('legal'))}</p>
+  </form>`;
+}
+
+function doneHtml() {
+  const r = S.result || {};
+  const first = String(r.fullName || '').trim().split(/\s+/)[0] || '';
+  const sub = t('doneSub', { name: first }).split('{email}').map(esc).join(`<b>${esc(r.email || '')}</b>`);
+  return `
+  <section class="ra-done" aria-labelledby="ra-done-h">
+    <div class="ra-done-ic">${ic('check')}</div>
+    <h1 class="ra-done-h" id="ra-done-h" tabindex="-1">${esc(t('doneTitle'))}</h1>
+    <p class="ra-done-sub">${sub}</p>
+    <div class="ra-recap">
+      <div class="ra-recap-row"><span>${esc(t('doneId'))}</span><span class="v ra-mono">${esc(r.id || '—')}</span></div>
+      <div class="ra-recap-row"><span>${esc(t('doneUser'))}</span><span class="v ra-mono">${esc(r.username || '')}</span></div>
+      <div class="ra-recap-row"><span>${esc(t('doneEmail'))}</span><span class="v">${esc(r.email || '')}</span></div>
+    </div>
+    <ul class="ra-done-notes">
+      <li>${ic('clock')}<span>${esc(t('doneDelay'))}</span></li>
+      <li>${ic('lock')}<span>${esc(t('doneKeep'))}</span></li>
+    </ul>
+    <a class="ac-login-btn ra-btn" href="${CFG.loginUrl}">${ic('arrowLeft')}<span>${esc(t('doneBack'))}</span></a>
+  </section>`;
+}
+
+function render() {
+  document.title = t('docTitle');
+  document.documentElement.lang = S.lang === 'pt' ? 'pt-BR' : S.lang;
+  root.innerHTML = `
+  <div class="ra-screen">
+    ${asideHtml()}
+    <main class="ra-main">
+      <div class="ra-card">
+        <div class="ra-top">
+          <img src="https://aceolution.com/img/logo2.png" alt="Aceolution" class="ac-login-logo">
+          ${langSwitchHtml()}
+        </div>
+        ${S.view === 'done' ? doneHtml() : formHtml()}
+      </div>
+    </main>
+  </div>`;
+  root.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
+  if (S.view === 'form') {
+    fillForm();
+    bindForm();
+    refreshAll();
+  }
+}
+
+// ================================================================
+// FORM — valores, eventos e estado visual
+// ================================================================
+function fillForm() {
+  ['fullName', 'email', 'teamOther', 'username', 'password', 'password2', 'reason'].forEach(k => {
+    const el = document.getElementById('f-' + k);
+    if (el) el.value = S.f[k] || '';
+  });
+  document.getElementById('f-team').value = S.f.team || '';
+  document.getElementById('team-other-wrap').hidden = S.f.team !== 'other';
+  root.querySelectorAll('[data-area]').forEach(cb => { cb.checked = S.f.areas.indexOf(cb.dataset.area) >= 0; });
+  applyPwVisibility();
+}
+
+function bindForm() {
+  const form = document.getElementById('ra-form');
+  form.addEventListener('submit', ev => { ev.preventDefault(); submit(); });
+
+  form.querySelectorAll('[data-k]').forEach(el => {
+    const key = el.dataset.k;
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => onFieldInput(key, el));
+    el.addEventListener('blur', () => {
+      if (key === 'fullName' || key === 'email' || key === 'teamOther') el.value = el.value.trim();
+      if (key !== 'username' && key !== 'password' && key !== 'password2') S.f[key] = el.value;
+      if (key === 'fullName' && !S.usernameEdited) syncSuggestedUsername();
+      S.touched[key] = true;
+      refreshErrors();
+    });
+  });
+
+  form.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => {
+    const kind = b.dataset.chip;
+    if (kind === 'all') S.f.countries = [];
+    else if (kind === 'group') S.f.countries = toggleGroup(S.f.countries, b.dataset.group, COUNTRIES);
+    else S.f.countries = toggleCountry(S.f.countries, b.dataset.country, ALL_COUNTRY_NAMES);
+    refreshChips();
+  }));
+
+  form.querySelectorAll('[data-area]').forEach(cb => cb.addEventListener('change', () => {
+    S.f.areas = AREAS.filter(a => {
+      const box = form.querySelector(`[data-area="${a.id}"]`);
+      return box && box.checked;
+    }).map(a => a.id);
+    S.touched.areas = true;
+    refreshAreas();
+    refreshErrors();
+  }));
+
+  document.getElementById('pw-toggle').addEventListener('click', () => {
+    S.showPw = !S.showPw;
+    applyPwVisibility();
+  });
+  bindBanner();
+}
+
+function onFieldInput(key, el) {
+  if (key === 'username') {
+    const before = el.value;
+    const norm = normalizeUsername(before);
+    if (norm !== before) {
+      const pos = el.selectionStart == null ? before.length : el.selectionStart;
+      const caret = normalizeUsername(before.slice(0, pos)).length;
+      el.value = norm;
+      try { el.setSelectionRange(caret, caret); } catch (e) { /* tipo sem seleção */ }
+    }
+    S.f.username = norm;
+    S.usernameEdited = norm.length > 0;       // apagou tudo → volta a sugerir pelo nome
+  } else {
+    S.f[key] = el.value;
+  }
+  if (key === 'fullName' && !S.usernameEdited) syncSuggestedUsername();
+  if (key === 'team') {
+    document.getElementById('team-other-wrap').hidden = S.f.team !== 'other';
+    S.touched.team = true;
+  }
+  if (key === 'password' || key === 'password2') refreshPw();
+  if (key === 'reason') refreshCounter();
+  if (key === 'username' || key === 'fullName') refreshUsername();
+  refreshErrors();
+}
+
+function syncSuggestedUsername() {
+  S.f.username = suggestUsername(S.f.fullName);
+  const u = document.getElementById('f-username');
+  if (u) u.value = S.f.username;
+  refreshUsername();
+}
+
+function applyPwVisibility() {
+  ['f-password', 'f-password2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.type = S.showPw ? 'text' : 'password';
+  });
+  const b = document.getElementById('pw-toggle');
+  if (!b) return;
+  const label = t(S.showPw ? 'hidePw' : 'showPw');
+  b.innerHTML = ic(S.showPw ? 'eyeOff' : 'eye');
+  b.setAttribute('aria-pressed', String(S.showPw));
+  b.setAttribute('aria-label', label);
+  b.title = label;
+}
+
+let lastUsernameState = '';
+function refreshUsername() {
+  const h = document.getElementById('h-username');
+  if (!h) return;
+  const st = usernameStatus(S.f.username, takenUsernames());
+  const state = st === 'ok' ? 'ok' : 'hint';
+  if (state === lastUsernameState && h.dataset.lang === S.lang) return;   // só mexe no DOM quando muda (aria-live)
+  lastUsernameState = state;
+  h.dataset.lang = S.lang;
+  if (state === 'ok') {
+    h.className = 'ra-hint ok';
+    h.innerHTML = ic('check') + '<span>' + esc(t('u_ok')) + '</span>';
+  } else {
+    h.className = 'ra-hint';
+    h.textContent = t('h_username');
+  }
+}
+
+function refreshPw() {
+  const c = passwordChecks(S.f.password);
+  root.querySelectorAll('[data-req]').forEach(li => {
+    const ok = !!c[li.dataset.req];
+    li.classList.toggle('ok', ok);
+    const sr = li.querySelector('[data-req-state]');
+    if (sr) sr.textContent = ' (' + t(ok ? 'reqMet' : 'reqNotMet') + ')';
+  });
+}
+
+function refreshCounter() {
+  const el = document.getElementById('c-reason');
+  if (el) el.textContent = String(S.f.reason || '').length + '/' + LIMITS.reasonMax;
+}
+
+function refreshChips() {
+  const form = document.getElementById('ra-form');
+  if (!form || !HAS_DEPS) return;
+  const sel = S.f.countries;
+  form.querySelectorAll('[data-chip]').forEach(b => {
+    const kind = b.dataset.chip;
+    const on = kind === 'all' ? sel.length === 0
+      : kind === 'group' ? groupFullySelected(sel, b.dataset.group, COUNTRIES)
+      : sel.indexOf(b.dataset.country) >= 0;
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const sum = document.getElementById('ra-countries-sum');
+  if (sum) {
+    // seeAll/seeSome trazem <b> (texto fixo do I18N); os nomes de país passam pelo esc()
+    const txt = sel.length
+      ? t('seeSome').split('{list}').join(esc(sel.map(countryName).join(', ')))
+      : t('seeAll');
+    sum.innerHTML = ic('globe') + '<span>' + txt + '</span>';
+  }
+}
+
+function refreshAreas() {
+  root.querySelectorAll('[data-area-card]').forEach(card => {
+    card.classList.toggle('on', S.f.areas.indexOf(card.dataset.areaCard) >= 0);
+  });
+}
+
+/** Mostra erro do campo só depois de tocado / tentativa de envio — exceto os avisos "ao vivo" do usuário. */
+function shouldShowError(key, errKey) {
+  if (S.tried || S.touched[key]) return true;
+  if (key === 'username') {
+    if (errKey === 'u_taken' || errKey === 'u_reserved') return true;
+    if (errKey === 'u_format' && (/[^a-z0-9._-]/.test(S.f.username) || S.f.username.length > LIMITS.usernameMax)) return true;
+  }
+  if (key === 'password2' && errKey === 'errPwMatch' && S.f.password2.length >= S.f.password.length) return true;
+  return false;
+}
+
+function setFieldError(key, msg) {
+  const box = root.querySelector(`[data-field="${key}"]`);
+  const slot = document.getElementById('e-' + key);
+  if (!box || !slot) return;
+  const cur = slot.hidden ? '' : slot.textContent;
+  if (cur !== msg) {                          // evita re-anunciar (aria-live) a cada tecla
+    slot.innerHTML = msg ? ic('alert') + '<span>' + esc(msg) + '</span>' : '';
+    slot.hidden = !msg;
+  }
+  box.classList.toggle('invalid', !!msg);
+  const ctl = document.getElementById('f-' + key);
+  if (ctl) {
+    if (msg) ctl.setAttribute('aria-invalid', 'true');
+    else ctl.removeAttribute('aria-invalid');
+  }
+}
+
+function refreshErrors() {
+  const errs = validateForm(S.f, takenUsernames());
+  FIELD_ORDER.forEach(key => {
+    const errKey = errs[key];
+    const msg = errKey && shouldShowError(key, errKey) ? t(errKey) : '';
+    setFieldError(key, msg);
+  });
+  // Já tentou enviar e agora está tudo certo → some o aviso "confira os campos"
+  if (S.banner && S.banner.key === 'errFix' && !Object.keys(errs).length) setBanner(null);
+}
+
+function refreshAll() {
+  lastUsernameState = '';
+  refreshUsername();
+  refreshPw();
+  refreshCounter();
+  refreshChips();
+  refreshAreas();
+  refreshErrors();
+}
+
+function setBanner(b) {
+  S.banner = b;
+  const slot = document.getElementById('ra-banner');
+  if (!slot) return;
+  slot.innerHTML = bannerHtml();
+  bindBanner();
+}
+function bindBanner() {
+  const r = document.getElementById('ra-retry');
+  if (r) r.addEventListener('click', submit);
+}
+
+function setSending(on) {
+  S.sending = on;
+  const b = document.getElementById('ra-send');
+  if (!b) return;
+  b.disabled = on || S.depsMissing;
+  if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+  b.innerHTML = sendBtnInner();
+}
+
+function focusField(key) {
+  const box = root.querySelector(`[data-field="${key}"]`);
+  if (!box) return;
+  const el = key === 'areas' ? box.querySelector('input[type="checkbox"]')
+    : (document.getElementById('f-' + key) || box.querySelector('input, select, textarea, button'));
+  box.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  if (el) setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 260);
+}
+
+// ================================================================
+// ENVIO
+// ================================================================
+async function submit() {
+  if (S.sending || S.depsMissing) return;
+  S.tried = true;
+  const errs = validateForm(S.f, takenUsernames());
+  refreshErrors();
+  const bad = FIELD_ORDER.filter(k => errs[k]);
+  if (bad.length) {
+    setBanner({ kind: 'err', key: 'errFix', vars: { n: bad.length } });
+    focusField(bad[0]);
+    return;
+  }
+
+  setBanner(null);
+  setSending(true);
+
+  let hash = '';
+  try { hash = await hashPassword(S.f.password); } catch (e) { hash = ''; }
+  if (!/^[0-9a-f]{64}$/.test(hash)) {
+    console.warn('[Request Access] crypto.subtle indisponível — não deu pra gerar o hash');
+    setSending(false);
+    setBanner({ kind: 'err', key: 'errCrypto' });
+    return;
+  }
+
+  const hp = document.getElementById('f-hpx');
+  const payload = buildPayload(S.f, hash, S.lang, hp ? hp.value : '');
+  // Nunca logar senha nem hash
+  console.log('[Request Access] enviando', { username: payload.username, countries: payload.countries.length ? payload.countries : 'all', pages: payload.pages });
+
+  try {
+    const res = await apiPost(payload, CFG.timeoutMs);
+    console.log('[Request Access] solicitação criada', res.id || '(sem id)', res.version || '');
+    S.result = { id: String(res.id || ''), email: payload.email, username: payload.username, fullName: payload.fullName };
+    S.f.password = '';
+    S.f.password2 = '';
+    S.sending = false;
+    S.banner = null;
+    S.view = 'done';
+    render();
+    window.scrollTo(0, 0);
+    const h = document.getElementById('ra-done-h');
+    if (h) h.focus();
+  } catch (e) {
+    const key = e && e.network ? 'srvNetwork' : serverErrorKey(e && e.code, e && e.message);
+    console.warn('[Request Access] erro', (e && e.code) || (e && e.network ? 'NETWORK' : ''), (e && e.message) || e);
+    setSending(false);
+    if (key === 'srvTaken') {
+      if (S.serverTaken.indexOf(payload.username) < 0) S.serverTaken.push(payload.username);
+      S.usernameEdited = true;
+      S.touched.username = true;
+      lastUsernameState = '';
+      refreshUsername();
+      refreshErrors();
+      focusField('username');
+    }
+    // INVALID com campo conhecido → aviso no idioma da página (a mensagem do servidor é sempre em PT)
+    const badField = key === 'srvInvalid' ? serverFieldToFormKey(e && e.field, S.f.team) : '';
+    if (badField) focusField(badField);
+    setBanner({
+      kind: (key === 'srvPending' || key === 'srvRate' || key === 'srvNotReady') ? 'warn' : 'err',
+      key: badField ? 'srvInvalidField' : key,
+      fieldKey: badField || undefined,
+      vars: { m: String((e && e.message) || '') },
+      retry: key === 'srvServer' || key === 'srvNetwork',
+    });
+  }
+}
+
+// ================================================================
+// IDIOMA + INIT
+// ================================================================
+function setLang(l) {
+  if (!I18N[l] || l === S.lang) return;
+  S.lang = l;
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('lang', l);
+    history.replaceState(null, '', u.toString());
+  } catch (e) { /* file:// ou navegador antigo */ }
+  const y = window.scrollY;
+  render();
+  window.scrollTo(0, y);
+  const b = root.querySelector(`[data-lang="${l}"]`);
+  if (b) b.focus();
+}
+
+(function init() {
+  let q = '';
+  try { q = new URLSearchParams(location.search).get('lang') || ''; } catch (e) { q = ''; }
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+  S.lang = pickLang(q, nav);
+  if (!HAS_DEPS) {
+    S.depsMissing = true;
+    S.banner = { kind: 'err', key: 'errDeps' };
+    console.warn('[Request Access] common.js/auth.js não carregou (SV_COUNTRIES ausente)');
+  }
+  render();
+})();
+
+})();
+</script>
+</body>
+</html>

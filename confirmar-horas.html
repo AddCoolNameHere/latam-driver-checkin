@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="aceolution-globe-hd.png">
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-<link rel="stylesheet" href="theme.css?v=20261023toggle">
+<link rel="stylesheet" href="theme.css?v=20261201v600">
 <script>
   // Página de motorista = sempre light (não carrega theme.js, senão herda o dark de um admin).
   document.documentElement.removeAttribute('data-theme');
@@ -1310,8 +1310,8 @@ async function initAdmin() {
   S.lang = lsGet(KEYS.adminLang) || 'pt';
   S.admin = { loading: true, error: '', model: [], filterCountry: '', filterMode: 'all', q: '', expanded: {}, ctsLast: '', user: null };
   try {
-    await loadScript('auth.js?v=20261117b');
-    await loadScript('common.js?v=20261015ui');
+    await loadScript('auth.js?v=20261201v600');
+    await loadScript('common.js?v=20261201v600');
   } catch (err) {
     root.innerHTML = `<div class="center-msg">${esc(String(err.message || err))}</div>`;
     return;
@@ -1343,12 +1343,23 @@ async function loadAdmin(force) {
   if (rosterR.status === 'fulfilled') roster = rosterR.value.drivers || []; else errs.push('getDrivers: ' + rosterR.reason.message);
   let rates = [];
   if (payR.status === 'fulfilled') rates = payR.value.drivers || []; else errs.push('getPayrollCheckin (US$/h): ' + payR.reason.message);
-  S.admin.model = buildAdminModel(subs, cts, roster, rates);
+  S.admin.model = admRegionFilter(buildAdminModel(subs, cts, roster, rates));
   S.admin.ctsLast = (cts && cts.lastDataDate) || '';
   S.admin.error = errs.join(' · ');
   S.admin.loading = false;
   console.log('[Confirm Hours Admin] ' + subs.length + ' envios, ' + ((cts && cts.drivers) || []).length + ' na CTS, ' + roster.length + ' no roster');
   render();
+}
+
+// v6.00: região do usuário logado no admin (regions no auth.js, helpers do common.js) — lista, chips de
+// país, KPIs e CSV só com os países dele. Sem região (ou common.js velho) devolve a MESMA lista.
+// Só o modo admin passa por aqui; a tela do motorista não carrega auth.js/common.js.
+function admRegionFilter(list) {
+  return (typeof svFilterByRegion === 'function') ? svFilterByRegion(list, r => countryKey(r.country)) : list;
+}
+/** Aviso "Mostrando só: …" ao lado dos chips de país ('' sem região → nada muda no layout). */
+function admRegionNote() {
+  return (typeof svRegionNoteHtml === 'function') ? svRegionNoteHtml(S.lang) : '';
 }
 
 function adminFiltered() {
@@ -1426,6 +1437,7 @@ function renderAdmin() {
       <input id="adm-q" type="search" placeholder="${esc(t('admSearch'))}" value="${esc(A.q)}">
       <button type="button" class="fchip ${!A.filterCountry ? 'active' : ''}" data-act="fcountry" data-v="">${esc(t('admAll'))}</button>
       ${countries.map(k => `<button type="button" class="fchip ${A.filterCountry === k ? 'active' : ''}" data-act="fcountry" data-v="${esc(k)}">${esc(nameOf[k] || k)}</button>`).join('')}
+      ${admRegionNote()}
       <span style="width:8px"></span>
       <button type="button" class="fchip ${A.filterMode === 'div' ? 'active' : ''}" data-act="fmode" data-v="div">${esc(t('admOnlyDiv'))}</button>
       <button type="button" class="fchip ${A.filterMode === 'pending' ? 'active' : ''}" data-act="fmode" data-v="pending">${esc(t('admOnlyPending'))}</button>
