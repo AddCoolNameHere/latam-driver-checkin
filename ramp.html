@@ -2472,8 +2472,12 @@ function setLanguage(lang) {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
+  // dez/2026: applyI18n volta o rótulo pra "Range custom" — com período escolhido, mostra as datas
+  const periodLbl = document.getElementById('period-custom-label');
+  if (state.period && periodLbl) periodLbl.textContent = `${formatDateBR(state.period.start)} → ${formatDateBR(state.period.end)}`;
   // Re-renderiza conteúdo dinâmico (charts, tabela, scorecards) se já carregou
-  if (state.transactions && state.transactions.length) {
+  // dez/2026: só no modo Ramp — no Cash isso trocava a lista de categorias do Cash pelas do Ramp
+  if (state.mode !== 'cash' && state.transactions && state.transactions.length) {
     populateDriverList();
     populateCategoryList();
     populateChartDriverList();
@@ -3494,7 +3498,8 @@ async function loadRampData(forceRefresh) {
     state.transactions = data.transactions || [];
     // v5.99 (opcional): até que dia a aba Ramp tem transação + linhas ignoradas (data ilegível)
     state.rampMeta = {
-      lastTxDate: String(data.lastTxDate || res.lastTxDate || ''),
+      // só o 'yyyy-MM-dd' (aceita também um ISO com hora, caso venha um Date serializado)
+      lastTxDate: (String(data.lastTxDate || res.lastTxDate || '').match(/^\d{4}-\d{2}-\d{2}/) || [''])[0],
       skippedRows: Number(data.skippedRows != null ? data.skippedRows : (res.skippedRows || 0)) || 0,
     };
     state.rampLoaded = true;
@@ -3793,7 +3798,10 @@ function renderRampNotice() {
   }
 
   if (state.filter.country !== 'all' && !state.transactions.some(tx => matchesCountryFilter(tx.country))) {
-    setCard('🌎', t('rampCountryEmptyTitle', { country: countryLabel(state.filter.country) }), t('rampCountryEmptyHint'),
+    // Nome igual ao do chip clicado ("Brasil", "México") — countryLabel devolveria "Brazil"
+    const chip = [...document.querySelectorAll('[data-country]')].find(b => b.dataset.country === state.filter.country);
+    const chipName = (chip && chip.textContent.trim()) || countryLabel(state.filter.country);
+    setCard('🌎', t('rampCountryEmptyTitle', { country: chipName }), t('rampCountryEmptyHint'),
       [btn(t('rampAllCountries'), "setCountry('all')", true)]);
     return;
   }
