@@ -2427,6 +2427,7 @@ const I18N = {
     retry: 'Tentar de novo',
     refreshing: 'Atualizando…',
     showingSaved: 'Mostrando os últimos dados salvos (conexão lenta)',
+    profileNotFound: 'Perfil não encontrado para este motorista',
     // Status da IA em etapas
     aiStepReading: 'Lendo os dados do motorista…',
     aiStepAnalyzing: 'Analisando métricas e histórico…',
@@ -2601,6 +2602,7 @@ const I18N = {
     retry: 'Reintentar',
     refreshing: 'Actualizando…',
     showingSaved: 'Mostrando los últimos datos guardados (conexión lenta)',
+    profileNotFound: 'Perfil no encontrado para este conductor',
     // Estado de la IA por etapas
     aiStepReading: 'Leyendo los datos del conductor…',
     aiStepAnalyzing: 'Analizando métricas e historial…',
@@ -2775,6 +2777,7 @@ const I18N = {
     retry: 'Try again',
     refreshing: 'Updating…',
     showingSaved: 'Showing the last saved data (slow connection)',
+    profileNotFound: 'Profile not found for this driver',
     // AI status steps
     aiStepReading: "Reading the driver's data…",
     aiStepAnalyzing: 'Analyzing metrics and history…',
@@ -3153,6 +3156,9 @@ async function selectDriver(email, forceRefresh) {
     const res = await loads.profile;
     if (state.selectedEmail !== email) return;  // trocou de motorista no meio
     if (!res || !res.success) throw new Error((res && res.error) || 'Erro carregando perfil');
+    // E-mail fora da HR: backend responde success:true com profile:null. Antes era alert() com a
+    // busca ainda na tela; agora a tela já abriu (esqueleto) → mostra o erro nela em vez de travar.
+    if (!res.profile || !res.profile.driver) throw new Error(t('profileNotFound'));
     console.log('[Driver Profile] Perfil carregado em', ((Date.now() - t0) / 1000).toFixed(1) + 's', res._fromCache ? '(cache)' : '');
 
     // ============ DEBUG: payload completo do backend ============
@@ -4581,6 +4587,15 @@ async function runAiAnalysis() {
   const email = state.profile.driver.email;
   const btn = document.getElementById('ai-analyze-btn');
   const content = document.getElementById('ai-content');
+  // Sem o overlay de carregamento, o botão fica clicável enquanto o perfil NOVO carrega —
+  // state.profile ainda é o do motorista anterior: não analisa o motorista errado.
+  const sameDriver = () => !!state.selectedEmail &&
+    String(email || '').trim().toLowerCase() === String(state.selectedEmail).trim().toLowerCase();
+  if (!sameDriver()) {
+    console.warn('[Driver Profile AI] Perfil ainda carregando — análise não disparada');
+    if (content) content.innerHTML = `<div class="ai-empty"><div>${escapeHtml(t('loadingProfile'))}</div></div>`;
+    return;
+  }
 
   aiAnalysisInFlight = true;
   btn.disabled = true;
@@ -4599,6 +4614,8 @@ async function runAiAnalysis() {
     }).then(r => r.json());
 
     console.log('[Driver Profile AI] Response:', res);
+    // Trocou de motorista enquanto a IA rodava: não escreve a análise no perfil de outro
+    if (!sameDriver()) return;
 
     if (!res.success) {
       renderAiError(res.error || 'Unknown error');
@@ -4608,7 +4625,7 @@ async function runAiAnalysis() {
     renderAiAnalysis(res.analysis, res.model, res.timestamp);
   } catch (err) {
     console.error('[Driver Profile AI] Fetch failed:', err);
-    renderAiError(err.message);
+    if (sameDriver()) renderAiError(err.message);
   } finally {
     stopAiStatus();
     aiAnalysisInFlight = false;
