@@ -959,7 +959,13 @@ function dedupePeople(list) {
       if (!(o.wasInactive && p.wasInactive && o.email && p.email)) hit = idx[nmk];
     }
     if (hit == null) hit = out.push(o) - 1;
-    else if (score(o) > score(out[hit])) out[hit] = o;
+    else {
+      const keep = score(o) > score(out[hit]) ? o : out[hit], drop = keep === o ? out[hit] : o;
+      // a cópia que fica herda a coordenada/vaga da outra quando não tem (não some do mapa nem da cobertura)
+      if (!keep.hasGeo && drop.hasGeo) { keep.lat = drop.lat; keep.lng = drop.lng; keep.hasGeo = true; }
+      if (!keep.slot && drop.slot) keep.slot = drop.slot;
+      out[hit] = keep;
+    }
     if (ek && idx[ek] == null) idx[ek] = hit;
     if (nmk && idx[nmk] == null) idx[nmk] = hit;
   });
