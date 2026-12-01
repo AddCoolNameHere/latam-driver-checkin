@@ -1910,7 +1910,43 @@
   @keyframes dpCell { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   @keyframes dpPulse { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: .55; transform: scale(.88); } }
   @keyframes dpShimmerText { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  /* Carregamento: esqueletos no lugar do overlay (cabeçalho aparece na hora) */
+  @keyframes dpSkel { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+  .dp-skel {
+    display: inline-block;
+    vertical-align: middle;
+    height: 12px;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--c-bg) 0%, var(--c-border) 40%, var(--c-bg) 80%);
+    background-size: 300% 100%;
+    animation: dpSkel 1.4s ease-in-out infinite;
+  }
+  .dp-skel.lg { height: 26px; border-radius: 8px; }
+  .dp-skel.block { display: block; height: 120px; border-radius: var(--radius-lg, 12px); }
+  .dp-skel-stack { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+  .dp-refreshing {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--c-text-muted);
+  }
+  .dp-refreshing .spinner { width: 12px; height: 12px; border-width: 2px; }
+  /* EUA/Canadá: "CTS ainda não inclui" no lugar de zeros/vazios */
+  .dp-na-note {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-lg, 12px);
+    background: var(--c-bg);
+    border: 1px dashed var(--dp-info-bd);
+    color: var(--c-text-muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+    text-align: left;
+  }
+  .dp-na-note svg { flex: 0 0 auto; margin-top: 2px; color: var(--c-accent, #4A9FE0); }
+
   @media (prefers-reduced-motion: reduce) {
+    .dp-skel { animation: none !important; }
     .search-suggestions.show, .ranking-item, .ranking-bar span, .profile-section.shown, .pmo-note,
     .ai-step.done, .ai-step.active, .ai-item, .history-bar-fill, .cal-cell { animation: none !important; }
     .ai-step.active .ai-step-text { animation: none !important; color: var(--c-text); background: none; }
@@ -2376,6 +2412,21 @@ const I18N = {
     calLegendOps: 'Clima / discos',
     calLegendOff: 'Pessoal / feriado / viagem',
     calEmpty: 'Sem dados diários da CTS para este mês.',
+    // EUA/Canadá (a CTS ainda não traz esses VIDs) + carregamento
+    naCtsShort: 'CTS ainda não inclui EUA/Canadá',
+    vidAssigned: 'VID {vid} atribuída.',
+    naCtsEff: 'A CTS ainda não inclui EUA/Canadá — a eficiência (TKM ÷ km) aparece aqui quando a CTS passar a trazer esse VID.',
+    naCtsIdle: 'A CTS ainda não inclui EUA/Canadá — os dias parados vêm da CTS e aparecem aqui quando ela trouxer esse VID.',
+    naCtsCal: 'A CTS ainda não inclui EUA/Canadá — o calendário diário aparece quando a CTS trouxer esse VID.',
+    vidNoCtsMonth: 'VID {vid} · sem dados da CTS neste mês',
+    vidNoCtsMonthLong: 'VID {vid} atribuída, mas a CTS ainda não tem dados dela neste mês — sem base pra calcular a eficiência.',
+    scTkmPerDay: 'TKM/dia',
+    scDaysMapping: 'dias mapeando',
+    scKmDriven: 'km dirigidos',
+    profileLoadError: 'Não foi possível carregar o perfil',
+    retry: 'Tentar de novo',
+    refreshing: 'Atualizando…',
+    showingSaved: 'Mostrando os últimos dados salvos (conexão lenta)',
     // Status da IA em etapas
     aiStepReading: 'Lendo os dados do motorista…',
     aiStepAnalyzing: 'Analisando métricas e histórico…',
@@ -2536,6 +2587,20 @@ const I18N = {
     calLegendOps: 'Clima / discos',
     calLegendOff: 'Personal / feriado / viaje',
     calEmpty: 'Sin datos diarios de la CTS para este mes.',
+    naCtsShort: 'La CTS aún no incluye EE. UU./Canadá',
+    vidAssigned: 'VID {vid} asignada.',
+    naCtsEff: 'La CTS aún no incluye EE. UU./Canadá — la eficiencia (TKM ÷ km) aparecerá aquí cuando la CTS empiece a traer este VID.',
+    naCtsIdle: 'La CTS aún no incluye EE. UU./Canadá — los días parados vienen de la CTS y aparecerán aquí cuando traiga este VID.',
+    naCtsCal: 'La CTS aún no incluye EE. UU./Canadá — el calendario diario aparecerá cuando la CTS traiga este VID.',
+    vidNoCtsMonth: 'VID {vid} · sin datos de la CTS este mes',
+    vidNoCtsMonthLong: 'VID {vid} asignada, pero la CTS aún no tiene datos de ella este mes — no hay base para calcular la eficiencia.',
+    scTkmPerDay: 'TKM/día',
+    scDaysMapping: 'días mapeando',
+    scKmDriven: 'km recorridos',
+    profileLoadError: 'No se pudo cargar el perfil',
+    retry: 'Reintentar',
+    refreshing: 'Actualizando…',
+    showingSaved: 'Mostrando los últimos datos guardados (conexión lenta)',
     // Estado de la IA por etapas
     aiStepReading: 'Leyendo los datos del conductor…',
     aiStepAnalyzing: 'Analizando métricas e historial…',
@@ -2696,6 +2761,20 @@ const I18N = {
     calLegendOps: 'Weather / disks',
     calLegendOff: 'Personal / holiday / travel',
     calEmpty: 'No daily CTS data for this month.',
+    naCtsShort: 'CTS does not include US/Canada yet',
+    vidAssigned: 'VID {vid} assigned.',
+    naCtsEff: 'The CTS does not include the US/Canada yet — efficiency (TKM ÷ km) will show here once the CTS reports this VID.',
+    naCtsIdle: 'The CTS does not include the US/Canada yet — idle days come from the CTS and will show here once it reports this VID.',
+    naCtsCal: 'The CTS does not include the US/Canada yet — the daily calendar will show once the CTS reports this VID.',
+    vidNoCtsMonth: 'VID {vid} · no CTS data this month',
+    vidNoCtsMonthLong: 'VID {vid} is assigned, but the CTS has no data for it this month yet — nothing to calculate efficiency from.',
+    scTkmPerDay: 'TKM/day',
+    scDaysMapping: 'days mapping',
+    scKmDriven: 'km driven',
+    profileLoadError: 'Could not load the profile',
+    retry: 'Try again',
+    refreshing: 'Updating…',
+    showingSaved: 'Showing the last saved data (slow connection)',
     // AI status steps
     aiStepReading: "Reading the driver's data…",
     aiStepAnalyzing: 'Analyzing metrics and history…',
@@ -2735,7 +2814,10 @@ function setLanguage(lang) {
   applyI18n();
   // Re-renderiza conteúdo dinâmico (que tem strings hardcoded em JS)
   if (state.drivers.length > 0) renderRanking();
-  if (state.profile) renderProfile(state.profile);
+  // Só re-renderiza se o perfil na memória é o do motorista selecionado (não o anterior, enquanto o novo carrega)
+  if (state.profile && (!state.selectedEmail || String(state.profile.driver.email || '').toLowerCase() === String(state.selectedEmail).toLowerCase())) {
+    renderProfile(state.profile);
+  }
 }
 
 // Wire up dos botões de língua
@@ -2753,34 +2835,68 @@ async function initApp() {
   // Loga a URL completa pra debug — útil pra ver se ?email vem da URL
   console.log('[Driver Profile] URL completa:', window.location.href);
 
-  showLoader(true, t('loadingDrivers'));
-  try {
-    // 1) Ping de saúde primeiro — confirma que o deploy do backend tem v5.6
-    console.log('[Driver Profile] Testing backend ping…');
-    try {
-      const pingRes = await fetch(CONFIG.scriptUrl + '?action=ping').then(r => r.json());
-      console.log('[Driver Profile] Backend ping:', pingRes);
-      if (pingRes && pingRes.version) {
-        console.log(`[Driver Profile] ✓ Backend version ${pingRes.version} deployed`);
-      } else {
-        console.warn('[Driver Profile] ⚠ Backend respondeu mas sem versão — provavelmente é versão antiga (não tem ping). Você precisa fazer deploy do Apps Script novo.');
-      }
-    } catch (pingErr) {
-      console.error('[Driver Profile] Ping falhou:', pingErr);
-    }
+  // dez/2026 — antes era tudo em FILA atrás de um overlay de tela cheia:
+  // ping → getDriversList → getDriverProfile → (getDriverHistory + getPMONotes).
+  // Agora: ping só pro log, sem esperar; com ?email= o perfil (e histórico/notas) sai
+  // JÁ, em paralelo com a lista; a tela abre com cabeçalho + esqueletos.
 
-    // 2) Busca lista de drivers
-    const url = CONFIG.scriptUrl + '?action=getDriversList';
+  // 1) Ping de saúde (só log) — não segura mais a página
+  console.log('[Driver Profile] Testing backend ping…');
+  fetch(CONFIG.scriptUrl + '?action=ping').then(r => r.json()).then(pingRes => {
+    console.log('[Driver Profile] Backend ping:', pingRes);
+    if (pingRes && pingRes.version) {
+      console.log(`[Driver Profile] ✓ Backend version ${pingRes.version} deployed`);
+    } else {
+      console.warn('[Driver Profile] ⚠ Backend respondeu mas sem versão — provavelmente é versão antiga (não tem ping). Você precisa fazer deploy do Apps Script novo.');
+    }
+  }).catch(pingErr => console.error('[Driver Profile] Ping falhou:', pingErr));
+
+  // 2) Se a URL tem ?email=xxx, abre direto o perfil desse driver (vindo do dashboard ou
+  // ramp via "Ver perfil completo") — sem esperar a lista
+  const params = new URLSearchParams(window.location.search);
+  const emailParam = params.get('email');
+  if (emailParam) {
+    console.log('[Driver Profile] URL tem ?email=', emailParam, '— abrindo perfil automático');
+    // Mostra o banner amarelo informando que veio via link
+    state.openedViaLink = true;
+    // Driver pode estar inativo (fora do getDriversList) — getDriverProfile aceita qualquer email da HR
+    const known = dpPeekDriver(emailParam);
+    selectDriver(known && known.email ? known.email : emailParam);
+  } else {
+    console.log('[Driver Profile] URL sem ?email — aguardando user selecionar driver');
+  }
+
+  const url = CONFIG.scriptUrl + '?action=getDriversList';
+  // Lista salva (mesmo vencida) na tela na hora — busca e ranking já funcionam enquanto atualiza
+  if (state.drivers.length === 0) {
+    const saved = dpPeekCacheEntry(url);
+    const savedList = saved && Array.isArray(saved.data.drivers) ? saved.data.drivers.filter(d => !dpIsNonField(d)) : [];
+    if (savedList.length) {
+      state.drivers = savedList;
+      renderRanking();
+      console.log('[Driver Profile] Lista salva (cache) na tela enquanto atualiza:', savedList.length, 'drivers');
+    } else {
+      dpRenderRankingSkeleton();
+    }
+  }
+
+  try {
+    // 3) Busca lista de drivers (em paralelo com o perfil)
     console.log('[Driver Profile] Fetching:', url);
     const res = (typeof cachedFetch === 'function')
-      ? await cachedFetch(url, 600)
+      ? await cachedFetch(url, 600, { staleOnError: true })
       : await fetch(url).then(r => r.json());
     console.log('[Driver Profile] getDriversList Response:', res);
 
     if (!res.success) {
       throw new Error(res.error || 'Backend retornou success=false');
     }
-    state.drivers = res.drivers || [];
+    // v5.99: "fora de campo" (nonField) não aparece na busca nem no ranking
+    const allListed = res.drivers || [];
+    state.drivers = allListed.filter(d => !dpIsNonField(d));
+    if (allListed.length !== state.drivers.length) {
+      console.log('[Driver Profile] ' + (allListed.length - state.drivers.length) + ' pessoa(s) fora de campo (nonField) fora da busca/ranking');
+    }
 
     if (state.drivers.length === 0) {
       // Backend OK mas lista vazia — mostra erro claro
@@ -2800,28 +2916,6 @@ async function initApp() {
     console.log(`[Driver Profile] ${state.drivers.length} drivers carregados, ${withEff.length} com eficiência válida`);
 
     renderRanking();
-
-    // Se a URL tem ?email=xxx, abre direto o perfil desse driver
-    // (vindo do dashboard ou ramp via "Ver perfil completo")
-    const params = new URLSearchParams(window.location.search);
-    const emailParam = params.get('email');
-    if (emailParam) {
-      console.log('[Driver Profile] URL tem ?email=', emailParam, '— abrindo perfil automático');
-      // Mostra o banner amarelo informando que veio via link
-      state.openedViaLink = true;
-      const found = state.drivers.find(d =>
-        d.email && d.email.toLowerCase() === emailParam.toLowerCase()
-      );
-      if (found) {
-        selectDriver(found.email);
-      } else {
-        // Driver pode estar inativo (não está em getDriversList que filtra Active)
-        // Tenta mesmo assim — getDriverProfile aceita qualquer email da HR
-        selectDriver(emailParam);
-      }
-    } else {
-      console.log('[Driver Profile] URL sem ?email — aguardando user selecionar driver');
-    }
   } catch (err) {
     console.error('[Driver Profile] Erro ao buscar lista:', err);
     // Erro VISÍVEL no ranking — sem alert intrusivo
@@ -2966,7 +3060,8 @@ function goBackToSearch() {
 
 function renderRanking() {
   const list = document.getElementById('ranking-list');
-  const withEff = state.drivers.filter(d => d.efficiency !== null && d.efficiency > 0);
+  // EUA/Canadá fora: eficiência vem da CTS, que ainda não traz esses VIDs
+  const withEff = state.drivers.filter(d => d.efficiency !== null && d.efficiency > 0 && !dpIsNoCts(d.country));
   const sorted = withEff.slice().sort((a, b) =>
     state.rankingMode === 'top' ? b.efficiency - a.efficiency : a.efficiency - b.efficiency
   );
@@ -3040,13 +3135,25 @@ async function selectDriver(email, forceRefresh) {
   hideSuggestions();
   document.getElementById('search-input').value = '';
 
-  showLoader(true, t('loadingProfile'));
+  // Perfil + histórico + notas saem JUNTOS; a tela abre na hora (perfil salvo, se houver,
+  // ou cabeçalho + esqueletos) em vez do overlay de tela cheia.
+  const t0 = Date.now();
+  const loads = dpStartDriverLoads(email, forceRefresh);
+  const stale = forceRefresh ? null : dpPeekStaleProfile(email);
+  if (stale) {
+    console.log('[Driver Profile] Perfil salvo (cache vencido) na tela enquanto atualiza');
+    state.profile = stale;
+    renderProfile(stale);
+    const meta = document.getElementById('hero-meta');
+    if (meta) meta.insertAdjacentHTML('beforeend', `<span class="hero-meta-item dp-refreshing"><span class="spinner"></span>${escapeHtml(t('refreshing'))}</span>`);
+  } else {
+    renderProfileSkeleton(email);
+  }
   try {
-    const url = CONFIG.scriptUrl + '?action=getDriverProfile&email=' + encodeURIComponent(email);
-    const res = (typeof cachedFetch === 'function')
-      ? await cachedFetch(url, 120, { forceRefresh: !!forceRefresh })
-      : await fetch(url).then(r => r.json());
-    if (!res.success) throw new Error(res.error || 'Erro carregando perfil');
+    const res = await loads.profile;
+    if (state.selectedEmail !== email) return;  // trocou de motorista no meio
+    if (!res || !res.success) throw new Error((res && res.error) || 'Erro carregando perfil');
+    console.log('[Driver Profile] Perfil carregado em', ((Date.now() - t0) / 1000).toFixed(1) + 's', res._fromCache ? '(cache)' : '');
 
     // ============ DEBUG: payload completo do backend ============
     console.group('[Driver Profile] Backend payload');
@@ -3062,7 +3169,17 @@ async function selectDriver(email, forceRefresh) {
     renderProfile(res.profile);
   } catch (err) {
     console.error('[Driver Profile] Erro selectDriver:', err);
-    alert('Erro ao carregar perfil: ' + err.message);
+    if (state.loads) delete state.loads[String(email || '').toLowerCase()];  // próxima tentativa refaz
+    if (state.selectedEmail !== email) return;
+    if (stale) {
+      // Já tem o perfil salvo na tela: só troca o "atualizando" pelo aviso
+      document.querySelectorAll('#hero-meta .dp-refreshing').forEach(el => {
+        el.classList.remove('dp-refreshing');
+        el.textContent = '⚠ ' + t('showingSaved');
+      });
+    } else {
+      dpShowProfileError(email, err.message);
+    }
   } finally {
     showLoader(false);
   }
@@ -3118,6 +3235,10 @@ function renderProfile(p) {
   }
   if (!currentVid && p.vid && p.vid.vid) {
     currentVid = p.vid.vid;
+  }
+  // VID da HR ('Assigned VID' / ops-map, backend v5.98+) — EUA: fora da CTS e do VID CALENDAR
+  if (!currentVid && p.driver.assignedVid != null && String(p.driver.assignedVid).trim()) {
+    currentVid = String(p.driver.assignedVid).trim();
   }
   // Fallback: VID da lista de motoristas (getDriversList → vid). EUA não estão
   // na CTS nem no VID CALENDAR — o VID vem da HR/check-in. Campo ausente = ignora.
@@ -3219,7 +3340,7 @@ function renderAssets(p) {
       <div class="assets-stat">
         <div class="assets-stat-label">🚗 ${t('assetsPlate') || 'Placa'}</div>
         <div class="assets-stat-value small">${escapeHtml(a.plate)}</div>
-        ${a.odometer > 0 ? `<div class="assets-stat-sub">${a.odometer.toLocaleString()} km</div>` : ''}
+        ${a.odometer > 0 ? `<div class="assets-stat-sub">${a.odometer.toLocaleString()} ${dpDistUnit(p.driver && p.driver.country)}</div>` : ''}
       </div>
     `;
   }
@@ -3446,7 +3567,10 @@ async function loadPMONotesForDriver(email) {
   console.log('[Driver Profile PMO] Buscando notas:', email);
 
   try {
-    const res = await fetch(url).then(r => r.json());
+    // Normalmente já saiu junto com o perfil (dpStartDriverLoads) — reaproveita
+    const pending = dpLoadsFor(email);
+    const res = await (pending ? pending.pmo : fetch(url).then(r => r.json()));
+    if (state.profile && state.profile.driver && String(state.profile.driver.email || '').toLowerCase() !== String(email).toLowerCase()) return;
     if (!res || !res.success || !Array.isArray(res.notes)) {
       throw new Error((res && res.error) || 'Backend retornou erro');
     }
@@ -3623,7 +3747,10 @@ function renderEfficiencyScorecard(p) {
   const m = getDriverMetrics(p);
   if (!m || !m.efficiency) {
     valEl.textContent = '—';
-    subEl.textContent = t('noVid');
+    // Só diz "Sem VID" se nenhuma fonte conhece a VID; EUA/Canadá: a CTS ainda não cobre
+    const vid = dpKnownVid(p);
+    subEl.textContent = dpIsNoCts(p.driver.country) ? t('naCtsShort')
+      : (vid ? t('vidNoCtsMonth').replace('{vid}', vid) : t('noVid'));
     return;
   }
 
@@ -3658,15 +3785,15 @@ function renderTkmScorecard(p) {
   const m = getDriverMetrics(p);
   if (!m || !m.tkm) {
     valEl.textContent = '—';
-    subEl.textContent = '—';
+    subEl.textContent = dpIsNoCts(p.driver.country) ? t('naCtsShort') : '—';
     return;
   }
   valEl.textContent = Math.round(m.tkm).toLocaleString();
   if (m.mappingDays > 0) {
     const avg = m.tkm / m.mappingDays;
-    subEl.innerHTML = `<strong>${avg.toFixed(0)}</strong> TKM/dia · ${m.mappingDays} dias mapeando`;
+    subEl.innerHTML = `<strong>${avg.toFixed(0)}</strong> ${escapeHtml(t('scTkmPerDay'))} · ${m.mappingDays} ${escapeHtml(t('scDaysMapping'))}`;
   } else {
-    subEl.textContent = `${Math.round(m.km).toLocaleString()} KM dirigidos`;
+    subEl.textContent = `${Math.round(m.km).toLocaleString()} ${t('scKmDriven')}`;
   }
 }
 
@@ -3677,6 +3804,12 @@ function renderIdleScorecard(p) {
   card.classList.remove('color-good', 'color-warn', 'color-bad');
 
   const m = getDriverMetrics(p);
+  // EUA/Canadá sem CTS: "0 dias parados ✓" seria mentira — mostra o aviso
+  if (!m && dpIsNoCts(p.driver.country)) {
+    valEl.textContent = '—';
+    subEl.textContent = t('naCtsShort');
+    return;
+  }
   const total = m ? m.idle.total : 0;
   valEl.textContent = total;
   if (total === 0) {
@@ -3699,7 +3832,7 @@ function renderQcScorecard(p) {
 
   if (!p.vid || p.vid.qcScore === null || p.vid.qcScore === 0) {
     valEl.textContent = '—';
-    subEl.textContent = t('noQc');
+    subEl.textContent = dpIsNoCts(p.driver.country) ? t('naCtsShort') : t('noQc');
     return;
   }
 
@@ -3730,7 +3863,15 @@ function renderEfficiencyDetail(p) {
     valEl.textContent = '—';
     valEl.className = 'eff-value';
     vsEl.textContent = '';
-    formulaEl.innerHTML = `<em>${t('noVidNoEff')}</em>`;
+    // "Sem VID" só quando nenhuma fonte conhece a VID. EUA/Canadá: a CTS ainda não cobre.
+    const vid = dpKnownVid(p);
+    if (dpIsNoCts(p.driver.country)) {
+      formulaEl.innerHTML = dpNaNoteHtml((vid ? t('vidAssigned').replace('{vid}', vid) + ' ' : '') + t('naCtsEff'));
+    } else if (vid) {
+      formulaEl.innerHTML = `<em>${escapeHtml(t('vidNoCtsMonthLong').replace('{vid}', vid))}</em>`;
+    } else {
+      formulaEl.innerHTML = `<em>${t('noVidNoEff')}</em>`;
+    }
     barFill.style.width = '0%';
     baselineMarker.style.display = 'none';
     return;
@@ -3795,10 +3936,12 @@ function renderIdleDetail(p) {
 
   const m = getDriverMetrics(p);
   const idle = m ? m.idle : { personal: 0, disks: 0, mech: 0, tech: 0, weather: 0, total: 0 };
+  // EUA/Canadá sem CTS: aviso no lugar dos zeros (issues do veículo abaixo continuam valendo)
+  const naNoCts = !m && dpIsNoCts(p.driver.country);
 
-  totalEl.textContent = idle.total;
-  totalEl.classList.toggle('zero', idle.total === 0);
-  labelEl.textContent = idle.total === 1 ? t('dayParked') : t('daysParked');
+  totalEl.textContent = naNoCts ? '—' : idle.total;
+  totalEl.classList.toggle('zero', !naNoCts && idle.total === 0);
+  labelEl.textContent = naNoCts ? t('naCtsShort') : (idle.total === 1 ? t('dayParked') : t('daysParked'));
 
   // 5 cells principais
   const categories = [
@@ -3808,7 +3951,7 @@ function renderIdleDetail(p) {
     { key: 'tech', label: 'Tech.', icon: '💻' },
     { key: 'weather', label: 'Weather', icon: '⛅' },
   ];
-  let html = categories.map(cat => {
+  let html = naNoCts ? '<div style="grid-column:1/-1;">' + dpNaNoteHtml(t('naCtsIdle')) + '</div>' : categories.map(cat => {
     const value = idle[cat.key];
     return `<div class="idle-cell ${value > 0 ? 'has-value' : ''}">
       <div class="idle-cell-value">${value}</div>
@@ -4078,9 +4221,11 @@ function renderMonthCalendar(p) {
 
     const dayKeys = Object.keys(byDay).map(Number);
     if (!month || dayKeys.length === 0) {
+      // EUA/Canadá: a CTS ainda não cobre (não é "mês sem dados")
+      const emptyText = dpIsNoCts(p && p.driver && p.driver.country) ? t('naCtsCal') : t('calEmpty');
       el.innerHTML = `<div class="cal-empty-state">
         <div class="cal-empty-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg></div>
-        <div>${escapeHtml(t('calEmpty'))}</div>
+        <div>${escapeHtml(emptyText)}</div>
       </div>`;
       return;
     }
@@ -4170,6 +4315,7 @@ function renderMonthCalendar(p) {
 // ================================================================
 let profileMap = null;
 let profileMapLayer = null;
+let dpMapToken = 0;   // render de mapa mais recente (troca de motorista/idioma no meio do fetch não duplica o mapa)
 
 /**
  * Renderiza o mapa do driver. Mostra:
@@ -4213,13 +4359,16 @@ async function renderProfileMap(p) {
     </div>
   `;
 
-  // Busca histórico (reusa endpoint que o dashboard já usa)
+  // Busca histórico (reusa endpoint que o dashboard já usa). Normalmente já saiu junto
+  // com o perfil (dpStartDriverLoads) — aqui só espera a resposta.
+  const mapToken = ++dpMapToken;
   const days = 60;
   let history = [];
   try {
-    const res = await fetch(
+    const pending = dpLoadsFor(p.driver.email);
+    const res = await (pending ? pending.history : fetch(
       CONFIG.scriptUrl + '?action=getDriverHistory&email=' + encodeURIComponent(p.driver.email) + '&days=' + days
-    ).then(r => r.json());
+    ).then(r => r.json()));
     if (res.success && res.history) {
       history = res.history;
     }
@@ -4228,6 +4377,8 @@ async function renderProfileMap(p) {
     console.warn('[Driver Profile] Falha ao buscar histórico:', err);
     // Continua sem histórico — pode ser que driver não tenha check-ins
   }
+  // Outro render (troca de motorista/idioma) começou enquanto esperava: ele desenha o mapa
+  if (mapToken !== dpMapToken) return;
 
   // Atualiza label do período
   if (periodLabel) {
@@ -4610,6 +4761,188 @@ function escapeAttr(s) {
   return String(s || '')
     .replace(/'/g, "\\'")
     .replace(/"/g, '&quot;');
+}
+
+// ================================================================
+// EUA/CANADÁ · "FORA DE CAMPO" · CARREGAMENTO EM PARALELO (dez/2026)
+// ================================================================
+
+/** País → chave normalizada ('USA' / 'EUA' / 'Estados Unidos'… → 'united states'). */
+function dpCountryKey(c) {
+  const n = String(c || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\./g, '').replace(/\s+/g, ' ');
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  return n;
+}
+/** EUA/Canadá: a RAW CTS ainda não traz esses VIDs (TKM, eficiência, dias parados, calendário). */
+function dpIsNoCts(c) { const k = dpCountryKey(c); return k === 'united states' || k === 'canada'; }
+/** EUA: hodômetro em MILHAS (o número fica como o motorista digitou). Canadá e LATAM: km. */
+function dpDistUnit(c) { return dpCountryKey(c) === 'united states' ? 'mi' : 'km'; }
+/** v5.99: nonField=true (pago por nós, mas de outro projeto; nunca faz check-in) some da busca/ranking. Campo ausente = aparece. */
+function dpIsNonField(d) { return !!d && (d.nonField === true || String(d.nonField).toLowerCase() === 'true'); }
+
+/** Lê o cache do cachedFetch (common.js) mesmo VENCIDO — só pra pintar a tela na hora. */
+function dpPeekCacheEntry(url) {
+  try {
+    const prefix = (typeof AC_CACHE_PREFIX !== 'undefined') ? AC_CACHE_PREFIX : 'AC_CACHE_';
+    const raw = localStorage.getItem(prefix + url);
+    const c = raw ? JSON.parse(raw) : null;
+    return c && c.data ? c : null;
+  } catch (e) { return null; }
+}
+/** Motorista já conhecido (lista carregada, cache da lista ou cache do dashboard) — pro cabeçalho instantâneo. */
+function dpPeekDriver(email) {
+  const em = String(email || '').toLowerCase();
+  if (!em) return null;
+  const match = (x) => x && String(x.email || '').toLowerCase() === em;
+  let d = (state.drivers || []).find(match);
+  if (d) return d;
+  const list = dpPeekCacheEntry(CONFIG.scriptUrl + '?action=getDriversList');
+  d = list && Array.isArray(list.data.drivers) ? list.data.drivers.find(match) : null;
+  if (d) return d;
+  const dash = dpPeekCacheEntry(CONFIG.scriptUrl + '?action=getDashboardData&days=7');
+  d = dash && dash.data.data && Array.isArray(dash.data.data.drivers) ? dash.data.data.drivers.find(match) : null;
+  return d || null;
+}
+/** Perfil salvo e já vencido (< 12h) — aparece na hora enquanto o novo chega. Cache válido não precisa disso. */
+function dpPeekStaleProfile(email) {
+  const c = dpPeekCacheEntry(CONFIG.scriptUrl + '?action=getDriverProfile&email=' + encodeURIComponent(email));
+  if (!c || !c.data.success || !c.data.profile || !c.data.profile.driver) return null;
+  if (!(c.expiresAt <= Date.now())) return null;              // ainda válido: o cachedFetch já devolve na hora
+  if (Date.now() - c.expiresAt > 12 * 3600 * 1000) return null;  // velho demais
+  return c.data.profile;
+}
+
+/** VID conhecida por QUALQUER fonte: CTS do mês, VID CALENDAR, HR ('Assigned VID' / ops-map) ou lista de motoristas. */
+function dpKnownVid(p) {
+  if (!p) return '';
+  if (p.metrics && p.metrics.vid) return String(p.metrics.vid);
+  if (p.vid && p.vid.vid) return String(p.vid.vid);
+  if (p.driver && p.driver.assignedVid != null && String(p.driver.assignedVid).trim()) return String(p.driver.assignedVid).trim();
+  const listed = dpPeekDriver(p.driver && p.driver.email);
+  return listed && listed.vid != null ? String(listed.vid).trim() : '';
+}
+/** Aviso discreto "CTS ainda não inclui EUA/Canadá" no lugar de zeros/vazios. */
+function dpNaNoteHtml(text) {
+  return '<div class="dp-na-note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><span>' + escapeHtml(text) + '</span></div>';
+}
+function dpSkelLines(n) {
+  const widths = ['92%', '78%', '64%', '84%'];
+  let html = '<div class="dp-skel-stack" aria-hidden="true">';
+  for (let i = 0; i < n; i++) html += `<span class="dp-skel" style="width:${widths[i % widths.length]};"></span>`;
+  return html + '</div>';
+}
+function dpRenderRankingSkeleton() {
+  const list = document.getElementById('ranking-list');
+  if (!list) return;
+  list.innerHTML = Array.from({ length: 5 }, () => `<li class="ranking-item" aria-hidden="true" style="pointer-events:none;">
+      <div class="ranking-info"><span class="dp-skel" style="width:58%;"></span><br><span class="dp-skel" style="width:34%;margin-top:8px;height:10px;"></span></div>
+    </li>`).join('');
+}
+
+/**
+ * Pedidos pesados de UM motorista, disparados JUNTOS: perfil + histórico de check-ins
+ * (mapa) + notas dos PMOs. Antes iam em fila: ping → lista → perfil → (histórico, notas).
+ * Reaproveita por 60s (troca de idioma / voltar pro mesmo motorista não refaz nada).
+ */
+function dpStartDriverLoads(email, forceRefresh) {
+  const key = String(email || '').toLowerCase();
+  state.loads = state.loads || {};
+  const cur = state.loads[key];
+  if (cur && !forceRefresh && (Date.now() - cur.at) < 60000) return cur;
+  const enc = encodeURIComponent(email);
+  const profileUrl = CONFIG.scriptUrl + '?action=getDriverProfile&email=' + enc;
+  const loads = {
+    at: Date.now(),
+    profile: (typeof cachedFetch === 'function')
+      ? cachedFetch(profileUrl, 120, { forceRefresh: !!forceRefresh })
+      : fetch(profileUrl).then(r => r.json()),
+    history: fetch(CONFIG.scriptUrl + '?action=getDriverHistory&email=' + enc + '&days=60').then(r => r.json()),
+    pmo: fetch(CONFIG.scriptUrl + '?action=getPMONotes&limit=200&driverEmail=' + enc).then(r => r.json()),
+  };
+  // Cada consumidor trata o próprio erro — aqui só evita "unhandled rejection"
+  [loads.profile, loads.history, loads.pmo].forEach(pr => pr.catch(() => {}));
+  state.loads[key] = loads;
+  console.log('[Driver Profile] Disparando em paralelo: getDriverProfile + getDriverHistory(60d) + getPMONotes para', email);
+  return loads;
+}
+function dpLoadsFor(email) {
+  return (state.loads || {})[String(email || '').toLowerCase()] || null;
+}
+
+/** Abre o perfil NA HORA: cabeçalho com o que já se sabe + esqueletos nas seções pesadas. */
+function renderProfileSkeleton(email) {
+  document.getElementById('welcome-section').style.display = 'none';
+  document.getElementById('profile-section').classList.add('shown');
+  const linkBanner = document.getElementById('from-link-banner');
+  if (linkBanner) linkBanner.style.display = state.openedViaLink ? '' : 'none';
+
+  // Hero: nome/país/VID da lista ou do cache do dashboard (sem esperar o backend)
+  const known = dpPeekDriver(email);
+  const name = known && known.name ? String(known.name) : '';
+  document.getElementById('hero-avatar').textContent = name ? (dpInitials(name) || '·') : '·';
+  const nameEl = document.getElementById('hero-name');
+  if (name) nameEl.textContent = name;
+  else nameEl.innerHTML = '<span class="dp-skel lg" style="width:220px;max-width:70%;"></span>';
+  let meta = '';
+  if (known && known.country) meta += `<span class="hero-meta-item">📍 ${escapeHtml(known.country)}</span>`;
+  meta += `<span class="hero-meta-item">📧 ${escapeHtml(email)}</span>`;
+  if (known && known.vid != null && String(known.vid).trim()) meta += `<span class="hero-meta-item">🚗 VID ${escapeHtml(String(known.vid).trim())}</span>`;
+  meta += `<span class="hero-meta-item dp-refreshing"><span class="spinner"></span>${escapeHtml(t('loadingProfile'))}</span>`;
+  document.getElementById('hero-meta').innerHTML = meta;
+
+  // Scorecards
+  ['eff', 'tkm', 'idle', 'qc'].forEach(k => {
+    const card = document.getElementById('sc-' + k);
+    if (card) card.classList.remove('color-good', 'color-warn', 'color-bad');
+    document.getElementById('sc-' + k + '-value').innerHTML = '<span class="dp-skel lg" style="width:72px;"></span>';
+    document.getElementById('sc-' + k + '-sub').innerHTML = '<span class="dp-skel" style="width:80%;"></span>';
+  });
+
+  // Eficiência + idle
+  const effVal = document.getElementById('eff-detail-value');
+  effVal.className = 'eff-value';
+  effVal.innerHTML = '<span class="dp-skel lg" style="width:96px;"></span>';
+  document.getElementById('eff-vs-baseline').textContent = '';
+  document.getElementById('eff-bar-fill').style.width = '0%';
+  document.getElementById('eff-baseline-marker').style.display = 'none';
+  document.getElementById('eff-formula').innerHTML = dpSkelLines(3);
+  const idleTotal = document.getElementById('idle-total');
+  idleTotal.classList.remove('zero');
+  idleTotal.innerHTML = '<span class="dp-skel lg" style="width:48px;"></span>';
+  document.getElementById('idle-total-label').textContent = '';
+  document.getElementById('idle-breakdown').innerHTML = '<div style="grid-column:1/-1;">' + dpSkelLines(2) + '</div>';
+
+  // Histórico mensal some até saber se existe; calendário/assets/compliance com esqueleto
+  const hc = document.getElementById('history-card');
+  if (hc) hc.style.display = 'none';
+  document.getElementById('calendar-month-label').textContent = '';
+  document.getElementById('calendar-content').innerHTML = '<span class="dp-skel block" aria-hidden="true"></span>';
+  document.getElementById('assets-update-label').textContent = '';
+  document.getElementById('assets-content').innerHTML = dpSkelLines(3);
+  document.getElementById('compliance-content').innerHTML = dpSkelLines(3);
+
+  // Mapa: some o do motorista anterior e mostra o spinner (o render real chega com o perfil)
+  if (profileMap) { profileMap.remove(); profileMap = null; profileMapLayer = null; }
+  dpMapToken++;
+  const mapEl = document.getElementById('profile-map');
+  if (mapEl) mapEl.innerHTML = `<div class="map-loading"><div class="spinner"></div><div>${escapeHtml(t('mapLoading'))}</div></div>`;
+  resetAiCard();
+}
+
+/** Falha ao carregar: tira os esqueletos e mostra o erro no cabeçalho, com "tentar de novo". */
+function dpShowProfileError(email, message) {
+  document.querySelectorAll('#profile-section .dp-skel, #profile-section .dp-skel-stack').forEach(el => {
+    el.replaceWith(document.createTextNode('—'));
+  });
+  const meta = document.getElementById('hero-meta');
+  if (meta) {
+    meta.querySelectorAll('.dp-refreshing').forEach(el => el.remove());
+    meta.insertAdjacentHTML('beforeend', `<span class="hero-meta-item" style="color:var(--dp-bad-fg);">⚠ ${escapeHtml(t('profileLoadError'))}: ${escapeHtml(message || '')}</span>
+      <button class="from-link-back" onclick="selectDriver('${escapeAttr(email)}', true)">↻ ${escapeHtml(t('retry'))}</button>`);
+  }
+  const mapEl = document.getElementById('profile-map');
+  if (mapEl && !profileMap) mapEl.innerHTML = `<div class="map-empty">📍 ${escapeHtml(t('mapNoData'))}</div>`;
 }
 </script>
 

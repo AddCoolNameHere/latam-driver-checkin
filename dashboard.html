@@ -1038,6 +1038,20 @@
     padding: 14px;
     border: 1px solid var(--c-border);
   }
+  /* EUA/Canadá: "CTS ainda não inclui" no lugar de zeros/vazios */
+  .na-cts-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--c-bg);
+    border: 1px dashed var(--c-border-strong, var(--c-border));
+    color: var(--c-text-muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .na-cts-note svg { flex: 0 0 auto; margin-top: 1px; color: var(--c-accent, #4A9FE0); }
   .cts-card-header {
     display: flex;
     justify-content: space-between;
@@ -2397,7 +2411,7 @@
 <div class="map-section">
   <div class="section-header">
     <div>
-      <div class="section-title" data-i18n="mapTitle">Mapa LATAM</div>
+      <div class="section-title" data-i18n="mapTitle">Mapa da operação</div>
       <div class="section-sub" data-i18n="mapSub">Base atual e área de mapeamento por driver</div>
     </div>
     <div class="section-sub"><span id="map-count">—</span> <span data-i18n="driversVisible">drivers visíveis</span></div>
@@ -2551,6 +2565,7 @@
 
     <div class="panel-section" id="panel-performance-section" style="display:none;">
       <div class="panel-section-title" data-i18n="pPerformance">Desempenho do mês</div>
+      <div id="panel-perf-na-note" style="display:none;"></div>
       <div class="info-row">
         <span class="info-label" data-i18n="pEfficiencyMetric">Eficiência</span>
         <span class="info-value" id="panel-efficiency" style="font-weight:600;">—</span>
@@ -2947,7 +2962,7 @@ const I18N = {
     scMissingSub: '> 24h sem update',
     scIssues: 'ISSUES REPORTADOS',
     scIssuesSub: 'veículos no período',
-    mapTitle: 'Mapa LATAM',
+    mapTitle: 'Mapa da operação',
     mapSub: 'Base atual e área de mapeamento por driver',
     driversVisible: 'drivers visíveis',
     // painel "Precisa de atenção" (sv-enhance.js) + popup do mapa
@@ -3134,6 +3149,15 @@ const I18N = {
     homeTooltip: 'Casa do driver',
     areaTooltipPrefix: 'Área atual ·',
     kmUnit: 'km',
+    miUnit: 'mi',
+    // EUA/Canadá: a CTS ainda não traz esses VIDs
+    naCtsShort: 'CTS ainda não inclui EUA/Canadá',
+    naCtsPanel: 'A CTS ainda não inclui EUA/Canadá — TKM, km mapeados, eficiência e dias parados aparecem aqui quando a CTS passar a trazer esses VIDs.',
+    // Folha de ponto: aba com as milhas dos EUA
+    tsNaSheet: 'América do Norte (mi)',
+    tsNaColMiles: 'Milhas',
+    tsNaSheetNote: 'EUA: distância como o motorista digitou no check-out (milhas). Coluna KM = milhas × 1,609344.',
+    tsNaMainNote: 'EUA: o hodômetro é em milhas. Na coluna KM elas já aparecem em km (milhas × 1,609344, fórmula ligada à aba "{sheet}").',
     daysAgoSuffix: 'd',
     hoursAgoSuffix: 'h',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
@@ -3342,7 +3366,7 @@ const I18N = {
     scMissingSub: '> 24h sin actualizar',
     scIssues: 'PROBLEMAS REPORTADOS',
     scIssuesSub: 'vehículos en el período',
-    mapTitle: 'Mapa LATAM',
+    mapTitle: 'Mapa de la operación',
     mapSub: 'Base actual y área de mapeo por conductor',
     driversVisible: 'conductores visibles',
     excTitle: 'Requiere atención', excSub: 'Ordenado por gravedad',
@@ -3528,6 +3552,13 @@ const I18N = {
     homeTooltip: 'Casa del conductor',
     areaTooltipPrefix: 'Área actual ·',
     kmUnit: 'km',
+    miUnit: 'mi',
+    naCtsShort: 'La CTS aún no incluye EE. UU./Canadá',
+    naCtsPanel: 'La CTS aún no incluye EE. UU./Canadá — TKM, km mapeados, eficiencia y días parados aparecerán aquí cuando la CTS empiece a traer estos VIDs.',
+    tsNaSheet: 'Norteamérica (mi)',
+    tsNaColMiles: 'Millas',
+    tsNaSheetNote: 'EE. UU.: distancia tal como el conductor la ingresó en el check-out (millas). Columna KM = millas × 1,609344.',
+    tsNaMainNote: 'EE. UU.: el odómetro está en millas. En la columna KM ya aparecen en km (millas × 1,609344, fórmula vinculada a la hoja "{sheet}").',
     daysAgoSuffix: 'd',
     hoursAgoSuffix: 'h',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
@@ -3736,7 +3767,7 @@ const I18N = {
     scMissingSub: '> 24h without update',
     scIssues: 'REPORTED ISSUES',
     scIssuesSub: 'vehicles in period',
-    mapTitle: 'LATAM Map',
+    mapTitle: 'Operations map',
     mapSub: 'Current base and mapping area per driver',
     driversVisible: 'drivers visible',
     excTitle: 'Needs attention', excSub: 'Sorted by severity',
@@ -3922,6 +3953,13 @@ const I18N = {
     homeTooltip: "Driver's home",
     areaTooltipPrefix: 'Current area ·',
     kmUnit: 'km',
+    miUnit: 'mi',
+    naCtsShort: 'CTS does not include US/Canada yet',
+    naCtsPanel: 'The CTS does not include the US/Canada yet — TKM, km mapped, efficiency and idle days will show here once the CTS reports these VIDs.',
+    tsNaSheet: 'North America (mi)',
+    tsNaColMiles: 'Miles',
+    tsNaSheetNote: 'US: distance as typed by the driver at check-out (miles). KM column = miles × 1.609344.',
+    tsNaMainNote: 'US: odometers are in miles. The KM column already shows them in km (miles × 1.609344, formula linked to the "{sheet}" sheet).',
     daysAgoSuffix: 'd ago',
     hoursAgoSuffix: 'h ago',
     footerText: 'Internal platform — Aceolution do Brasil Ltda.',
@@ -4167,6 +4205,25 @@ function canonCountry(c) {
 }
 // Países sem dado na RAW CTS (VIDs fora da CTS) — não ganham pill de "dias sem mapear".
 const NO_CTS_COUNTRIES = ['United States', 'Canada'];
+function isNoCtsCountry(c) { return NO_CTS_COUNTRIES.indexOf(canonCountry(c)) !== -1; }
+
+// EUA (dez/2026): o hodômetro / "km dirigidos" do check-in dos EUA vem em MILHAS — o
+// número fica como o motorista digitou (checkin/index.html applyOdoUnits; Canadá e
+// LATAM: km). Mostra "mi" pra eles e converte pra km em qualquer SOMA entre motoristas.
+const MILES_COUNTRIES = ['United States'];
+const KM_PER_MILE = 1.609344;
+function usesMiles(c) { return MILES_COUNTRIES.indexOf(canonCountry(c)) !== -1; }
+function distUnit(c) { return usesMiles(c) ? t('miUnit') : t('kmUnit'); }
+
+// v5.99: pessoa "fora de campo" (nonField=true — paga por nós, mas de outro projeto;
+// nunca faz check-in) some do mapa, contagens e listas. Backend antigo não manda o
+// campo → ninguém é escondido (comportamento de antes).
+function isNonField(d) { return !!d && (d.nonField === true || String(d.nonField).toLowerCase() === 'true'); }
+
+// Aviso discreto no lugar de 0 / — / vazio quando a CTS ainda não cobre o país.
+function naCtsNoteHtml(text) {
+  return '<div class="na-cts-note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg><span>' + escapeHtml(text) + '</span></div>';
+}
 
 // =================================================================
 // MAP SETUP
@@ -4846,10 +4903,13 @@ async function fetchRealData(forceRefresh) {
   allDrivers.forEach(d => { if (!String(d.name || "").trim()) d.name = d.email || "—"; });
   // EUA/Canadá: "USA"/"EUA"/"Estados Unidos"… → "United States" (filtro/chips batem por igualdade)
   allDrivers.forEach(d => { d.country = canonCountry(d.country); });
-  state.vacation = allDrivers.filter(isVacation).map(d => ({
+  // v5.99: "fora de campo" (nonField) não entra em nada daqui (mapa, contagens, listas, férias)
+  const fieldDrivers = allDrivers.filter(d => !isNonField(d));
+  if (fieldDrivers.length !== allDrivers.length) console.log('[Dashboard] ' + (allDrivers.length - fieldDrivers.length) + ' pessoa(s) fora de campo (nonField) fora do dashboard');
+  state.vacation = fieldDrivers.filter(isVacation).map(d => ({
     name: d.name, email: d.email, country: d.country,
   }));
-  const drivers = allDrivers.filter(d => !isVacation(d));
+  const drivers = fieldDrivers.filter(d => !isVacation(d));
   if (state.vacation.length) console.log('[Dashboard] ' + state.vacation.length + ' motorista(s) de férias fora das contagens');
 
   // Consolida tudo num único array
@@ -5130,17 +5190,31 @@ function applyFiltersAndRender() {
 function renderRankings(drivers) {
   const section = document.getElementById('rankings-section');
 
+  // EUA/Canadá ficam fora dos rankings da CTS (a CTS ainda não traz esses VIDs —
+  // não entram como zero)
+  const ctsDrivers = drivers.filter(d => !isNoCtsCountry(d.country));
+
   // Top KM mapeados: maior KM Driven da mastersheet (coluna "KM Driven" da DASHBOARD HM)
-  const kmList = drivers
+  const kmList = ctsDrivers
     .filter(d => typeof d.kmDriven === 'number' && d.kmDriven > 0)
     .sort((a, b) => b.kmDriven - a.kmDriven);
 
   // Top efficiency: maior valor de Efficiency (TKM/KM Driven) da mastersheet
-  const efficiencyList = drivers
+  const efficiencyList = ctsDrivers
     .filter(d => typeof d.efficiency === 'number' && d.efficiency > 0)
     .sort((a, b) => b.efficiency - a.efficiency);
 
   if (kmList.length === 0 && efficiencyList.length === 0) {
+    // Filtro só com EUA/Canadá: mostra o aviso em vez de sumir com a seção
+    if (drivers.length > 0 && ctsDrivers.length === 0) {
+      section.style.display = '';
+      ['top-km-list', 'top-efficiency-list'].forEach(id => {
+        document.getElementById(id).innerHTML = naCtsNoteHtml(t('naCtsShort'));
+      });
+      document.getElementById('toggle-km').style.display = 'none';
+      document.getElementById('toggle-efficiency').style.display = 'none';
+      return;
+    }
     section.style.display = 'none';
     return;
   }
@@ -8427,13 +8501,48 @@ async function generateTimesheet() {
 }
 
 /**
+ * Data da folha de ponto → 'AAAA-MM-DD'. A coluna Date da planilha de check-in é meia-noite
+ * no fuso da planilha (São Paulo), então formata nesse fuso. Texto que não for data volta igual.
+ */
+function tsDateYmd(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const d = new Date(s);
+  if (!s || isNaN(d.getTime())) return s;
+  try {
+    const p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(d).forEach(x => { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  } catch (e) {
+    return formatDateYMD(d);
+  }
+}
+
+/**
  * Constrói o arquivo Excel formatado e dispara o download.
  */
 function buildTimesheetExcel(rows, startDate, endDate) {
+  // Data: o backend v5.98 manda a coluna Date como texto de Date ("Fri Nov 20 2026 22:00:00
+  // GMT-0500 …") e ordena por esse texto (= pelo dia da semana). Normaliza pra AAAA-MM-DD
+  // e reordena por data + motorista. Backend que já mande AAAA-MM-DD passa direto.
+  rows = rows.map(r => Object.assign({}, r, { date: tsDateYmd(r.date) }))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date))
+      || String(a.driverName || '').localeCompare(String(b.driverName || '')));
+
+  // EUA: a distância do check-out vem em MILHAS (como o motorista digitou). As milhas
+  // originais vão numa aba própria; na aba principal a coluna KM desses motoristas vira
+  // km por fórmula (= milhas × 1,609344) ligada a essa aba. LATAM: igual a antes.
+  const isMiRow = (r) => usesMiles(r.country);
+  const kmOf = (r) => (r.totalKmDriven || 0) * (isMiRow(r) ? KM_PER_MILE : 1);
+  const naRows = rows.filter(isMiRow);
+  const naSheetName = String(t('tsNaSheet')).replace(/[:\\\/?*\[\]]/g, '').slice(0, 31);
+  const naRef = "'" + naSheetName.replace(/'/g, "''") + "'!";
+
   // Calcula totais
   const totalHours = rows.reduce((s, r) => s + (typeof r.hoursWorked === 'number' ? r.hoursWorked : 0), 0);
   const totalTkm = rows.reduce((s, r) => s + (r.tkmMapped || 0), 0);
-  const totalKm = rows.reduce((s, r) => s + (r.totalKmDriven || 0), 0);
+  const totalKm = rows.reduce((s, r) => s + kmOf(r), 0);
   const uniqueDrivers = new Set(rows.map(r => r.driverEmail)).size;
 
   // Locale-aware
@@ -8519,9 +8628,58 @@ function buildTimesheetExcel(rows, startDate, endDate) {
     }
   }
 
+  // EUA: aba das milhas + coluna KM da principal por fórmula (milhas × 1,609344)
+  let wsNa = null;
+  if (naRows.length > 0) {
+    const naData = [
+      [naSheetName + ' · ' + startDate + ' → ' + endDate, '', '', '', ''],
+      [t('tsNaSheetNote'), '', '', '', ''],
+      ['', '', '', '', ''],
+      [headers[0], headers[1], headers[2], t('tsNaColMiles'), 'KM'],
+    ];
+    naRows.forEach(r => naData.push([r.driverName, r.country, r.date, '', '']));
+    const NA_FIRST = 4;  // 1ª linha de dados (índice 0) → linha 5 no Excel
+    naData.push(['Total', '', '', '', '']);
+    wsNa = XLSX.utils.aoa_to_sheet(naData);
+    naRows.forEach((r, j) => {
+      const xlRow = NA_FIRST + j + 1;
+      const mi = Number(r.totalKmDriven) || 0;
+      if (mi > 0) {
+        wsNa['D' + xlRow] = { t: 'n', v: mi, z: '0.0' };
+        wsNa['E' + xlRow] = { t: 'n', v: mi * KM_PER_MILE, f: 'D' + xlRow + '*' + KM_PER_MILE, z: '0.0' };
+      }
+    });
+    const lastXl = NA_FIRST + naRows.length;      // última linha de dados (Excel)
+    const totXl = lastXl + 1;                      // linha do Total (Excel)
+    const naMiTotal = naRows.reduce((s, r) => s + (Number(r.totalKmDriven) || 0), 0);
+    wsNa['D' + totXl] = { t: 'n', v: naMiTotal, f: 'SUM(D' + (NA_FIRST + 1) + ':D' + lastXl + ')', z: '0.0' };
+    wsNa['E' + totXl] = { t: 'n', v: naMiTotal * KM_PER_MILE, f: 'SUM(E' + (NA_FIRST + 1) + ':E' + lastXl + ')', z: '0.0' };
+    wsNa['!cols'] = [{ wch: 28 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 10 }];
+    wsNa['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 4 } },
+    ];
+
+    // Aba principal: KM dos EUA = fórmula apontando pras milhas da outra aba
+    const naRowIdx = new Map(naRows.map((r, j) => [r, j]));
+    rows.forEach((r, i) => {
+      const j = naRowIdx.get(r);
+      if (j === undefined) return;
+      const mi = Number(r.totalKmDriven) || 0;
+      if (!(mi > 0)) return;
+      const ref = XLSX.utils.encode_cell({ r: 6 + i, c: 7 });   // dados começam na linha 7 (índice 6), KM = col H
+      ws[ref] = { t: 'n', v: mi * KM_PER_MILE, f: naRef + 'D' + (NA_FIRST + j + 1) + '*' + KM_PER_MILE, z: '0.0' };
+    });
+    // Nota da conversão na linha 3 (vazia) da aba principal
+    ws['A3'] = { t: 's', v: t('tsNaMainNote').replace('{sheet}', naSheetName) };
+    ws['!merges'].push({ s: { r: 2, c: 0 }, e: { r: 2, c: 8 } });
+    console.log('[Dashboard] Folha de ponto: ' + naRows.length + ' linha(s) dos EUA em milhas → aba "' + naSheetName + '"');
+  }
+
   // Cria workbook
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Folha de Ponto');
+  if (wsNa) XLSX.utils.book_append_sheet(wb, wsNa, naSheetName);
 
   // Filename
   const fname = 'folha-ponto-' + startDate + '_' + endDate + '.xlsx';
@@ -8853,7 +9011,10 @@ function renderCtsGoals(filteredDrivers) {
   }
 
   if (goals.length === 0) {
-    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:20px 0;color:#94A3B8;font-size:12px;">' + t('noData') + '</div>';
+    // EUA/Canadá filtrado: a CTS ainda não cobre → aviso no lugar de "Sem dados"
+    grid.innerHTML = (state.filter.country !== 'all' && isNoCtsCountry(state.filter.country))
+      ? '<div style="grid-column:1/-1;">' + naCtsNoteHtml(t('naCtsShort')) + '</div>'
+      : '<div style="grid-column:1/-1;text-align:center;padding:20px 0;color:#94A3B8;font-size:12px;">' + t('noData') + '</div>';
     section.style.display = '';
     return;
   }
@@ -9306,7 +9467,19 @@ function openDriverPanel(d) {
   // VID e Idle (do Driver Calendar / VID Calendar) — chamada async, popula quando chegar
   populateVidAndIdleSections(d);
 
-  if (hasPerf) {
+  // EUA/Canadá sem dado da CTS: mostra a seção só com o aviso (em vez de esconder ou
+  // mostrar —/0). LATAM segue igual.
+  const perfNa = isNoCtsCountry(d.country) && !(d.tkm > 0 || d.kmDriven > 0 || d.efficiency > 0);
+  const perfNaNote = document.getElementById('panel-perf-na-note');
+  if (perfNaNote) {
+    perfNaNote.style.display = perfNa ? '' : 'none';
+    perfNaNote.innerHTML = perfNa ? naCtsNoteHtml(t('naCtsPanel')) : '';
+  }
+  perfSection.querySelectorAll('.info-row').forEach(r => { r.style.display = perfNa ? 'none' : ''; });
+
+  if (perfNa) {
+    perfSection.style.display = '';
+  } else if (hasPerf) {
     perfSection.style.display = '';
 
     // Efficiency (TKM/KM Driven) em percentual — colorir baseado em faixas
@@ -9800,11 +9973,13 @@ async function renderDriverHistory(d) {
         const hoursWorked = Math.round(((cts - ts) / 3600000) * 10) / 10;
         const tkm = h.tkmMapped > 0 ? h.tkmMapped.toFixed(1) : '—';
         const km = h.totalKmDriven > 0 ? h.totalKmDriven.toFixed(1) : '—';
+        // EUA: distância do check-out em milhas (como digitada)
+        const kmLabel = usesMiles(d.country) ? t('miUnit') : 'KM';
         checkoutInfo = `
           <div class="history-checkout">
             <span class="history-time-range">${checkinTime} → ${checkoutTime}</span>
             <span class="history-hours">${hoursWorked}h</span>
-            <span class="history-stats">${tkm} TKM · ${km} KM</span>
+            <span class="history-stats">${tkm} TKM · ${km} ${kmLabel}</span>
           </div>
         `;
       } else if (h.hasCheckin !== 'No') {
