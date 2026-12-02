@@ -676,6 +676,12 @@ const I18N = {
     // região do usuário (v6.00)
     rgEmptyTitle: 'Nada dos seus países aqui',
     rgEmptyText: 'Seu usuário vê só alguns países e nenhum deles aparece neste relatório.',
+    // chrome da página (título da aba, tooltips do topbar, erros)
+    docTitle: 'Recruitment Status · LATAM · Aceolution',
+    naDocTitle: 'Recrutamento 2027 · América do Norte · Aceolution',
+    refresh: 'Atualizar',
+    errLoad: 'Erro ao carregar dados',
+    errBackend: 'Erro do backend',
   },
   es: {
     loginTitle: 'Recruitment Status', loginSub: 'Acceso interno',
@@ -762,6 +768,12 @@ const I18N = {
     // región del usuario (v6.00)
     rgEmptyTitle: 'Nada de tus países aquí',
     rgEmptyText: 'Tu usuario ve solo algunos países y ninguno aparece en este reporte.',
+    // interfaz de la página (título de la pestaña, tooltips, errores)
+    docTitle: 'Recruitment Status · LATAM · Aceolution',
+    naDocTitle: 'Reclutamiento 2027 · Norteamérica · Aceolution',
+    refresh: 'Actualizar',
+    errLoad: 'Error al cargar los datos',
+    errBackend: 'Error del backend',
   },
   en: {
     loginTitle: 'Recruitment Status', loginSub: 'Internal access',
@@ -848,11 +860,29 @@ const I18N = {
     // user region (v6.00)
     rgEmptyTitle: 'Nothing from your countries here',
     rgEmptyText: 'Your user only sees some countries and none of them are in this report.',
+    // page chrome (tab title, topbar tooltips, errors)
+    docTitle: 'Recruitment Status · LATAM · Aceolution',
+    naDocTitle: 'Recruitment 2027 · North America · Aceolution',
+    refresh: 'Refresh',
+    errLoad: 'Could not load data',
+    errBackend: 'Backend error',
   },
 };
 
-let currentLang = 'pt';
+// Idioma compartilhado do portal (dez/2026): 'latam.lang' no localStorage → senão 'pt'.
+// Definido antes do injectLogin/injectTopbar pra tela de login já abrir no idioma salvo.
+const HTML_LANG = { pt: 'pt-BR', es: 'es', en: 'en' };
+function initialLang() {
+  try {
+    const s = localStorage.getItem('latam.lang');
+    if (s === 'pt' || s === 'es' || s === 'en') return s;
+  } catch (e) {}
+  return 'pt';
+}
+let currentLang = initialLang();
+document.documentElement.lang = HTML_LANG[currentLang];
 let currentUser = null;
+let latamError = null;   // erro da carga LATAM (re-desenhado no idioma novo se trocar)
 let recruitmentData = null;
 let mapInstance = null;
 let mapBubbles = [];
@@ -864,6 +894,14 @@ function tf(key, vars) {
   let s = t(key);
   if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
   return s;
+}
+/** Erro com a mensagem no idioma atual + a chave, pra re-traduzir se o idioma mudar depois. */
+function i18nError(key, props) { return Object.assign(new Error(t(key)), { i18nKey: key }, props || {}); }
+/** Texto do erro no idioma atual (erro do backend com mensagem própria volta como veio). */
+function errText(e) { return (e && e.i18nKey) ? t(e.i18nKey) : String((e && e.message) || e || ''); }
+/** Nome do país no idioma (helper do common.js); a chave ('Brazil', 'México'…) continua a mesma. */
+function countryLabel(c) {
+  return (typeof svCountryLabel === 'function') ? svCountryLabel(c, currentLang) : String(c == null ? '' : c);
 }
 
 // ---------- região do usuário (v6.00) ----------
@@ -922,13 +960,16 @@ function rsRenderRegionNote() {
 }
 
 function setLang(lang) {
+  if (!I18N[lang]) return;
   currentLang = lang;
-  document.querySelectorAll('.lang-switch button').forEach(b => {
+  try { localStorage.setItem('latam.lang', lang); } catch (e) {}
+  document.querySelectorAll('.ac-lang-switch button[data-lang], .lang-switch button[data-lang]').forEach(b => {
     b.classList.toggle('active', b.dataset.lang === lang);
   });
   applyI18n();
   if (currentRegion === 'na') renderNa();
   else if (recruitmentData) renderContent();
+  else if (latamError) renderLatamError();
 }
 
 function applyI18n() {
@@ -955,8 +996,11 @@ function applyI18n() {
   }
   const rg = document.querySelector('.ac-brand-region');
   if (rg) rg.textContent = na ? t('naRegion') : t('region');
-  document.title = na ? 'Recruitment 2027 · North America · Aceolution' : 'Recruitment Status · LATAM · Aceolution';
-  document.documentElement.lang = currentLang;
+  // tooltips dos botões do topbar (o common.js só escreve na criação)
+  document.querySelectorAll('.ac-topbar .ac-refresh-btn').forEach(b => { b.title = t('refresh'); b.setAttribute('aria-label', t('refresh')); });
+  document.querySelectorAll('.ac-topbar .rs-pdf-btn').forEach(b => { b.title = t('pdfBtn'); b.setAttribute('aria-label', t('pdfBtn')); });
+  document.title = t(na ? 'naDocTitle' : 'docTitle');
+  document.documentElement.lang = HTML_LANG[currentLang];
   rsRenderRegionNote();
 }
 
@@ -975,12 +1019,12 @@ function startApp(user) {
     showBack: true,
     showLangSwitch: true,
     lang: currentLang,
-    onLangChange: (newLang) => { setLang(newLang); },
+    onLangChange: setLang,
     onRefresh: () => (currentRegion === 'na' ? naShow(true) : loadData(true)),
     extras: [{
       html: '🖨 PDF',
       onClick: () => window.print(),
-      className: 'primary',
+      className: 'primary rs-pdf-btn',   // rs-pdf-btn: o applyI18n põe o tooltip no idioma
     }],
   });
   document.getElementById('app').style.display = '';
@@ -1003,14 +1047,20 @@ async function loadData(forceRefresh) {
     const res = (typeof cachedFetch === 'function')
       ? await cachedFetch(url, 300, { forceRefresh: !!forceRefresh })
       : await fetch(url).then(r => r.json());
-    if (!res.success) throw new Error(res.error || 'Erro do backend');
+    if (!res.success) throw (res.error ? new Error(res.error) : i18nError('errBackend'));
     recruitmentData = rsFilterLatam(res.data);   // v6.00: KPIs, tabelas e mapa só com os países do usuário
+    latamError = null;
     renderContent();
   } catch (err) {
+    latamError = err;
     if (currentRegion === 'na') { console.warn('[Recruitment] LATAM não carregou (tela na América do Norte)', err); return; }
-    document.getElementById('content').innerHTML =
-      '<div class="error-box">' + uiIcon('alert') + '<span>Erro ao carregar dados: ' + escapeHtml(err.message) + '</span></div>';
+    renderLatamError();
   }
+}
+function renderLatamError() {
+  if (!latamError || currentRegion === 'na') return;
+  document.getElementById('content').innerHTML =
+    '<div class="error-box">' + uiIcon('alert') + '<span>' + escapeHtml(t('errLoad')) + ': ' + escapeHtml(errText(latamError)) + '</span></div>';
 }
 
 // ---------- RENDER ----------
@@ -1094,7 +1144,7 @@ function renderContent() {
               const s = summaryByCountry[c];
               const color = COUNTRY_COLOR[c] || 'var(--c-accent)';
               return `<tr>
-                <td class="country-cell"><span class="country-dot" style="background:${color}"></span>${escapeHtml(c)}</td>
+                <td class="country-cell"><span class="country-dot" style="background:${color}"></span>${escapeHtml(countryLabel(c))}</td>
                 ${numCell(s.open, 'highlight')}
                 ${numCell(s.shortlisted)}
                 ${numCell(s.currentlyActive)}
@@ -1152,7 +1202,7 @@ function renderContent() {
                 const color = COUNTRY_COLOR[d.country] || 'var(--c-accent)';
                 const daysTxt = d.daysOpen !== null ? d.daysOpen + 'd' : '—';
                 return `<tr>
-                  <td class="country-cell"><span class="country-dot" style="background:${color}"></span>${escapeHtml(d.country)}</td>
+                  <td class="country-cell"><span class="country-dot" style="background:${color}"></span>${escapeHtml(countryLabel(d.country))}</td>
                   <td class="city-name">${escapeHtml(d.city || '—')}</td>
                   <td><span class="rs-badge ${pillCls}"><span class="b-dot"></span>${label}</span></td>
                   <td>${formatDate(d.raisedOn, locale)}</td>
@@ -1213,7 +1263,7 @@ function renderMap(summaryByCountry) {
 
     const popupHtml = `
       <div>
-        <div class="rs-tip-title">${escapeHtml(country)}</div>
+        <div class="rs-tip-title">${escapeHtml(countryLabel(country))}</div>
         <div class="rs-tip-row"><span>${t('colOpen')}</span><b>${open}</b></div>
         <div class="rs-tip-row"><span>${t('colActive')}</span><b>${s.currentlyActive || 0}</b></div>
         <div class="rs-tip-row"><span>${t('colHired')}</span><b>${s.hired || 0}</b></div>
@@ -1268,7 +1318,7 @@ const NA_CFG = {
   defaultLead: 1,
   maxPool: 8,                    // ex-motoristas listados por área no detalhe
 };
-const NA_STATE = { data: null, at: '', loading: false, error: '', needDeploy: false, started: 0, ticker: null,
+const NA_STATE = { data: null, at: '', loading: false, error: '', errorKey: '', needDeploy: false, started: 0, ticker: null,
   model: null, open: new Set(), openLoc: '', showAll: false, wired: false,
   regionCut: false };   // v6.00: true = modelo montado só com EUA ou só com Canadá (região do usuário)
 let naMapInstance = null;
@@ -1532,11 +1582,13 @@ async function naPost(payload) {
 /** POST que entende backend velho (sem o Plano 2027) e erro de rede. */
 async function naCall(payload) {
   let res;
-  try { res = await naPost(payload); } catch (e) { throw Object.assign(new Error(t('naNetwork')), { network: true }); }
-  if (!res || (!res.success && !res.version)) throw Object.assign(new Error(t('naNeedDeploy')), { needDeploy: true });
-  if (!res.success) throw new Error(res.error || 'Erro do backend');
+  try { res = await naPost(payload); } catch (e) { throw i18nError('naNetwork', { network: true }); }
+  if (!res || (!res.success && !res.version)) throw i18nError('naNeedDeploy', { needDeploy: true });
+  if (!res.success) throw (res.error ? new Error(res.error) : i18nError('errBackend'));
   return res;
 }
+/** Erro da América do Norte no idioma atual (chave do I18N quando existe; senão a mensagem crua). */
+function naErrText() { return NA_STATE.errorKey ? t(NA_STATE.errorKey) : NA_STATE.error; }
 function naLoadCache() {
   try { const c = JSON.parse(naRead(NA_CFG.cacheStore) || 'null'); if (c && c.data && Array.isArray(c.data.scope)) return c; } catch (e) {}
   return null;
@@ -1544,26 +1596,26 @@ function naLoadCache() {
 function naBuild() {
   // v6.00: rsFilterNa recorta EUA/Canadá pela região do usuário (o cache p27 continua com o plano inteiro)
   try { NA_STATE.model = NA_STATE.data ? naBuildModel(rsFilterNa(NA_STATE.data), naRadius(), naLead()) : null; }
-  catch (e) { console.error('[Recruitment NA] erro no modelo', e); NA_STATE.model = null; NA_STATE.error = String((e && e.message) || e); }
+  catch (e) { console.error('[Recruitment NA] erro no modelo', e); NA_STATE.model = null; NA_STATE.error = String((e && e.message) || e); NA_STATE.errorKey = ''; }
 }
 async function naLoad() {
   if (NA_STATE.loading) return;
-  NA_STATE.loading = true; NA_STATE.error = ''; NA_STATE.started = Date.now();
+  NA_STATE.loading = true; NA_STATE.error = ''; NA_STATE.errorKey = ''; NA_STATE.started = Date.now();
   naStartTicker();
   if (currentRegion === 'na') renderNa();
   // 2 tentativas: a 1ª do dia pode estourar o tempo enquanto o Apps Script acorda
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await naCall({ type: 'getPlan2027' });
-      if (!Array.isArray(res.scope)) throw Object.assign(new Error(t('naNeedDeploy')), { needDeploy: true });
-      NA_STATE.data = res; NA_STATE.at = res.at || new Date().toISOString(); NA_STATE.needDeploy = false; NA_STATE.error = '';
+      if (!Array.isArray(res.scope)) throw i18nError('naNeedDeploy', { needDeploy: true });
+      NA_STATE.data = res; NA_STATE.at = res.at || new Date().toISOString(); NA_STATE.needDeploy = false; NA_STATE.error = ''; NA_STATE.errorKey = '';
       naWrite(NA_CFG.cacheStore, JSON.stringify({ at: NA_STATE.at, data: res }));   // mesmo formato da cópia do Plano 2027
       console.log('[Recruitment NA] Plano 2027 carregado em ' + Math.round((Date.now() - NA_STATE.started) / 100) / 10 + ' s');
       break;
     } catch (e) {
       console.warn('[Recruitment NA] getPlan2027 (tentativa ' + attempt + ')', e);
       if (attempt < 2 && e.network) continue;   // só erro de rede/tempo tenta de novo
-      NA_STATE.error = e.message || String(e); NA_STATE.needDeploy = !!e.needDeploy;
+      NA_STATE.error = e.message || String(e); NA_STATE.errorKey = e.i18nKey || ''; NA_STATE.needDeploy = !!e.needDeploy;
       break;
     }
   }
@@ -1634,6 +1686,7 @@ function setRegion(r) {
   if (recruitmentData) { renderContent(); return; }
   document.getElementById('content').innerHTML =
     `<div class="loading"><div class="spinner"></div><div id="loading-text">${escapeHtml(t('loadingText'))}</div></div>`;
+  latamError = null; // erro velho não volta por cima do spinner se trocar o idioma durante a recarga
   loadData();
 }
 /** Eventos da tela NA (delegados: o #content fica, só o miolo é redesenhado). */
@@ -1734,13 +1787,13 @@ function naLoadingHtml() {
   </div></div>`;
 }
 function naErrorHtml() {
-  return `<div class="error-box">${uiIcon('alert')}<span><b>${escapeHtml(t('naErrTitle'))}</b> — ${escapeHtml(NA_STATE.error)}</span></div>
+  return `<div class="error-box">${uiIcon('alert')}<span><b>${escapeHtml(t('naErrTitle'))}</b> — ${escapeHtml(naErrText())}</span></div>
     <div style="margin-top:12px"><button type="button" class="na-pill" data-na-act="retry">${uiIcon('refresh')}${escapeHtml(t('naRetry'))}</button></div>`;
 }
 function naMetaHtml(M) {
   let status;
   if (NA_STATE.loading) status = `<span class="na-pill" role="status"><span class="na-spin"></span>${escapeHtml(t('naRefreshing'))} <span id="na-refresh-s">0 s</span></span>`;
-  else if (NA_STATE.error) status = `<button type="button" class="na-pill is-warn" data-na-act="retry" title="${escapeHtml(NA_STATE.error)}">${uiIcon('alert')}${escapeHtml(tf('naStale', { t: naTime(NA_STATE.at) }))} · ${escapeHtml(t('naRetry'))}</button>`;
+  else if (NA_STATE.error) status = `<button type="button" class="na-pill is-warn" data-na-act="retry" title="${escapeHtml(naErrText())}">${uiIcon('alert')}${escapeHtml(tf('naStale', { t: naTime(NA_STATE.at) }))} · ${escapeHtml(t('naRetry'))}</button>`;
   else status = `<span class="na-pill">${uiIcon('checkCircle')}${escapeHtml(tf('naUpdated', { t: naTime(NA_STATE.at) }))}</span>`;
   const lead = M ? M.lead : naLead();
   return `<div class="na-meta">
@@ -2126,8 +2179,8 @@ function escapeHtml(s) {
 document.addEventListener('DOMContentLoaded', () => {
   applyI18n();
   injectLogin({
-    title: 'Recruitment Status',
-    sub: 'Acesso interno',
+    title: t('loginTitle'),
+    sub: t('loginSub'),
     lang: currentLang,
     onSuccess: startApp,
   });

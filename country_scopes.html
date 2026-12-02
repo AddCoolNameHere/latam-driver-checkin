@@ -692,7 +692,7 @@
   <aside class="scope-panel" id="scope-panel">
     <div class="scope-panel-head">
       <span id="panel-title">Atribuições do mês</span>
-      <button type="button" class="tb-btn tb-icon" onclick="togglePanel()" title="fechar" aria-label="fechar">✕</button>
+      <button type="button" class="tb-btn tb-icon" onclick="togglePanel()" data-i18n-title="close" title="fechar" aria-label="fechar">✕</button>
     </div>
     <div class="scope-panel-body">
       <div id="assign-form" style="display:none;">
@@ -700,7 +700,7 @@
         <div class="sp-field">
           <label data-i18n="fldFilter">Selecionar por província / cidade</label>
           <div class="sp-inline">
-            <input type="text" id="sel-filter" placeholder="Ex: Salta">
+            <input type="text" id="sel-filter" data-i18n-ph="fldFilterPh" placeholder="Ex: Salta">
             <button type="button" class="tb-btn" onclick="selectByFilter()" data-i18n="btnSelectAll">Selecionar</button>
           </div>
         </div>
@@ -745,7 +745,40 @@
 // Login + topbar (via common.js)
 // =================================================================
 let currentUser = null;
-let currentLang = localStorage.getItem('preferredLang') || 'pt';
+// dez/2026: idioma compartilhado no portal ('latam.lang'); cai no 'preferredLang' antigo da página.
+function initialLang() {
+  try {
+    const s = localStorage.getItem('latam.lang');
+    if (s === 'pt' || s === 'es' || s === 'en') return s;
+    const old = localStorage.getItem('preferredLang');
+    if (old === 'pt' || old === 'es' || old === 'en') return old;
+  } catch (e) {}
+  return 'pt';
+}
+let currentLang = initialLang();
+function langLocale() { return currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es-ES' : 'en-US'); }
+
+// Troca de idioma: persiste no portal todo ('latam.lang') e re-renderiza o que é montado em JS
+// (abas, stats, painel, marcadores/popups dos motoristas, tooltip das atribuições, dropdown).
+function setLang(lang) {
+  if (lang !== 'pt' && lang !== 'es' && lang !== 'en') return;
+  currentLang = lang;
+  try {
+    localStorage.setItem('latam.lang', lang);
+    localStorage.setItem('preferredLang', lang);   // compat com páginas antigas
+  } catch (e) {}
+  applyI18n();
+  renderTabs();
+  renderRegionEmpty();
+  if (map) map.closePopup();
+  const cache = state.cache[state.country];
+  if (map && cache) {
+    if (tempLayer) tempLayer.clearLayers();   // casa destacada tinha popup no idioma antigo
+    renderDriverMarkers(cache);
+    applyAssignmentStyles();
+  }
+  if (state.selectMode) populateDriverSelect();
+}
 
 function startApp(user) {
   currentUser = user;
@@ -755,13 +788,7 @@ function startApp(user) {
     showBack: true,
     showLangSwitch: true,
     lang: currentLang,
-    onLangChange: (newLang) => {
-      currentLang = newLang;
-      localStorage.setItem('preferredLang', newLang);
-      applyI18n();
-      renderTabs();
-      renderRegionEmpty();
-    },
+    onLangChange: setLang,
     onRefresh: () => {
       // Limpa cache (em memória + localStorage) e recarrega o país atual
       state.cache = {};
@@ -785,9 +812,10 @@ function startApp(user) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  applyStaticI18n();   // <html lang> + textos estáticos no idioma salvo antes da tela de login
   injectLogin({
     title: 'Country Scopes',
-    sub: 'Faça login para acessar',
+    sub: t('loginSub'),
     lang: currentLang,
     onSuccess: startApp,
   });
@@ -907,6 +935,11 @@ const I18N = {
     pdfMapCaption: 'Áreas atribuídas no mês — contorno na cor do motorista',
     fetchError: 'Erro ao carregar dados',
     regionEmpty: 'Nenhum dos países desta página está na sua região.',
+    // dez/2026: textos que ainda estavam fixos em português
+    loginSub: 'Faça login para acessar',
+    close: 'Fechar',
+    fldFilterPh: 'Ex: Salta',
+    removeArea: 'Tirar da seleção',
   },
   es: {
     brandSub: 'Country Scopes',
@@ -1009,6 +1042,10 @@ const I18N = {
     pdfMapCaption: 'Áreas asignadas en el mes — contorno en el color del conductor',
     fetchError: 'Error al cargar datos',
     regionEmpty: 'Ninguno de los países de esta página está en tu región.',
+    loginSub: 'Inicia sesión para acceder',
+    close: 'Cerrar',
+    fldFilterPh: 'Ej: Salta',
+    removeArea: 'Quitar de la selección',
   },
   en: {
     brandSub: 'Country Scopes',
@@ -1035,7 +1072,7 @@ const I18N = {
     statusInProgress: 'In progress',
     statusPending: 'Pending',
     nearbyDrivers: 'Closest drivers',
-    homeKm: 'home',
+    homeKm: 'from home',
     driverHome: 'Home',
     driverArea: 'Mapping now',
     noCheckin: 'No recent check-in',
@@ -1045,7 +1082,7 @@ const I18N = {
     dnmMech: 'Mech down',
     dnmTech: 'Tech down (camera/devices)',
     dnmDisks: 'Disk issue',
-    dnmTravel: 'Travel / commute',
+    dnmTravel: 'Travel',
     dnmOther: 'Other reason',
     areaPolygon: 'area',
     // Area assignment (v5.77)
@@ -1053,17 +1090,17 @@ const I18N = {
     tbAssign: 'Assign areas',
     tbExport: 'Export PDF',
     tbPanel: 'Panel',
-    backendWarn: 'Backend needs redeploy (v5.77) — assignments unavailable',
+    backendWarn: 'Backend needs a redeploy (v5.77) — assignments unavailable',
     badgeFmt: '{a} assignments · {d} drivers this month',
     otherMonths: '+{n} in other months',
-    panelAssignments: 'Assignments this month',
+    panelAssignments: 'This month\'s assignments',
     panelNew: 'New assignment',
     panelEdit: 'Edit assignment',
-    selectHint: 'Click areas on the map to select (click again to remove). Shift + drag selects a rectangle.',
+    selectHint: 'Click areas on the map to select them (click again to remove). Shift + drag selects a rectangle.',
     fldFilter: 'Select by province / city',
     btnSelectAll: 'Select',
     selectedAreas: 'Selected areas',
-    noneSelected: 'No area selected',
+    noneSelected: 'No areas selected',
     fldDriver: 'Driver',
     selectDriver: '— select —',
     fldStart: 'Start (approx.)',
@@ -1076,28 +1113,28 @@ const I18N = {
     saving: 'Saving...',
     savedOk: 'Assignment saved!',
     savedOtherMonth: 'Saved — but outside the month selected in the filter',
-    saveFail: 'Error saving',
+    saveFail: 'Failed to save',
     deleted: 'Assignment removed',
     confirmDelete: 'Confirm?',
     errNoAreas: 'Select at least one area',
     errNoDriver: 'Select a driver',
-    errDates: 'End date before start date',
+    errDates: 'End date is before start date',
     noDates: 'no dates',
-    noAssignments: 'No assignments this month. Click "Assign areas" to start.',
+    noAssignments: 'No assignments this month. Click "Assign areas" to get started.',
     areasWord: 'areas',
     popupAssigned: 'Assigned drivers',
     popupAssignBtn: '+ Assign this area',
     legendAssigned: 'Assigned area (color = driver)',
-    filterNoMatch: 'No area found',
+    filterNoMatch: 'No areas found',
     filterAdded: '{n} areas added',
     exportGenerating: 'Generating PDF...',
-    exportEmpty: 'No assignments this month to export',
-    exportError: 'Error generating PDF',
+    exportEmpty: 'No assignments to export this month',
+    exportError: 'Failed to generate PDF',
     pdfTitle: 'Scope by Driver',
     pdfGenerated: 'Generated on',
-    pdfSummary: '{d} drivers · {a} assigned areas · {p} km plan · {c} km collected',
+    pdfSummary: '{d} drivers · {a} assigned areas · {p} km planned · {c} km collected',
     pdfAreas: 'areas',
-    pdfPlan: 'plan',
+    pdfPlan: 'planned',
     pdfCollected: 'collected',
     pdfColArea: 'Area',
     pdfColPlace: 'Province / City',
@@ -1107,23 +1144,37 @@ const I18N = {
     pdfColPeriod: 'Period',
     pdfColNotes: 'Notes',
     pdfColDriver: 'Driver',
-    pdfShared: 'Areas with more than one driver (sequence)',
-    pdfMapCaption: 'Areas assigned this month — outline in the driver color',
+    pdfShared: 'Areas with more than one driver (in sequence)',
+    pdfMapCaption: 'Areas assigned this month — outlined in each driver\'s color',
     fetchError: 'Error loading data',
     regionEmpty: 'None of the countries on this page are in your region.',
+    loginSub: 'Sign in to continue',
+    close: 'Close',
+    fldFilterPh: 'e.g. Salta',
+    removeArea: 'Remove from selection',
   },
 };
 
-// currentLang declarado em cima (preferredLang ou 'pt')
+// currentLang declarado em cima ('latam.lang' → preferredLang → 'pt')
 function t(key) {
-  return (I18N[currentLang] && I18N[currentLang][key]) || key;
+  return (I18N[currentLang] && I18N[currentLang][key]) || (I18N.pt[key]) || key;
 }
-function applyI18n() {
+// Só o HTML estático (data-i18n / -ph / -title) + <html lang>
+function applyStaticI18n() {
   document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es' : 'en');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     el.textContent = t(key);
   });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.getAttribute('data-i18n-ph')); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    const txt = t(el.getAttribute('data-i18n-title'));
+    el.title = txt;
+    el.setAttribute('aria-label', txt);
+  });
+}
+function applyI18n() {
+  applyStaticI18n();
   // Re-renderiza stats + painel de atribuições
   if (state.country) {
     renderStats();
@@ -1364,8 +1415,23 @@ function renderCountry(code) {
   }).addTo(map);
 
   // Drivers — só o pino da área de check-in atual (home aparece on-demand no click)
-  driverLayer = L.layerGroup();
   tempLayer = L.layerGroup().addTo(map);
+  renderDriverMarkers(cache);
+
+  // Centra no país
+  map.setView(c.center, c.zoom);
+
+  renderStats();
+  applyAssignmentStyles();
+  renderAssignList();
+  renderPanelTitle();
+}
+
+// Pinos dos motoristas (tooltip + popup montados no idioma atual). Separado do renderCountry
+// pra troca de idioma refazer só os pinos, sem recentralizar o mapa.
+function renderDriverMarkers(cache) {
+  if (driverLayer) { map.removeLayer(driverLayer); driverLayer = null; }
+  driverLayer = L.layerGroup();
 
   cache.countryDrivers.forEach(d => {
     const initials = (d.name || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
@@ -1412,14 +1478,6 @@ function renderCountry(code) {
     }
   });
   driverLayer.addTo(map);
-
-  // Centra no país
-  map.setView(c.center, c.zoom);
-
-  renderStats();
-  applyAssignmentStyles();
-  renderAssignList();
-  renderPanelTitle();
 }
 
 function featureStyle(feature) {
@@ -1502,7 +1560,7 @@ function buildAreaPopup(feature, cache) {
     <div class="popup-row"><span>${t('areaProvince')}</span><strong>${escapeHtml(p.province || '—')}</strong></div>
     <div class="popup-row"><span>${t('areaCity')}</span><strong>${escapeHtml(p.city || '—')}</strong></div>
     <div class="popup-row"><span>${t('areaTarget')}</span><strong>${fmtKm(p.target_km)} km</strong></div>
-    <div class="popup-row"><span>${t('areaCollected')}</span><strong>${fmtKm(p.collected_km)} km · ${pct.toFixed(1)}%</strong></div>
+    <div class="popup-row"><span>${t('areaCollected')}</span><strong>${fmtKm(p.collected_km)} km · ${fmtNum(pct, 1)}%</strong></div>
     ${p.area_km2 ? `<div class="popup-row"><span>${t('areaArea')}</span><strong>${fmtKm(p.area_km2)} km²</strong></div>` : ''}
     ${p.camera ? `<div class="popup-row"><span>${t('areaCamera')}</span><strong>${escapeHtml(p.camera)}</strong></div>` : ''}
     <div class="popup-progress"><div class="popup-progress-fill" style="width:${pct}%"></div></div>
@@ -1614,7 +1672,7 @@ function renderStats() {
     else pending++;
   });
 
-  const pct = (n) => total > 0 ? ((n / total) * 100).toFixed(1) + '%' : '0%';
+  const pct = (n) => total > 0 ? fmtNum((n / total) * 100, 1) + '%' : '0%';
 
   document.getElementById('stat-total').textContent = total;
   document.getElementById('stat-total-km').textContent = fmtKm(totalKm) + ' km · ' + fmtKm(collectedKm) + ' km ' + t('areaCollected').toLowerCase();
@@ -1666,10 +1724,12 @@ function monthAssignments(code) { return countryAssignments(code).filter(a => in
 function byStart(a, b) {
   return (a.startDate || '').localeCompare(b.startDate || '') || (a.endDate || '').localeCompare(b.endDate || '');
 }
+// Datas 'AAAA-MM-DD' na ordem do idioma: DD/MM (pt/es) · MM/DD (en). Só fatia a string (sem fuso).
 function fmtShortDate(iso) {
   if (!iso) return '';
-  const p = iso.split('-');
-  return p[2] + '/' + p[1];
+  const p = String(iso).split('-');
+  if (p.length < 3) return String(iso);
+  return currentLang === 'en' ? p[1] + '/' + p[2] : p[2] + '/' + p[1];
 }
 // sep: '→' na tela; '-' no PDF (a Helvetica do jsPDF não tem a seta)
 function periodLabel(a, sep) {
@@ -1861,7 +1921,7 @@ function renderSelectedList() {
   list.innerHTML = ids.map(id => `
     <div class="sp-selected-item">
       <span title="${escapeHtml(areaNameById(id))}">${escapeHtml(shortName(areaNameById(id)))}</span>
-      <button type="button" onclick="toggleSelect('${escapeHtml(id)}')" title="✕">✕</button>
+      <button type="button" onclick="toggleSelect('${escapeHtml(id)}')" title="${escapeHtml(t('removeArea'))}" aria-label="${escapeHtml(t('removeArea'))}">✕</button>
     </div>`).join('');
 }
 function selectedBounds() {
@@ -2406,7 +2466,10 @@ async function exportScopePdf() {
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
     pdf.setTextColor(100, 116, 139);
-    pdf.text(t('pdfGenerated') + ' ' + now.toLocaleDateString('pt-BR') + ' ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    // en-US sai com espaço estreito (U+202F) antes do AM/PM: a Helvetica do jsPDF não tem → espaço normal
+    const genAt = (now.toLocaleDateString(langLocale()) + ' ' + now.toLocaleTimeString(langLocale(), { hour: '2-digit', minute: '2-digit' }))
+      .replace(/[\u202F\u00A0]/g, ' ');
+    pdf.text(t('pdfGenerated') + ' ' + genAt
       + ' · ' + ((currentUser && currentUser.username) || ''), ctx.mL, ctx.y);
     ctx.y += 5;
 
@@ -2542,7 +2605,7 @@ async function exportScopePdf() {
       pdf.text('Aceolution · LATAM Street View · Country Scopes', ctx.mL, ctx.pageH - 8);
       pdf.text(i + ' / ' + n, ctx.pageW - ctx.mL, ctx.pageH - 8, { align: 'right' });
     }
-    pdf.save('Escopo_' + code + '_' + state.month + '.pdf');
+    pdf.save('Escopo_' + code + '_' + state.month + '.pdf'); // nome fixo em qualquer idioma
     console.log('[CountryScopes PDF] gerado:', { code: code, month: state.month, drivers: drivers.length, assignments: list.length, mapImg: !!mapImg });
   } catch (err) {
     console.error('[CountryScopes PDF] erro:', err);
@@ -2564,11 +2627,16 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// Número com N casas no separador do idioma (pt-BR/es-ES: 1.234,5 · en-US: 1,234.5)
+function fmtNum(v, dec) {
+  const n = Number(v) || 0;
+  return n.toLocaleString(langLocale(), { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
 function fmtKm(v) {
   const n = Number(v) || 0;
-  if (n >= 100) return n.toFixed(0);
-  if (n >= 10) return n.toFixed(1);
-  return n.toFixed(2);
+  if (n >= 100) return fmtNum(n, 0);
+  if (n >= 10) return fmtNum(n, 1);
+  return fmtNum(n, 2);
 }
 
 function escapeHtml(s) {

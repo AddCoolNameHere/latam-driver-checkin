@@ -2005,7 +2005,7 @@
       </div>
       <a href="dashboard.html" class="nav-link"><span class="chrome-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M7 14l3-3 3 2 4-5"/></svg></span>Dashboard</a>
       <a href="ramp.html" class="nav-link"><span class="chrome-ico"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18a2 2 0 0 1 2 2v1H5.5"/><path d="M3 7.5V17a2 2 0 0 0 2 2h14a1.5 1.5 0 0 0 1.5-1.5V9.5A1.5 1.5 0 0 0 19 8H4.5"/><circle cx="16.5" cy="13.5" r="1.1"/></svg></span>Ramp</a>
-      <button class="nav-link" id="refresh-btn" style="cursor:pointer;font:inherit;" title="Atualizar" onclick="refreshProfilePage()"><span class="chrome-ico" style="margin:0;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-1.5 5.5"/><path d="M20 5v6h-6"/></svg></span></button>
+      <button class="nav-link" id="refresh-btn" style="cursor:pointer;font:inherit;" title="Atualizar" data-i18n-title="refreshTitle" onclick="refreshProfilePage()"><span class="chrome-ico" style="margin:0;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-1.5 5.5"/><path d="M20 5v6h-6"/></svg></span></button>
       <div class="user-pill" id="user-pill"></div>
     </div>
   </div>
@@ -2063,7 +2063,7 @@
         <div class="hero-name" id="hero-name">—</div>
         <div class="hero-meta" id="hero-meta">—</div>
       </div>
-      <button class="hero-close" onclick="goBackToSearch()" title="Fechar e voltar para busca" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <button class="hero-close" onclick="goBackToSearch()" title="Fechar e voltar para busca" aria-label="Fechar" data-i18n-title="closeTitle" data-i18n-aria="closeLabel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </div>
 
     <!-- Scorecards -->
@@ -2197,7 +2197,7 @@
 
   <footer>
     <img src="https://aceolution.com/img/logo2.png" alt="Aceolution" style="height:24px;opacity:0.6;" onerror="this.style.display='none'"><br>
-    Aceolution do Brasil Ltda. · Driver Profile · Sessão A
+    Aceolution do Brasil Ltda. · Driver Profile · <span data-i18n="footerSession">Sessão A</span>
   </footer>
 </div>
 
@@ -2211,14 +2211,14 @@ let currentUser = null;
 function _finishLogin(user) {
   document.getElementById('app').classList.add('shown');
   document.getElementById('user-pill').innerHTML =
-    `<span>👤 ${user.fullName}</span><button class="logout-btn" onclick="doLogout()" title="Sair">✕</button>`;
+    `<span>👤 ${user.fullName}</span><button class="logout-btn" onclick="doLogout()" title="${escapeHtml(t('logoutTitle'))}" data-i18n-title="logoutTitle">✕</button>`;
   initApp();
   if (typeof setupThemeToggle === 'function') setupThemeToggle(currentUser);
 }
 
 function doLogout() {
   if (typeof aceLogout === 'function') {
-    aceLogout('Sair?');
+    aceLogout(t('logoutConfirm'));
   } else {
     clearSession();
     currentUser = null;
@@ -2227,11 +2227,12 @@ function doLogout() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const lang = localStorage.getItem('preferredLang') || 'pt';
+  // currentLang já vem de 'latam.lang' (ver I18N abaixo) — login e textos estáticos no idioma salvo
+  applyI18n();
   injectLogin({
     title: 'LATAM · Driver Profile',
-    sub: 'Acesse com suas credenciais',
-    lang,
+    sub: t('loginSubtitle'),
+    lang: currentLang,
     onSuccess: (user) => { currentUser = user; _finishLogin(user); },
   });
 });
@@ -2253,6 +2254,8 @@ let state = {
   searchHighlightIdx: -1, // pra navegação por teclado
   visibleSuggestions: [],
   openedViaLink: false, // true se veio via ?email= na URL (mostra banner)
+  listError: null,      // { kind: 'empty' | 'error', message } — erro da lista no lugar do ranking (re-render na troca de idioma)
+  ai: null,             // última análise IA { email, analysis, model, timestamp } ou { email, error } (re-render na troca de idioma)
 };
 
 // ================================================================
@@ -2436,6 +2439,37 @@ const I18N = {
     aiStepAnalyzing: 'Analisando métricas e histórico…',
     aiStepWriting: 'Escrevendo o resumo…',
     aiStepAlmost: 'Quase pronto…',
+    // dez/2026: textos que estavam fixos em português no HTML/JS
+    refreshTitle: 'Atualizar',
+    closeTitle: 'Fechar e voltar para busca',
+    closeLabel: 'Fechar',
+    logoutTitle: 'Sair',
+    logoutConfirm: 'Sair?',
+    footerSession: 'Sessão A',
+    noDriversFound: 'Nenhum motorista encontrado',
+    listEmptyTitle: '⚠ Lista vazia',
+    listEmptyMsg: 'O backend não retornou nenhum motorista. Verifique se o Apps Script foi atualizado e republicado.',
+    listErrorTitle: '⚠ Erro ao carregar dados',
+    listErrorHint: 'Verifique no console (F12) e confirme que o Apps Script foi atualizado.',
+    backendFailed: 'O backend retornou um erro',
+    unknownError: 'Erro desconhecido',
+    effSourceCts: 'Fonte: RAW CTS DATA · mês {month}',
+    effSourceVid: 'Fonte: VID CALENDAR (RAW CTS sem dados pra esse driver)',
+    idleCatPersonal: 'Pessoal',
+    idleCatDisks: 'Discos',
+    idleCatMech: 'Mec.',
+    idleCatTech: 'Téc.',
+    idleCatWeather: 'Clima',
+    idleCatTravelling: 'Viagem',
+    idleCatHoliday: 'Feriado',
+    idleCatOther: 'Outro',
+    baseHotel: 'Hotel',
+    baseHome: 'Casa',
+    baseMixed: 'Misto',
+    statusActive: 'Ativo',
+    statusInactive: 'Inativo',
+    fineStatusOpen: 'Em aberto',
+    fineStatusPaid: 'Paga',
   },
   es: {
     loginTitle: 'Login',
@@ -2473,8 +2507,8 @@ const I18N = {
     dayParked: 'día parado este mes',
     zeroIdleDays: 'Sin días parados ✓',
     needsAttention: 'días parados — atención',
-    aboveBaseline: 'arriba del baseline',
-    belowBaseline: 'abajo del baseline',
+    aboveBaseline: 'por encima del baseline',
+    belowBaseline: 'por debajo del baseline',
     nearBaseline: 'cerca del baseline',
     formula: 'Cálculo:',
     values: 'Valores:',
@@ -2613,6 +2647,36 @@ const I18N = {
     aiStepAnalyzing: 'Analizando métricas e historial…',
     aiStepWriting: 'Escribiendo el resumen…',
     aiStepAlmost: 'Casi listo…',
+    refreshTitle: 'Actualizar',
+    closeTitle: 'Cerrar y volver a la búsqueda',
+    closeLabel: 'Cerrar',
+    logoutTitle: 'Salir',
+    logoutConfirm: '¿Salir?',
+    footerSession: 'Sesión A',
+    noDriversFound: 'No se encontró ningún conductor',
+    listEmptyTitle: '⚠ Lista vacía',
+    listEmptyMsg: 'El backend no devolvió ningún conductor. Verifica que el Apps Script se haya actualizado y publicado de nuevo.',
+    listErrorTitle: '⚠ Error al cargar los datos',
+    listErrorHint: 'Revisa la consola (F12) y confirma que el Apps Script se haya actualizado.',
+    backendFailed: 'El backend devolvió un error',
+    unknownError: 'Error desconocido',
+    effSourceCts: 'Fuente: RAW CTS DATA · mes {month}',
+    effSourceVid: 'Fuente: VID CALENDAR (RAW CTS sin datos para este conductor)',
+    idleCatPersonal: 'Personal',
+    idleCatDisks: 'Discos',
+    idleCatMech: 'Mec.',
+    idleCatTech: 'Téc.',
+    idleCatWeather: 'Clima',
+    idleCatTravelling: 'Viaje',
+    idleCatHoliday: 'Feriado',
+    idleCatOther: 'Otro',
+    baseHotel: 'Hotel',
+    baseHome: 'Casa',
+    baseMixed: 'Mixto',
+    statusActive: 'Activo',
+    statusInactive: 'Inactivo',
+    fineStatusOpen: 'Abierta',
+    fineStatusPaid: 'Pagada',
   },
   en: {
     loginTitle: 'Login',
@@ -2649,7 +2713,7 @@ const I18N = {
     daysParked: 'days idle this month',
     dayParked: 'day idle this month',
     zeroIdleDays: 'No idle days ✓',
-    needsAttention: 'idle days — attention',
+    needsAttention: 'idle days — needs attention',
     aboveBaseline: 'above baseline',
     belowBaseline: 'below baseline',
     nearBaseline: 'near baseline',
@@ -2699,14 +2763,14 @@ const I18N = {
     assetsCardTitle: 'Assets',
     assetsLastUpdate: 'updated on',
     assetsEmpty: 'No assets data registered yet.',
-    assetsDiscs: 'Discs',
+    assetsDiscs: 'Disks',
     assetsInUse: 'in use',
     assetsPlate: 'Plate',
     assetsPhone: 'Phone',
     assetsCity: 'City',
     assetsHotelYes: 'Hotel mode',
     assetsHotelNo: 'Home mode',
-    assetsAllDiscs: 'Disc codes',
+    assetsAllDiscs: 'Disk codes',
     assetsDiscFillSoon: 'fill % will be collected in the new check-in',
     assetsDiscFillUnknown: 'Fill % not yet measured',
     complianceCardTitle: 'Compliance & Notes',
@@ -2746,9 +2810,9 @@ const I18N = {
     vehicleIssueAwaitingPayment: 'Awaiting payment',
     vehicleIssuePickedUp: 'Picked up',
     vehicleIssueDone: 'Done',
-    vehicleIssueStopped: 'Stopped',
+    vehicleIssueStopped: 'Down since',
     vehicleIssueExpected: 'Expected',
-    vehicleIssueDaysOff: 'day(s) stopped',
+    vehicleIssueDaysOff: 'day(s) down',
     idleIssuesMech: 'Mechanical details',
     idleIssuesTech: 'Technical details',
     // Monthly calendar (heatmap)
@@ -2790,10 +2854,78 @@ const I18N = {
     aiStepAnalyzing: 'Analyzing metrics and history…',
     aiStepWriting: 'Writing the summary…',
     aiStepAlmost: 'Almost done…',
+    refreshTitle: 'Refresh',
+    closeTitle: 'Close and go back to search',
+    closeLabel: 'Close',
+    logoutTitle: 'Sign out',
+    logoutConfirm: 'Sign out?',
+    footerSession: 'Session A',
+    noDriversFound: 'No drivers found',
+    listEmptyTitle: '⚠ Empty list',
+    listEmptyMsg: 'The backend returned no drivers. Check that the Apps Script was updated and redeployed.',
+    listErrorTitle: '⚠ Failed to load data',
+    listErrorHint: 'Check the console (F12) and confirm the Apps Script was updated.',
+    backendFailed: 'The backend returned an error',
+    unknownError: 'Unknown error',
+    effSourceCts: 'Source: RAW CTS DATA · month {month}',
+    effSourceVid: 'Source: VID CALENDAR (no RAW CTS data for this driver)',
+    idleCatPersonal: 'Personal',
+    idleCatDisks: 'Disks',
+    idleCatMech: 'Mech.',
+    idleCatTech: 'Tech.',
+    idleCatWeather: 'Weather',
+    idleCatTravelling: 'Travel',
+    idleCatHoliday: 'Holiday',
+    idleCatOther: 'Other',
+    baseHotel: 'Hotel',
+    baseHome: 'Home',
+    baseMixed: 'Mixed',
+    statusActive: 'Active',
+    statusInactive: 'Inactive',
+    fineStatusOpen: 'Open',
+    fineStatusPaid: 'Paid',
   },
 };
 
-let currentLang = localStorage.getItem('driverProfileLang') || 'pt';
+// dez/2026: idioma compartilhado do portal ('latam.lang'); 'driverProfileLang' / 'preferredLang' = chaves antigas
+let currentLang = 'pt';
+try {
+  const okLang = (l) => l === 'pt' || l === 'es' || l === 'en';
+  const shared = localStorage.getItem('latam.lang');
+  const old = localStorage.getItem('driverProfileLang') || localStorage.getItem('preferredLang');
+  if (okLang(shared)) currentLang = shared;
+  else if (okLang(old)) currentLang = old;
+} catch (e) {}
+document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;
+
+/** Locale de datas/números do idioma atual. */
+function dpLocale() { return currentLang === 'en' ? 'en-US' : (currentLang === 'es' ? 'es-ES' : 'pt-BR'); }
+
+/** Rótulos traduzidos pra valores que vêm do backend (a chave/valor original segue intacto na lógica). */
+const DP_IDLE_CAT_KEYS = {
+  'Personal': 'idleCatPersonal', 'Disks': 'idleCatDisks', 'Mech.': 'idleCatMech', 'Tech.': 'idleCatTech',
+  'Weather': 'idleCatWeather', 'Travelling': 'idleCatTravelling', 'Holiday': 'idleCatHoliday', 'Other': 'idleCatOther',
+};
+function dpIdleCatLabel(bucket) { return DP_IDLE_CAT_KEYS[bucket] ? t(DP_IDLE_CAT_KEYS[bucket]) : String(bucket || ''); }
+function dpBaseTypeLabel(type) {
+  const s = String(type || '').trim().toLowerCase();
+  if (s.includes('hotel')) return t('baseHotel');
+  if (s === 'home') return t('baseHome');
+  if (s.startsWith('mix')) return t('baseMixed');
+  return String(type || '—');
+}
+function dpStatusLabel(status) {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'active') return t('statusActive');
+  if (s === 'inactive') return t('statusInactive');
+  return String(status || '—');
+}
+function dpFineStatusLabel(status) {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'open') return t('fineStatusOpen');
+  if (s === 'paid') return t('fineStatusPaid');
+  return String(status || '—');
+}
 
 function t(key) {
   if (I18N[currentLang] && key in I18N[currentLang]) return I18N[currentLang][key];
@@ -2809,6 +2941,16 @@ function applyI18n() {
     const key = el.getAttribute('data-i18n-placeholder');
     el.setAttribute('placeholder', t(key));
   });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+    el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+  });
+  document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;
+  // Período do mapa (o render do mapa reescreve com o mesmo texto)
+  const mapPeriod = document.getElementById('map-period-label');
+  if (mapPeriod) mapPeriod.textContent = '— ' + t('mapLastDays').replace('{days}', DP_MAP_DAYS);
   // Atualiza botões de língua (active class)
   document.querySelectorAll('.lang-switch button').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.lang === currentLang);
@@ -2819,17 +2961,38 @@ function applyI18n() {
 }
 
 function setLanguage(lang) {
-  currentLang = lang;
-  localStorage.setItem('driverProfileLang', lang);
+  currentLang = (lang === 'pt' || lang === 'es' || lang === 'en') ? lang : 'pt';
+  try { localStorage.setItem('latam.lang', currentLang); } catch (e) {}
   applyI18n();
   dpRenderRegionNote();  // v6.00: aviso da região no idioma novo (sem região → nada)
   // Re-renderiza conteúdo dinâmico (que tem strings hardcoded em JS)
   // (v6.00: allDrivers = drivers sem região; com região vazia o aviso também troca de idioma)
-  if (state.drivers.length > 0 || (state.allDrivers || []).length > 0) renderRanking();
+  if (state.listError) dpRenderListError(state.listError);
+  else if (state.drivers.length > 0 || (state.allDrivers || []).length > 0) renderRanking();
+  // Sugestões abertas da busca também trocam de idioma
+  if (document.getElementById('search-suggestions').classList.contains('show')) onSearchInput();
   // Só re-renderiza se o perfil na memória é o do motorista selecionado (não o anterior, enquanto o novo carrega)
   if (state.profile && (!state.selectedEmail || String(state.profile.driver.email || '').toLowerCase() === String(state.selectedEmail).toLowerCase())) {
-    renderProfile(state.profile);
+    renderProfile(state.profile, { langSwitch: true });
   }
+}
+
+/** Erro/lista vazia no lugar do ranking (guardado em state.listError pra trocar de idioma). */
+function dpRenderListError(err) {
+  const list = document.getElementById('ranking-list');
+  if (!list || !err) return;
+  const title = err.kind === 'empty' ? t('listEmptyTitle') : t('listErrorTitle');
+  const body = err.kind === 'empty'
+    ? escapeHtml(t('listEmptyMsg'))
+    : `${escapeHtml(err.message || '')}<br>${escapeHtml(t('listErrorHint'))}`;
+  list.innerHTML = `<li class="ranking-item">
+    <div class="ranking-info">
+      <div class="ranking-name" style="color:var(--c-bad);">${escapeHtml(title)}</div>
+      <div class="ranking-meta">${body}</div>
+    </div>
+  </li>`;
+  const exp = document.getElementById('ranking-expand-btn');
+  if (exp) exp.style.display = 'none';
 }
 
 // Wire up dos botões de língua
@@ -2903,8 +3066,9 @@ async function initApp() {
     console.log('[Driver Profile] getDriversList Response:', res);
 
     if (!res.success) {
-      throw new Error(res.error || 'Backend retornou success=false');
+      throw new Error(res.error || t('backendFailed'));
     }
+    state.listError = null;
     // v5.99: "fora de campo" (nonField) não aparece na busca nem no ranking
     const allListed = res.drivers || [];
     state.allDrivers = allListed.filter(d => !dpIsNonField(d));
@@ -2924,13 +3088,8 @@ async function initApp() {
 
     if (state.drivers.length === 0) {
       // Backend OK mas lista vazia — mostra erro claro
-      const list = document.getElementById('ranking-list');
-      list.innerHTML = `<li class="ranking-item">
-        <div class="ranking-info">
-          <div class="ranking-name" style="color:var(--c-bad);">⚠ Lista vazia</div>
-          <div class="ranking-meta">O backend não retornou nenhum motorista. Verifique se o Apps Script foi atualizado e republicado.</div>
-        </div>
-      </li>`;
+      state.listError = { kind: 'empty' };
+      dpRenderListError(state.listError);
       console.warn('[Driver Profile] Backend retornou lista vazia');
       return;
     }
@@ -2943,13 +3102,8 @@ async function initApp() {
   } catch (err) {
     console.error('[Driver Profile] Erro ao buscar lista:', err);
     // Erro VISÍVEL no ranking — sem alert intrusivo
-    const list = document.getElementById('ranking-list');
-    list.innerHTML = `<li class="ranking-item">
-      <div class="ranking-info">
-        <div class="ranking-name" style="color:var(--c-bad);">⚠ Erro ao carregar dados</div>
-        <div class="ranking-meta">${escapeHtml(err.message)}<br>Verifique no console (F12) e confirme que o Apps Script foi atualizado.</div>
-      </div>
-    </li>`;
+    state.listError = { kind: 'error', message: err && err.message };
+    dpRenderListError(state.listError);
   } finally {
     showLoader(false);
   }
@@ -2994,7 +3148,7 @@ function renderSuggestions(drivers) {
   state.searchHighlightIdx = -1;
 
   if (drivers.length === 0) {
-    box.innerHTML = '<div class="suggestion-empty">Nenhum motorista encontrado</div>';
+    box.innerHTML = `<div class="suggestion-empty">${escapeHtml(t('noDriversFound'))}</div>`;
     box.classList.add('show');
     return;
   }
@@ -3183,7 +3337,7 @@ async function selectDriver(email, forceRefresh) {
   try {
     const res = await loads.profile;
     if (state.selectedEmail !== email) return;  // trocou de motorista no meio
-    if (!res || !res.success) throw new Error((res && res.error) || 'Erro carregando perfil');
+    if (!res || !res.success) throw new Error((res && res.error) || t('backendFailed'));
     // E-mail fora da HR: backend responde success:true com profile:null. Antes era alert() com a
     // busca ainda na tela; agora a tela já abriu (esqueleto) → mostra o erro nela em vez de travar.
     if (!res.profile || !res.profile.driver) throw new Error(t('profileNotFound'));
@@ -3230,9 +3384,9 @@ function refreshProfilePage() {
   }
 }
 
-function renderProfile(p) {
+function renderProfile(p, opts) {
   if (!p || !p.driver) {
-    alert('Perfil não encontrado pra esse motorista.');
+    alert(t('profileNotFound'));
     return;
   }
 
@@ -3255,7 +3409,7 @@ function renderProfile(p) {
   const onVacation = /vacation|f[eé]rias|vacaciones/i.test(String(p.driver.status || ''));
   const statusClass = p.driver.status === 'Active' ? 'hero-status-active'
     : onVacation ? 'hero-status-vacation' : 'hero-status-inactive';
-  const statusLabel = onVacation ? '🌴 ' + t('statusVacation') : (p.driver.status || '—');
+  const statusLabel = onVacation ? '🌴 ' + t('statusVacation') : dpStatusLabel(p.driver.status);
   let metaHtml = `
     <span class="hero-meta-item">📍 ${escapeHtml(p.driver.country || '—')}</span>
     <span class="hero-meta-item">📧 ${escapeHtml(p.driver.email || '—')}</span>
@@ -3308,19 +3462,32 @@ function renderProfile(p) {
   renderProfileMap(p);
   renderAssets(p);
   renderCompliance(p);
-  resetAiCard();
+  // Troca de idioma: mantém a análise IA já feita (só re-renderiza os rótulos); trocar de motorista limpa
+  if (opts && opts.langSwitch) dpRerenderAiCard(p);
+  else resetAiCard();
+}
+
+/** Troca de idioma com perfil aberto: análise em andamento fica como está; análise pronta re-renderiza. */
+function dpRerenderAiCard(p) {
+  if (aiAnalysisInFlight) return;
+  const email = String((p && p.driver && p.driver.email) || '').toLowerCase();
+  const ai = state.ai;
+  if (!ai || String(ai.email || '').toLowerCase() !== email) { resetAiCard(); return; }
+  if (ai.error != null) renderAiError(ai.error);
+  else renderAiAnalysis(ai.analysis, ai.model, ai.timestamp);
 }
 
 /**
  * Reseta o card de AI ao trocar de driver (limpa análise antiga, mostra estado vazio).
  */
 function resetAiCard() {
+  state.ai = null; // card limpo = análise velha some também (senão volta na troca de idioma)
   const content = document.getElementById('ai-content');
   if (!content) return;
   content.innerHTML = `
     <div class="ai-empty">
       <div class="ai-empty-icon">💡</div>
-      <div>${t('aiEmptyText') || 'Click the button above to generate AI-powered insights about this driver — alerts, suggestions, and strengths based on the data above.'}</div>
+      <div>${escapeHtml(t('aiEmptyText'))}</div>
     </div>
   `;
 }
@@ -3339,7 +3506,7 @@ function renderAssets(p) {
   if (!a) {
     content.innerHTML = `
       <div class="assets-empty">
-        ${t('assetsEmpty') || 'Sem dados de assets registrados ainda. Aguardando primeiro check-in semanal.'}
+        ${t('assetsEmpty')}
       </div>
     `;
     if (updateLabel) updateLabel.textContent = '';
@@ -3353,7 +3520,7 @@ function renderAssets(p) {
           currentLang === 'en' ? 'en-US' : (currentLang === 'es' ? 'es-ES' : 'pt-BR')
         )
       : '—';
-    updateLabel.textContent = `— ${t('assetsLastUpdate') || 'atualizado em'} ${dateStr}`;
+    updateLabel.textContent = `— ${t('assetsLastUpdate')} ${dateStr}`;
   }
 
   let html = '<div class="assets-grid">';
@@ -3362,9 +3529,9 @@ function renderAssets(p) {
   if (a.discCount || a.discInUse) {
     html += `
       <div class="assets-stat">
-        <div class="assets-stat-label">💽 ${t('assetsDiscs') || 'Discos'}</div>
+        <div class="assets-stat-label">💽 ${t('assetsDiscs')}</div>
         <div class="assets-stat-value">${a.discCount || '?'}</div>
-        ${a.discInUse ? `<div class="assets-stat-sub">${t('assetsInUse') || 'em uso'}: ${escapeHtml(a.discInUse)}</div>` : ''}
+        ${a.discInUse ? `<div class="assets-stat-sub">${t('assetsInUse')}: ${escapeHtml(a.discInUse)}</div>` : ''}
       </div>
     `;
   }
@@ -3373,9 +3540,9 @@ function renderAssets(p) {
   if (a.plate) {
     html += `
       <div class="assets-stat">
-        <div class="assets-stat-label">🚗 ${t('assetsPlate') || 'Placa'}</div>
+        <div class="assets-stat-label">🚗 ${t('assetsPlate')}</div>
         <div class="assets-stat-value small">${escapeHtml(a.plate)}</div>
-        ${a.odometer > 0 ? `<div class="assets-stat-sub">${a.odometer.toLocaleString()} ${dpDistUnit(p.driver && p.driver.country)}</div>` : ''}
+        ${a.odometer > 0 ? `<div class="assets-stat-sub">${Number(a.odometer).toLocaleString(dpLocale())} ${dpDistUnit(p.driver && p.driver.country)}</div>` : ''}
       </div>
     `;
   }
@@ -3384,7 +3551,7 @@ function renderAssets(p) {
   if (a.phoneModel) {
     html += `
       <div class="assets-stat">
-        <div class="assets-stat-label">📱 ${t('assetsPhone') || 'Celular'}</div>
+        <div class="assets-stat-label">📱 ${t('assetsPhone')}</div>
         <div class="assets-stat-value small">${escapeHtml(a.phoneModel)}</div>
         ${a.phoneImei ? `<div class="assets-stat-sub">IMEI: ${escapeHtml(a.phoneImei.split(/[\s\/]/)[0])}</div>` : ''}
       </div>
@@ -3396,9 +3563,9 @@ function renderAssets(p) {
     const isHotel = String(a.hotelMode).toLowerCase().includes('sí') || String(a.hotelMode).toLowerCase().includes('sim');
     html += `
       <div class="assets-stat">
-        <div class="assets-stat-label">📍 ${t('assetsCity') || 'Cidade'}</div>
+        <div class="assets-stat-label">📍 ${t('assetsCity')}</div>
         <div class="assets-stat-value small">${escapeHtml(a.city)}</div>
-        <div class="assets-stat-sub">${isHotel ? '🏨 ' + (t('assetsHotelYes') || 'Hotel mode') : '🏠 ' + (t('assetsHotelNo') || 'Home mode')}</div>
+        <div class="assets-stat-sub">${isHotel ? '🏨 ' + (t('assetsHotelYes')) : '🏠 ' + (t('assetsHotelNo'))}</div>
       </div>
     `;
   }
@@ -3417,11 +3584,11 @@ function renderAssets(p) {
     // já que ainda não coletamos esse dado — mostramos placeholder cinza tracejado.
     const knownCount = allDiscs.filter(d => typeof d.fillPct === 'number').length;
     const fillNote = knownCount === 0
-      ? ` <span class="disc-fill-note">— ${t('assetsDiscFillSoon') || 'ocupação será coletada no novo check-in'}</span>`
+      ? ` <span class="disc-fill-note">— ${t('assetsDiscFillSoon')}</span>`
       : '';
 
     html += `<div class="assets-discs-section">
-      <div class="assets-section-title">💽 ${t('assetsAllDiscs') || 'Códigos dos discos'} (${allDiscs.length})${fillNote}</div>
+      <div class="assets-section-title">💽 ${t('assetsAllDiscs')} (${allDiscs.length})${fillNote}</div>
       <div>`;
     allDiscs.forEach(d => {
       html += renderDiscChip(d);
@@ -3465,7 +3632,7 @@ function renderDiscChip(d) {
 
   return `<span class="assets-disc-chip ${d.inUse ? 'in-use' : ''}">
     ${arrow}<span>${escapeHtml(d.code)}</span>
-    <span class="disc-fill" title="${pctText === '?' ? (t('assetsDiscFillUnknown') || 'Ocupação ainda não medida') : pctText}">
+    <span class="disc-fill" title="${pctText === '?' ? (t('assetsDiscFillUnknown')) : pctText}">
       <span class="disc-fill-bar ${fillBarClass}"><span class="disc-fill-bar-inner" style="${innerStyle}"></span></span>
       <span class="disc-fill-pct ${pctClass}">${pctText}</span>
     </span>
@@ -3497,14 +3664,14 @@ function renderCompliance(p) {
 
     if (openIssues.length > 0) {
       html += `<div class="compliance-section-title" style="margin-top:0;">
-        🚗 ${t('vehicleIssuesOpen') || 'Issues do veículo em aberto'} (${openIssues.length})
+        🚗 ${t('vehicleIssuesOpen')} (${openIssues.length})
       </div>`;
       openIssues.forEach(iss => { html += renderVehicleIssue(iss, false); });
     }
 
     if (closedIssues.length > 0) {
       html += `<div class="compliance-section-title">
-        ✅ ${t('vehicleIssuesClosed') || 'Issues encerradas'} (${closedIssues.length})
+        ✅ ${t('vehicleIssuesClosed')} (${closedIssues.length})
       </div>`;
       // Mostra só os 3 mais recentes
       closedIssues.slice(0, 3).forEach(iss => { html += renderVehicleIssue(iss, true); });
@@ -3520,19 +3687,19 @@ function renderCompliance(p) {
 
     html += `<div class="compliance-summary"${vehicleIssues.length > 0 ? ' style="margin-top:14px;"' : ''}>
       <div class="compliance-summary-item ${openFines.length > 0 ? 'has-pending' : ''}">
-        <div class="compliance-summary-label">${t('complianceFinesOpen') || 'Multas em aberto'}</div>
+        <div class="compliance-summary-label">${t('complianceFinesOpen')}</div>
         <div class="compliance-summary-value">${openFines.length}</div>
         ${totalPendingUsd > 0 ? `<div class="assets-stat-sub">$${totalPendingUsd.toFixed(2)} USD</div>` : ''}
       </div>
       <div class="compliance-summary-item ${paidFines.length > 0 ? 'has-paid' : ''}">
-        <div class="compliance-summary-label">${t('complianceFinesPaid') || 'Multas pagas'}</div>
+        <div class="compliance-summary-label">${t('complianceFinesPaid')}</div>
         <div class="compliance-summary-value">${paidFines.length}</div>
         ${totalPaidUsd > 0 ? `<div class="assets-stat-sub">$${totalPaidUsd.toFixed(2)} USD</div>` : ''}
       </div>
     </div>`;
 
     // Lista de multas (mais recentes primeiro)
-    html += `<div class="compliance-section-title">⚠ ${t('complianceFinesList') || 'Histórico de multas'}</div>`;
+    html += `<div class="compliance-section-title">⚠ ${t('complianceFinesList')}</div>`;
     fines.forEach(f => {
       const isOpen = String(f.status).toLowerCase() === 'open';
       const statusClass = isOpen ? 'status-open' : 'status-paid';
@@ -3546,14 +3713,14 @@ function renderCompliance(p) {
         <div class="fine-item-header">
           <div class="fine-item-reason">
             ${escapeHtml(f.reason || f.code || '—')}
-            <span class="fine-item-status-badge ${isOpen ? 'open' : 'paid'}">${escapeHtml(f.status || '—')}</span>
+            <span class="fine-item-status-badge ${isOpen ? 'open' : 'paid'}">${escapeHtml(dpFineStatusLabel(f.status))}</span>
           </div>
           <div class="fine-item-amount ${isOpen ? 'open' : 'paid'}">$${(f.usdAmount || 0).toFixed(2)}</div>
         </div>
         <div class="fine-item-meta">
           📅 ${dateStr} · 🚗 ${escapeHtml(f.plate || '—')} · 📍 ${escapeHtml(f.location || f.country || '—')}
           ${f.responsibleOfPayment ? ` · 💼 ${escapeHtml(f.responsibleOfPayment)}` : ''}
-          ${f.copyLink ? ` · <a href="${escapeAttr(f.copyLink)}" target="_blank" class="fine-item-link">📎 ${t('complianceFineDoc') || 'doc'}</a>` : ''}
+          ${f.copyLink ? ` · <a href="${escapeAttr(f.copyLink)}" target="_blank" class="fine-item-link">📎 ${t('complianceFineDoc')}</a>` : ''}
         </div>
       </div>`;
     });
@@ -3561,18 +3728,18 @@ function renderCompliance(p) {
     // Sem multas
     html += `<div class="compliance-empty">
       <div class="compliance-empty-icon">✅</div>
-      <div>${t('complianceNoFines') || 'Nenhuma multa registrada para este motorista.'}</div>
+      <div>${t('complianceNoFines')}</div>
     </div>`;
   }
 
   // Notas dos PMOs — render do container; fetch async logo abaixo
   // popula #pmo-notes-content via loadPMONotesForDriver().
   html += `<div class="compliance-section-title pmo-section-title">
-    📝 ${t('compliancePmoNotes') || 'Notas dos PMOs'}
+    📝 ${t('compliancePmoNotes')}
   </div>`;
 
   html += `<div id="pmo-notes-content" class="pmo-notes-container">
-    <div class="pmo-notes-loading">⏳ ${t('pmoNotesLoading') || 'Carregando notas...'}</div>
+    <div class="pmo-notes-loading">⏳ ${t('pmoNotesLoading')}</div>
   </div>`;
 
   content.innerHTML = html;
@@ -3583,7 +3750,7 @@ function renderCompliance(p) {
     loadPMONotesForDriver(driverEmail);
   } else {
     const c = document.getElementById('pmo-notes-content');
-    if (c) c.innerHTML = `<div class="pmo-notes-empty">${t('pmoNotesEmpty') || 'Nenhuma nota registrada.'}</div>`;
+    if (c) c.innerHTML = `<div class="pmo-notes-empty">${t('pmoNotesEmpty')}</div>`;
   }
 }
 
@@ -3613,7 +3780,7 @@ async function loadPMONotesForDriver(email) {
     renderPMONotes(res.notes);
   } catch (err) {
     console.error('[Driver Profile PMO] Erro:', err);
-    container.innerHTML = `<div class="pmo-notes-error">⚠ ${t('pmoNotesError') || 'Erro ao carregar notas dos PMOs.'}</div>`;
+    container.innerHTML = `<div class="pmo-notes-error">⚠ ${t('pmoNotesError')}</div>`;
   }
 }
 
@@ -3622,7 +3789,7 @@ function renderPMONotes(notes) {
   if (!container) return;
 
   if (!notes || notes.length === 0) {
-    container.innerHTML = `<div class="pmo-notes-empty">${t('pmoNotesEmpty') || 'Nenhuma nota registrada para este motorista.'}</div>`;
+    container.innerHTML = `<div class="pmo-notes-empty">${t('pmoNotesEmpty')}</div>`;
     return;
   }
 
@@ -3682,22 +3849,22 @@ function renderVehicleIssue(iss, isClosed) {
   const isCritical = String(iss.severity).toLowerCase().includes('critical');
   const sevClass = isClosed ? 'closed' : (isCritical ? 'critical' : 'minor');
   const sevLabel = isCritical
-    ? '🚨 ' + (t('vehicleIssueCritical') || 'Crítico')
-    : '⚠ ' + (t('vehicleIssueMinor') || 'Alerta');
+    ? '🚨 ' + (t('vehicleIssueCritical'))
+    : '⚠ ' + (t('vehicleIssueMinor'));
 
   // Status do serviço
   let statusBadge = '';
   if (iss.serviceStatus === 'not_started') {
-    statusBadge = `<span class="vi-status-badge not-started">🔵 ${t('vehicleIssueNotStarted') || 'Não começou'}</span>`;
+    statusBadge = `<span class="vi-status-badge not-started">🔵 ${t('vehicleIssueNotStarted')}</span>`;
   } else if (iss.serviceStatus === 'in_progress') {
-    statusBadge = `<span class="vi-status-badge in-progress">🟡 ${t('vehicleIssueInProgress') || 'Em andamento'}</span>`;
+    statusBadge = `<span class="vi-status-badge in-progress">🟡 ${t('vehicleIssueInProgress')}</span>`;
   } else if (iss.serviceStatus === 'finished') {
     if (iss.endStatus === 'awaiting_payment') {
-      statusBadge = `<span class="vi-status-badge awaiting-payment">💰 ${t('vehicleIssueAwaitingPayment') || 'Aguardando pagamento'}</span>`;
+      statusBadge = `<span class="vi-status-badge awaiting-payment">💰 ${t('vehicleIssueAwaitingPayment')}</span>`;
     } else if (iss.endStatus === 'picked_up') {
-      statusBadge = `<span class="vi-status-badge picked-up">🚗 ${t('vehicleIssuePickedUp') || 'Carro pego'}</span>`;
+      statusBadge = `<span class="vi-status-badge picked-up">🚗 ${t('vehicleIssuePickedUp')}</span>`;
     } else {
-      statusBadge = `<span class="vi-status-badge done">✅ ${t('vehicleIssueDone') || 'Resolvido'}</span>`;
+      statusBadge = `<span class="vi-status-badge done">✅ ${t('vehicleIssueDone')}</span>`;
     }
   }
 
@@ -3712,7 +3879,7 @@ function renderVehicleIssue(iss, isClosed) {
     const refMs = iss.resolvedDate ? new Date(iss.resolvedDate).getTime() : Date.now();
     const days = Math.max(0, Math.round((refMs - stopMs) / (1000 * 60 * 60 * 24)));
     if (days > 0) {
-      daysOffStr = ` · <span style="color:var(--c-warn);font-weight:600;">${days} ${t('vehicleIssueDaysOff') || 'dia(s) parado'}</span>`;
+      daysOffStr = ` · <span style="color:var(--c-warn);font-weight:600;">${days} ${t('vehicleIssueDaysOff')}</span>`;
     }
   }
 
@@ -3723,8 +3890,8 @@ function renderVehicleIssue(iss, isClosed) {
     </div>
     ${iss.description ? `<div class="vi-description">${escapeHtml(iss.description)}</div>` : ''}
     <div class="vi-meta">
-      📅 ${t('vehicleIssueStopped') || 'Parou'}: <strong>${stopStr}</strong>${daysOffStr}
-      ${expectedStr && !isClosed ? `<br>🎯 ${t('vehicleIssueExpected') || 'Previsão'}: ${expectedStr}` : ''}
+      📅 ${t('vehicleIssueStopped')}: <strong>${stopStr}</strong>${daysOffStr}
+      ${expectedStr && !isClosed ? `<br>🎯 ${t('vehicleIssueExpected')}: ${expectedStr}` : ''}
     </div>
   </div>`;
 }
@@ -3823,12 +3990,12 @@ function renderTkmScorecard(p) {
     subEl.textContent = dpIsNoCts(p.driver.country) ? t('naCtsShort') : '—';
     return;
   }
-  valEl.textContent = Math.round(m.tkm).toLocaleString();
+  valEl.textContent = Math.round(m.tkm).toLocaleString(dpLocale());
   if (m.mappingDays > 0) {
     const avg = m.tkm / m.mappingDays;
     subEl.innerHTML = `<strong>${avg.toFixed(0)}</strong> ${escapeHtml(t('scTkmPerDay'))} · ${m.mappingDays} ${escapeHtml(t('scDaysMapping'))}`;
   } else {
-    subEl.textContent = `${Math.round(m.km).toLocaleString()} ${t('scKmDriven')}`;
+    subEl.textContent = `${Math.round(m.km).toLocaleString(dpLocale())} ${t('scKmDriven')}`;
   }
 }
 
@@ -3951,11 +4118,11 @@ function renderEfficiencyDetail(p) {
   }
 
   // Fórmula explicada
-  const tkm = Math.round(m.tkm).toLocaleString();
-  const km = Math.round(m.km).toLocaleString();
+  const tkm = Math.round(m.tkm).toLocaleString(dpLocale());
+  const km = Math.round(m.km).toLocaleString(dpLocale());
   const sourceNote = m.source === 'cts'
-    ? `<small style="color:var(--c-text-dim);">Fonte: RAW CTS DATA · mês ${p.currentMonth}</small>`
-    : `<small style="color:var(--c-text-dim);">Fonte: VID CALENDAR (RAW CTS sem dados pra esse driver)</small>`;
+    ? `<small style="color:var(--c-text-dim);">${escapeHtml(t('effSourceCts').replace('{month}', /^\d{1,2}\.\d{4}$/.test(String(p.currentMonth || '')) ? formatMonth(String(p.currentMonth)) : String(p.currentMonth || '—')))}</small>`
+    : `<small style="color:var(--c-text-dim);">${escapeHtml(t('effSourceVid'))}</small>`;
   formulaEl.innerHTML = `
     <strong>${t('formula')}</strong> <code>TKM ÷ KM Driven</code><br>
     <strong>${t('values')}</strong> ${tkm} TKM ÷ ${km} KM = ${pct}%<br>
@@ -3980,25 +4147,25 @@ function renderIdleDetail(p) {
 
   // 5 cells principais
   const categories = [
-    { key: 'personal', label: 'Personal', icon: '🏠' },
-    { key: 'disks', label: 'Disks', icon: '💾' },
-    { key: 'mech', label: 'Mech.', icon: '🔧' },
-    { key: 'tech', label: 'Tech.', icon: '💻' },
-    { key: 'weather', label: 'Weather', icon: '⛅' },
+    { key: 'personal', label: t('idleCatPersonal'), icon: '🏠' },
+    { key: 'disks', label: t('idleCatDisks'), icon: '💾' },
+    { key: 'mech', label: t('idleCatMech'), icon: '🔧' },
+    { key: 'tech', label: t('idleCatTech'), icon: '💻' },
+    { key: 'weather', label: t('idleCatWeather'), icon: '⛅' },
   ];
   let html = naNoCts ? '<div style="grid-column:1/-1;">' + dpNaNoteHtml(t('naCtsIdle')) + '</div>' : categories.map(cat => {
     const value = idle[cat.key];
     return `<div class="idle-cell ${value > 0 ? 'has-value' : ''}">
       <div class="idle-cell-value">${value}</div>
-      <div class="idle-cell-label">${cat.label}</div>
+      <div class="idle-cell-label">${escapeHtml(cat.label)}</div>
     </div>`;
   }).join('');
 
   // Travelling/Holiday/Other como linha extra se > 0
   const extras = [];
-  if (idle.travelling > 0) extras.push(`✈ Travelling: ${idle.travelling}`);
-  if (idle.holiday > 0) extras.push(`🎉 Holiday: ${idle.holiday}`);
-  if (idle.other > 0) extras.push(`❓ Other: ${idle.other}`);
+  if (idle.travelling > 0) extras.push(`✈ ${escapeHtml(t('idleCatTravelling'))}: ${idle.travelling}`);
+  if (idle.holiday > 0) extras.push(`🎉 ${escapeHtml(t('idleCatHoliday'))}: ${idle.holiday}`);
+  if (idle.other > 0) extras.push(`❓ ${escapeHtml(t('idleCatOther'))}: ${idle.other}`);
   if (extras.length > 0) {
     html += `<div style="grid-column:1/-1;font-size:11px;color:var(--c-text-muted);padding:8px 0 0;border-top:1px solid var(--c-border);margin-top:6px;">${extras.join(' · ')}</div>`;
   }
@@ -4039,8 +4206,8 @@ function renderIdleDetail(p) {
 function renderIdleIssuesBlock(issues, category) {
   const icon = category === 'mech' ? '🔧' : '💻';
   const label = category === 'mech'
-    ? (t('idleIssuesMech') || 'Detalhes mecânicos')
-    : (t('idleIssuesTech') || 'Detalhes técnicos');
+    ? (t('idleIssuesMech'))
+    : (t('idleIssuesTech'));
 
   const fmtDate = (iso) => iso
     ? new Date(iso).toLocaleDateString(
@@ -4058,14 +4225,14 @@ function renderIdleIssuesBlock(issues, category) {
 
     let statusBadge = '';
     if (iss.serviceStatus === 'not_started') {
-      statusBadge = `<span class="ii-badge not-started">🔵 ${t('vehicleIssueNotStarted') || 'Não começou'}</span>`;
+      statusBadge = `<span class="ii-badge not-started">🔵 ${t('vehicleIssueNotStarted')}</span>`;
     } else if (iss.serviceStatus === 'in_progress') {
-      statusBadge = `<span class="ii-badge in-progress">🟡 ${t('vehicleIssueInProgress') || 'Em andamento'}</span>`;
+      statusBadge = `<span class="ii-badge in-progress">🟡 ${t('vehicleIssueInProgress')}</span>`;
     } else if (iss.serviceStatus === 'finished') {
       if (iss.endStatus === 'awaiting_payment') {
-        statusBadge = `<span class="ii-badge awaiting-payment">💰 ${t('vehicleIssueAwaitingPayment') || 'Aguardando pagamento'}</span>`;
+        statusBadge = `<span class="ii-badge awaiting-payment">💰 ${t('vehicleIssueAwaitingPayment')}</span>`;
       } else {
-        statusBadge = `<span class="ii-badge done">✅ ${t('vehicleIssueDone') || 'Resolvido'}</span>`;
+        statusBadge = `<span class="ii-badge done">✅ ${t('vehicleIssueDone')}</span>`;
       }
     }
 
@@ -4158,7 +4325,7 @@ function renderMonthlyHistory(p) {
     return `<div class="history-row">
       <div>
         <div class="history-month">${formatMonth(h.month)}</div>
-        <div class="history-meta">${h.mappingDays}d · ${Math.round(h.tkm).toLocaleString()} TKM</div>
+        <div class="history-meta">${h.mappingDays}d · ${Math.round(h.tkm).toLocaleString(dpLocale())} TKM</div>
       </div>
       <div class="history-bar-track">
         <div class="history-bar-fill ${cls}" style="width:${barWidth}%;"></div>
@@ -4297,7 +4464,7 @@ function renderMonthCalendar(p) {
       } else if (a) {
         const bucket = a.bucket || 'Other';
         cls = IDLE_GROUP[bucket] || 'idle-off';
-        tip = `${fmtDay(d)} · ${t('calIdle')} — ${bucket}`;
+        tip = `${fmtDay(d)} · ${t('calIdle')} — ${dpIdleCatLabel(bucket)}`;
       } else if (isCurMonth && d > today.getDate()) {
         cls = 'future';
         tip = `${fmtDay(d)} · ${t('calFuture')}`;
@@ -4350,6 +4517,7 @@ function renderMonthCalendar(p) {
 // ================================================================
 let profileMap = null;
 let profileMapLayer = null;
+const DP_MAP_DAYS = 60;  // janela do histórico do mapa (o rótulo do período usa o mesmo número)
 let dpMapToken = 0;   // render de mapa mais recente (troca de motorista/idioma no meio do fetch não duplica o mapa)
 
 /**
@@ -4390,14 +4558,14 @@ async function renderProfileMap(p) {
   container.innerHTML = `
     <div class="map-loading">
       <div class="spinner"></div>
-      <div>${t('mapLoading') || 'Carregando histórico…'}</div>
+      <div>${t('mapLoading')}</div>
     </div>
   `;
 
   // Busca histórico (reusa endpoint que o dashboard já usa). Normalmente já saiu junto
   // com o perfil (dpStartDriverLoads) — aqui só espera a resposta.
   const mapToken = ++dpMapToken;
-  const days = 60;
+  const days = DP_MAP_DAYS;
   let history = [];
   try {
     const pending = dpLoadsFor(p.driver.email);
@@ -4417,7 +4585,7 @@ async function renderProfileMap(p) {
 
   // Atualiza label do período
   if (periodLabel) {
-    periodLabel.textContent = '— ' + (t('mapLastDays') || 'últimos {days} dias').replace('{days}', days);
+    periodLabel.textContent = '— ' + (t('mapLastDays')).replace('{days}', days);
   }
 
   // Decide se tem QUALQUER coordenada pra mostrar
@@ -4439,7 +4607,7 @@ async function renderProfileMap(p) {
   }
 
   if (!initialCenter) {
-    container.innerHTML = `<div class="map-empty">📍 ${t('mapNoData') || 'Sem dados de localização disponíveis'}</div>`;
+    container.innerHTML = `<div class="map-empty">📍 ${t('mapNoData')}</div>`;
     return;
   }
 
@@ -4464,7 +4632,7 @@ async function renderProfileMap(p) {
       iconSize: [18, 18],
       iconAnchor: [9, 9],
     });
-    const baseTooltip = `<strong>${t('mapBase') || 'Base'}: ${escapeHtml(baseType)}</strong><br>${escapeHtml(p.currentBase.address || '')}`;
+    const baseTooltip = `<strong>${t('mapBase')}: ${escapeHtml(dpBaseTypeLabel(baseType))}</strong><br>${escapeHtml(p.currentBase.address || '')}`;
     L.marker([p.currentBase.lat, p.currentBase.lng], { icon: baseIcon })
       .bindPopup(baseTooltip)
       .addTo(profileMapLayer);
@@ -4492,7 +4660,7 @@ async function renderProfileMap(p) {
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
-      const homeTooltip = `<strong>${t('mapHome') || 'Casa do driver'}</strong>${homeCoords.address ? '<br>' + escapeHtml(homeCoords.address) : ''}`;
+      const homeTooltip = `<strong>${t('mapHome')}</strong>${homeCoords.address ? '<br>' + escapeHtml(homeCoords.address) : ''}`;
       L.marker([homeCoords.lat, homeCoords.lng], { icon: homeIcon })
         .bindPopup(homeTooltip)
         .addTo(profileMapLayer);
@@ -4554,13 +4722,13 @@ async function renderProfileMap(p) {
       currentLang === 'en' ? 'en-US' : (currentLang === 'es' ? 'es-ES' : 'pt-BR')
     );
     const labelPrefix = isLatest
-      ? (t('mapLatestArea') || 'Área mais recente')
-      : (t('mapPastArea') || 'Área #' + (idx + 1));
+      ? (t('mapLatestArea'))
+      : t('mapPastArea');
     circle.bindPopup(
       `<strong>${labelPrefix}</strong><br>` +
       `📅 ${dateStr}<br>` +
       `${escapeHtml(area.address)}<br>` +
-      `<small>${t('mapRadius') || 'Raio'}: ${area.radius} km</small>`
+      `<small>${t('mapRadius')}: ${area.radius} km</small>`
     );
 
     bounds.push([area.lat, area.lng]);
@@ -4647,14 +4815,19 @@ async function runAiAnalysis() {
     if (!sameDriver()) return;
 
     if (!res.success) {
-      renderAiError(res.error || 'Unknown error');
+      state.ai = { email: email, error: res.error || t('unknownError') };
+      renderAiError(state.ai.error);
       return;
     }
 
+    state.ai = { email: email, analysis: res.analysis, model: res.model, timestamp: res.timestamp };
     renderAiAnalysis(res.analysis, res.model, res.timestamp);
   } catch (err) {
     console.error('[Driver Profile AI] Fetch failed:', err);
-    if (sameDriver()) renderAiError(err.message);
+    if (sameDriver()) {
+      state.ai = { email: email, error: (err && err.message) || t('unknownError') };
+      renderAiError(state.ai.error);
+    }
   } finally {
     stopAiStatus();
     aiAnalysisInFlight = false;
@@ -4710,7 +4883,7 @@ function renderAiError(message) {
   const content = document.getElementById('ai-content');
   content.innerHTML = `
     <div class="ai-error">
-      <strong>⚠ ${t('aiErrorTitle') || 'Could not run AI analysis'}</strong>
+      <strong>⚠ ${t('aiErrorTitle')}</strong>
       ${escapeHtml(message)}
     </div>
   `;
@@ -4725,7 +4898,7 @@ function renderAiAnalysis(analysis, model, timestamp) {
        (analysis.strengths || []).length === 0)) {
     content.innerHTML = `<div class="ai-empty">
       <div class="ai-empty-icon">✓</div>
-      <div>${t('aiNothingToReport') || 'AI returned no specific observations for this driver. Try again later or check the data.'}</div>
+      <div>${t('aiNothingToReport')}</div>
     </div>`;
     return;
   }
@@ -4735,7 +4908,7 @@ function renderAiAnalysis(analysis, model, timestamp) {
   // Alerts
   if (analysis.alerts && analysis.alerts.length > 0) {
     html += `<div class="ai-section">
-      <div class="ai-section-title">⚠ ${t('aiAlertsTitle') || 'Points of attention'}</div>`;
+      <div class="ai-section-title">⚠ ${t('aiAlertsTitle')}</div>`;
     analysis.alerts.forEach(item => {
       const sev = (item.severity || 'medium').toLowerCase();
       html += `<div class="ai-item severity-${sev}">
@@ -4749,7 +4922,7 @@ function renderAiAnalysis(analysis, model, timestamp) {
   // Suggestions
   if (analysis.suggestions && analysis.suggestions.length > 0) {
     html += `<div class="ai-section">
-      <div class="ai-section-title">💡 ${t('aiSuggestionsTitle') || 'Operational suggestions'}</div>`;
+      <div class="ai-section-title">💡 ${t('aiSuggestionsTitle')}</div>`;
     analysis.suggestions.forEach(item => {
       html += `<div class="ai-item kind-suggestion">
         <div class="ai-item-title">${escapeHtml(item.title || '')}</div>
@@ -4762,7 +4935,7 @@ function renderAiAnalysis(analysis, model, timestamp) {
   // Strengths
   if (analysis.strengths && analysis.strengths.length > 0) {
     html += `<div class="ai-section">
-      <div class="ai-section-title">✅ ${t('aiStrengthsTitle') || 'Strengths'}</div>`;
+      <div class="ai-section-title">✅ ${t('aiStrengthsTitle')}</div>`;
     analysis.strengths.forEach(item => {
       html += `<div class="ai-item kind-strength">
         <div class="ai-item-title">${escapeHtml(item.title || '')}</div>
@@ -4776,7 +4949,7 @@ function renderAiAnalysis(analysis, model, timestamp) {
   const dateStr = new Date(timestamp).toLocaleString(
     currentLang === 'en' ? 'en-US' : (currentLang === 'es' ? 'es-ES' : 'pt-BR')
   );
-  html += `<div class="ai-meta">${t('aiGenerated') || 'Generated'} ${dateStr} · ${escapeHtml(model || 'Claude')}</div>`;
+  html += `<div class="ai-meta">${t('aiGenerated')} ${dateStr} · ${escapeHtml(model || 'Claude')}</div>`;
 
   content.innerHTML = html;
 }

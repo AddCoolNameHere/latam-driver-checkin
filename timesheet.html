@@ -450,6 +450,7 @@ const I18N = {
     modalSave:'Salvar', modalCancel:'Cancelar', modalSaving:'Salvando…',
     errAmount:'Informe um valor diferente de zero', errCat:'Escolha/informe a categoria', delConfirm:'Remover este lançamento?',
     delYes:'Remover', close:'Fechar',
+    refresh:'Atualizar', loginSub:'Acesso interno', aceArrow:'atual → novo',
   },
   es: {
     title:'Payroll', sub:'Horas de la quincena desde el check-in — revisa y sincroniza con la ACE',
@@ -486,32 +487,33 @@ const I18N = {
     modalSave:'Guardar', modalCancel:'Cancelar', modalSaving:'Guardando…',
     errAmount:'Ingrese un valor distinto de cero', errCat:'Elija/ingrese la categoría', delConfirm:'¿Eliminar este registro?',
     delYes:'Eliminar', close:'Cerrar',
+    refresh:'Actualizar', loginSub:'Acceso interno', aceArrow:'actual → nuevo',
   },
   en: {
-    title:'Payroll', sub:'Biweekly hours from check-in — review and sync to the ACE',
+    title:'Payroll', sub:'Pay-period hours from check-ins — review and sync to the ACE',
     startLabel:'Start', endLabel:'End', load:'Load',
-    note:'Weekday = full day (AR 9h / rest 8h). Saturday worked = 4h.',
-    kpiDrivers:'Drivers', kpiDriversHint:'this biweekly',
-    kpiHours:'Approved hours', kpiHoursHint:'biweekly sum (after edits)',
-    kpiPayroll:'Biweekly payroll', kpiPayrollHint:'base + extras (USD)',
-    kpiReimb:'Reimbursements', kpiReimbHint:'to receive (USD)',
+    note:'Weekday = full day (AR 9h / others 8h). Saturday worked = 4h.',
+    kpiDrivers:'Drivers', kpiDriversHint:'this pay period',
+    kpiHours:'Approved hours', kpiHoursHint:'pay-period total (after edits)',
+    kpiPayroll:'Pay-period payroll', kpiPayrollHint:'base + extras (USD)',
+    kpiReimb:'Reimbursements', kpiReimbHint:'owed to drivers (USD)',
     search:'Search driver…', allCountries:'All countries', gapOnly:'Gaps only',
     drivers:'drivers', export:'Export CSV',
     thDriver:'Driver', thCountry:'Country', thHours:'Hours', thTs:'Timesheet', thRate:'Rate',
     thBase:'Base', thReimb:'Reimbursement', thDed:'Deductions', thTotal:'Total',
-    loading:'Loading…', empty:'No drivers this biweekly', error:'Loading error',
-    emptyRegion:'No drivers from your countries this biweekly',
+    loading:'Loading…', empty:'No drivers this pay period', error:'Failed to load',
+    emptyRegion:'No drivers from your countries this pay period',
     cached:'Cached data · click refresh', fresh:'Fresh data',
     srcFill:'no check-in', srcCheckin:'check-in', gap:'gap',
     addExtra:'Adjustment', noEmail:'—',
     aceTitle:'Sync to the LATAM Timesheet ACE',
-    aceSub:'Writes "Hrs Worked" + Reimbursment + Deduction on the biweekly tab you pick (matched by name). The tab must already exist in the ACE.',
+    aceSub:'Writes "Hrs Worked" + Reimbursment + Deduction to the pay-period tab you pick (matched by name). The tab must already exist in the ACE.',
     aceColMissing:'Column not found in the tab (skipping it)',
-    aceTabLabel:'ACE biweekly tab', acePreview:'Preview (dry-run)', aceWrite:'Write to ACE',
+    aceTabLabel:'ACE pay-period tab', acePreview:'Preview (dry-run)', aceWrite:'Write to ACE',
     aceLoadingTabs:'Loading tabs…', acePickTab:'Pick the tab',
-    aceMatched:'matched', aceWritten:'written', aceNotInTab:'not in tab',
+    aceMatched:'matched', aceWritten:'written', aceNotInTab:'not in the tab',
     aceDryOk:'Preview (nothing written). Check the from→to and click Write.',
-    aceWroteOk:'Written to the ACE!', aceConfirmWrite:'Write {n} hours to tab "{tab}" in the ACE?',
+    aceWroteOk:'Written to the ACE!', aceConfirmWrite:'Write hours for {n} drivers to the "{tab}" tab in the ACE?',
     aceNaOut1:'1 North America driver is left out of the ACE (the ACE is LATAM only).',
     aceNaOutN:'{n} North America drivers are left out of the ACE (the ACE is LATAM only).',
     rateHrGlobal:'Hourly rate from HR Global',
@@ -522,6 +524,7 @@ const I18N = {
     modalSave:'Save', modalCancel:'Cancel', modalSaving:'Saving…',
     errAmount:'Enter a non-zero amount', errCat:'Choose/enter a category', delConfirm:'Remove this entry?',
     delYes:'Remove', close:'Close',
+    refresh:'Refresh', loginSub:'Internal access', aceArrow:'current → new',
   },
 };
 
@@ -532,7 +535,19 @@ const ADJ_CATEGORIES = [
   { key:'outro', i18nKey:'catOutro', sign:1, custom:true },
 ];
 
-let currentLang = 'pt';
+// dez/2026: idioma compartilhado do portal ('latam.lang'); 'preferredLang' (chave antiga desta página) é só fallback.
+// Lido ANTES do injectLogin pra tela de login já abrir no idioma salvo.
+const HTML_LANG = { pt:'pt-BR', es:'es', en:'en' };
+let currentLang = (function () {
+  try {
+    const s = localStorage.getItem('latam.lang');
+    if (s === 'pt' || s === 'es' || s === 'en') return s;
+    const o = localStorage.getItem('preferredLang');
+    if (o === 'pt' || o === 'es' || o === 'en') return o;
+  } catch (e) {}
+  return 'pt';
+})();
+document.documentElement.lang = HTML_LANG[currentLang];
 let currentUser = null;
 let isSuperAdmin = false;
 let state = {
@@ -541,7 +556,10 @@ let state = {
   allDrivers:[],         // v6.00: lista ANTES do filtro de região (só pro "Sincronizar com a ACE", ação do admin)
   overrides:{},          // driverKey -> horas editadas
   aceTabs:[], fromCache:false,
+  aceTabsLoaded:false, aceTabsErr:null,   // estado do <select> de abas da ACE (re-traduz ao trocar idioma)
+  aceView:null,                           // último conteúdo do #ace-result ({ msg } ou { res }) — re-traduz ao trocar idioma
 };
+let stateMsg = null;   // estado vazio/carregando/erro visível ({ key, isError, detail }) — re-traduz ao trocar idioma
 function t() { return I18N[currentLang] || I18N.pt; }
 
 /* ================= Helpers ================= */
@@ -564,7 +582,8 @@ function getCountryColor(c) { return COUNTRY_COLORS[c] || '#64748B'; }
 function nkey(n) { return String(n || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 function driverKey(d) { return d.email ? 'e:' + String(d.email).toLowerCase() : 'n:' + nkey(d.name); }
 function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-function fmtDateBR(iso) { if (!iso) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; } return String(iso); }
+// Data de exibição: DD/MM/AAAA em pt/es, MM/DD/YYYY em en.
+function fmtDateBR(iso) { if (!iso) return ''; if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) { const [y, m, d] = iso.split('-'); return currentLang === 'en' ? `${m}/${d}/${y}` : `${d}/${m}/${y}`; } return String(iso); }
 
 function adjMatchesDriver(adj, d) {
   const ae = String(adj.driverEmail || '').trim().toLowerCase();
@@ -603,7 +622,7 @@ function computeRow(d) {
 function setLang(lang) {
   if (!I18N[lang]) return;
   currentLang = lang;
-  try { localStorage.setItem('preferredLang', lang); } catch (e) {}
+  try { localStorage.setItem('latam.lang', lang); } catch (e) {}
   document.querySelectorAll('#lang-switch button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
   applyI18n();
 }
@@ -625,11 +644,16 @@ function applyI18n() {
   setTxt('th-reimb', i.thReimb); setTxt('th-ded', i.thDed); setTxt('th-total', i.thTotal);
   setTxt('ace-title', i.aceTitle); setTxt('ace-sub', i.aceSub);
   setTxt('ace-tab-label', i.aceTabLabel); setTxt('ace-preview-txt', i.acePreview); setTxt('ace-write-txt', i.aceWrite);
+  const refreshBtn = document.getElementById('ts-refresh');
+  if (refreshBtn) { refreshBtn.title = i.refresh; refreshBtn.setAttribute('aria-label', i.refresh); }
   updateAceNaNote();
+  renderAceTabOptions();
+  renderAceView();
   const fc = document.getElementById('f-country'); if (fc.options.length) fc.options[0].textContent = i.allCountries;
-  document.documentElement.lang = currentLang;
+  document.documentElement.lang = HTML_LANG[currentLang] || 'pt-BR';
   updateNote();
   renderRegionNote();
+  if (stateMsg) showState(stateMsg.key, stateMsg.isError, stateMsg.detail);
   if (state.drivers.length) render();
 }
 function updateNote() { document.getElementById('pb-note').textContent = t().note; }
@@ -726,29 +750,32 @@ function updateCount() { document.getElementById('ts-count').textContent = state
 function updateInfo() { document.getElementById('ts-info').textContent = state.fromCache ? t().cached : t().fresh; }
 function render() { renderKpis(); renderTable(); updateCount(); updateInfo(); }
 
-function showState(msg, isError) {
+// key = chave do I18N ('loading' | 'empty' | 'emptyRegion' | 'error'); detail = texto extra (ex.: erro do backend)
+function showState(key, isError, detail) {
+  stateMsg = { key, isError: !!isError, detail: detail || '' };
+  const msg = (t()[key] || key) + (detail ? ' — ' + detail : '');
   const el = document.getElementById('ts-state');
   el.classList.toggle('error', !!isError);
   const iconEl = el.querySelector('.icon');
   let name = 'inbox', extra = '';
   if (isError) name = 'alert';
-  else if (msg === t().loading) { name = 'spinner'; extra = ' class="ts-spin"'; }
+  else if (key === 'loading') { name = 'spinner'; extra = ' class="ts-spin"'; }
   iconEl.innerHTML = '<span' + extra + '>' + svgIcon(name, 38, 1.7) + '</span>';
   document.getElementById('ts-state-msg').textContent = msg;
   el.style.display = '';
   document.getElementById('ts-content').style.display = 'none';
 }
-function hideState() { document.getElementById('ts-state').style.display = 'none'; document.getElementById('ts-content').style.display = ''; }
+function hideState() { stateMsg = null; document.getElementById('ts-state').style.display = 'none'; document.getElementById('ts-content').style.display = ''; }
 
 /* ================= Data ================= */
 async function loadData(forceRefresh) {
-  showState(t().loading);
+  showState('loading');
   try {
     const s = state.period.start, e = state.period.end;
     const qs = (s && e) ? ('&start=' + s + '&end=' + e) : '';
     const url = CONFIG.scriptUrl + '?action=getPayrollCheckin' + qs;
     const res = await cachedFetch(url, CONFIG.cacheTtlSec, { forceRefresh: !!forceRefresh });
-    if (!res || !res.success) { showState((res && res.error) ? (t().error + ' — ' + res.error) : t().error, true); return; }
+    if (!res || !res.success) { showState('error', true, (res && res.error) || ''); return; }
     state.fromCache = !!res._fromCache;
     if (res.period) { state.period = { start: res.period.start, end: res.period.end }; syncPeriodInputs(); }
     let list = Array.isArray(res.drivers) ? res.drivers : [];
@@ -760,7 +787,7 @@ async function loadData(forceRefresh) {
     if (typeof svFilterByRegion === 'function') list = svFilterByRegion(list, d => d.country);
     state.drivers = list;
     if (!forceRefresh) state.overrides = {};   // reset edições ao trocar período
-    if (!state.drivers.length) { showState(state.allDrivers.length ? t().emptyRegion : t().empty); return; }
+    if (!state.drivers.length) { showState(state.allDrivers.length ? 'emptyRegion' : 'empty'); return; }
     await loadAdjustments(forceRefresh);
     buildFilters();
     hideState();
@@ -769,7 +796,7 @@ async function loadData(forceRefresh) {
     if (isSuperAdmin) { document.getElementById('ace-panel').style.display = ''; loadAceTabs(); }
   } catch (err) {
     console.error('[Payroll] erro:', err);
-    showState(t().error + ' — ' + (err && err.message || err), true);
+    showState('error', true, String((err && err.message) || err));
   }
 }
 async function loadAdjustments(forceRefresh) {
@@ -893,14 +920,38 @@ async function deleteAdjustment(id, anchorEl) {
 
 /* ================= ACE sync ================= */
 async function loadAceTabs() {
-  const sel = document.getElementById('ace-tab');
   try {
     const res = await fetch(CONFIG.scriptUrl + '?action=writeAceHours').then(r => r.json());
     if (res && Array.isArray(res.tabs)) {
       state.aceTabs = res.tabs;
-      sel.innerHTML = '<option value="">' + escapeHtml(t().acePickTab) + '</option>' + res.tabs.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
-    } else { sel.innerHTML = '<option value="">' + escapeHtml((res && res.error) || t().error) + '</option>'; }
-  } catch (e) { sel.innerHTML = '<option value="">' + escapeHtml(t().error) + '</option>'; }
+      state.aceTabsLoaded = true; state.aceTabsErr = null;
+    } else { state.aceTabsLoaded = true; state.aceTabsErr = (res && res.error) || ''; }
+  } catch (e) { state.aceTabsLoaded = true; state.aceTabsErr = ''; }
+  renderAceTabOptions();
+}
+// Monta o <select> de abas no idioma atual, mantendo a aba escolhida.
+// aceTabsErr: null = sem erro · '' = erro genérico (traduzido) · texto = erro do backend
+function renderAceTabOptions() {
+  const sel = document.getElementById('ace-tab');
+  if (!sel) return;
+  const i = t();
+  const prev = sel.value;
+  if (!state.aceTabsLoaded) { sel.innerHTML = '<option value="">' + escapeHtml(i.aceLoadingTabs) + '</option>'; return; }
+  if (state.aceTabsErr != null) { sel.innerHTML = '<option value="">' + escapeHtml(state.aceTabsErr || i.error) + '</option>'; return; }
+  sel.innerHTML = '<option value="">' + escapeHtml(i.acePickTab) + '</option>' + state.aceTabs.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  if (prev && state.aceTabs.indexOf(prev) >= 0) sel.value = prev;
+}
+// #ace-result: aviso simples (chave do I18N + detalhe) ou o resultado da prévia/gravação.
+function setAceMsg(cls, key, detail) { state.aceView = { msg: { cls, key, detail: detail || '' } }; renderAceView(); }
+function renderAceView() {
+  const el = document.getElementById('ace-result');
+  if (!el) return;
+  const v = state.aceView;
+  if (!v) { el.innerHTML = ''; return; }
+  if (v.res) { renderAceResult(v.res); return; }
+  const m = v.msg, i = t();
+  const txt = m.key ? ((i[m.key] || m.key) + (m.detail ? ' — ' + m.detail : '')) : m.detail;
+  el.innerHTML = `<div class="ace-msg${m.cls ? ' ' + m.cls : ''}">${escapeHtml(txt)}</div>`;
 }
 function aceRows() {
   // horas FINAIS (após edições) + reembolso/desconto por nome, só quem tem nome.
@@ -924,24 +975,24 @@ function updateAceNaNote() {
 async function aceSync(confirm) {
   const i = t();
   const tab = document.getElementById('ace-tab').value;
-  const resultEl = document.getElementById('ace-result');
-  if (!tab) { resultEl.innerHTML = `<div class="ace-msg warn">${escapeHtml(i.acePickTab)}</div>`; return; }
+  if (!tab) { setAceMsg('warn', 'acePickTab'); return; }
   if (confirm) {
     const n = aceRows().length;
     if (!window.confirm(i.aceConfirmWrite.replace('{n}', n).replace('{tab}', tab))) return;
   }
   const btnP = document.getElementById('ace-preview'), btnW = document.getElementById('ace-write');
   btnP.disabled = true; btnW.disabled = true;
-  resultEl.innerHTML = `<div class="ace-msg">${escapeHtml(i.loading)}</div>`;
+  setAceMsg('', 'loading');
   try {
     const payload = { type:'writeAceHoursManual', actorUsername:currentUser.username, tab:tab, rows:aceRows(), confirm: confirm ? '1' : '0' };
     const res = await fetch(CONFIG.scriptUrl, { method:'POST', headers:{ 'Content-Type':'text/plain' }, body:JSON.stringify(payload) }).then(r => r.json());
-    if (!res || !res.success) { resultEl.innerHTML = `<div class="ace-msg err">${escapeHtml((res && res.error) || i.error)}</div>`; btnP.disabled = false; return; }
-    renderAceResult(res);
+    if (!res || !res.success) { if (res && res.error) setAceMsg('err', '', res.error); else setAceMsg('err', 'error'); btnP.disabled = false; return; }
+    state.aceView = { res };
+    renderAceView();
     btnP.disabled = false;
     btnW.disabled = !!res.written;   // após gravar, trava até nova prévia
   } catch (e) {
-    resultEl.innerHTML = `<div class="ace-msg err">${escapeHtml(i.error + ' — ' + (e.message || e))}</div>`;
+    setAceMsg('err', 'error', String(e.message || e));
     btnP.disabled = false;
   }
 }
@@ -959,7 +1010,7 @@ function renderAceResult(res) {
   const cols = miss.length ? `<div class="ace-msg warn" style="margin-top:6px;">${escapeHtml(i.aceColMissing)}: ${escapeHtml(miss.join(', '))}</div>` : '';
   let table = '';
   if (res.preview && res.preview.length) {
-    const arrow = currentLang === 'en' ? 'current → new' : (currentLang === 'es' ? 'actual → nuevo' : 'atual → novo');
+    const arrow = i.aceArrow;
     table = `<table><thead><tr><th>${escapeHtml(i.thDriver)}</th><th class="num">Hrs Worked (${escapeHtml(arrow)})</th><th class="num">Reimb / Ded</th></tr></thead><tbody>` +
       res.preview.map(p => {
         const rd = [(p.reimb ? '+' + p.reimb : ''), (p.ded ? '-' + p.ded : '')].filter(Boolean).join(' / ') || '—';
@@ -1008,7 +1059,7 @@ function startApp(user) {
   currentUser = user;
   isSuperAdmin = !!(user && String(user.username).toLowerCase() === 'fuss');
   document.getElementById('app-content').style.display = '';
-  try { const L = localStorage.getItem('preferredLang'); if (L && I18N[L]) currentLang = L; } catch (e) {}
+  // currentLang já vem de 'latam.lang' (topo do script)
   document.querySelectorAll('#lang-switch button').forEach(b => { b.classList.toggle('active', b.dataset.lang === currentLang); b.addEventListener('click', () => setLang(b.dataset.lang)); });
   applyI18n();
   document.getElementById('ts-search').addEventListener('input', applyFilters);
@@ -1027,7 +1078,8 @@ function startApp(user) {
 document.addEventListener('DOMContentLoaded', () => {
   injectLogin({
     title: 'Payroll',
-    sub: 'Acesso interno',
+    sub: t().loginSub,
+    lang: currentLang,
     onSuccess: (u) => startApp({ username: u.username, name: u.fullName, fullName: u.fullName }),
   });
 });

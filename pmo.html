@@ -663,13 +663,13 @@
   </div>
   <div class="page-head-right">
     <a href="dashboard.html" class="nav-link" data-i18n="navDashboard">← Dashboard</a>
-    <button class="nav-link" id="refresh-btn" title="Atualizar" onclick="refreshPmoPage()">
+    <button class="nav-link" id="refresh-btn" title="Atualizar" aria-label="Atualizar" data-i18n-title="refreshTitle" onclick="refreshPmoPage()">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v5h-5"/></svg>
     </button>
-    <span class="lang-toggle">
-      <button class="active" data-lang="pt" onclick="setLang('pt')">PT</button>
-      <button data-lang="es" onclick="setLang('es')">ES</button>
-      <button data-lang="en" onclick="setLang('en')">EN</button>
+    <span class="lang-toggle" role="group" aria-label="Idioma" data-i18n-aria="langSwitch">
+      <button type="button" class="active" data-lang="pt" onclick="setLang('pt')">PT</button>
+      <button type="button" data-lang="es" onclick="setLang('es')">ES</button>
+      <button type="button" data-lang="en" onclick="setLang('en')">EN</button>
     </span>
   </div>
 </div>
@@ -708,12 +708,12 @@
 
       <div class="form-grid">
         <div>
-          <label data-i18n="authorLabel">Seu nome <span class="required">*</span></label>
+          <label for="author-name"><span data-i18n="authorLabel">Seu nome</span> <span class="required">*</span></label>
           <input type="text" id="author-name" data-i18n-placeholder="authorPlaceholder" placeholder="Ex: Lucas Fuss" autocomplete="name">
           <div class="field-hint" data-i18n="authorHint">Salvo no navegador pra você não digitar de novo.</div>
         </div>
         <div>
-          <label data-i18n="driverLabel">Motorista <span class="required">*</span></label>
+          <label for="driver-select"><span data-i18n="driverLabel">Motorista</span> <span class="required">*</span></label>
           <select id="driver-select" class="driver-select">
             <option value="" data-i18n="driverLoading">Carregando motoristas...</option>
           </select>
@@ -722,7 +722,7 @@
       </div>
 
       <div style="margin-bottom:14px;">
-        <label data-i18n="categoryLabel">Categoria <span class="required">*</span></label>
+        <label><span data-i18n="categoryLabel">Categoria</span> <span class="required">*</span></label>
         <div class="cat-chips" id="cat-chips">
           <button type="button" class="cat-chip" data-cat="accident">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.5 20h19L12 4Z"/><path d="M12 10v4M12 17.5h.01"/></svg>
@@ -748,7 +748,7 @@
       </div>
 
       <div style="margin-bottom:14px;">
-        <label data-i18n="bodyLabel">Comentário <span class="required">*</span></label>
+        <label for="comment-body"><span data-i18n="bodyLabel">Comentário</span> <span class="required">*</span></label>
         <textarea id="comment-body" rows="4" data-i18n-placeholder="bodyPlaceholder" placeholder="Descreva a situação, contexto, ações tomadas..."></textarea>
       </div>
 
@@ -889,6 +889,11 @@ const I18N = {
     alertsSoonText: 'Lista unificada de coisas que precisam atenção: consertos chegando ao prazo (3 dias / 1 dia), pedidos de dinheiro pendentes, recibos novos sem revisão. Estrutura extensível pra adicionar mais alertas depois.',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
     countLabel: 'comentários',
+    countLabelOne: 'comentário',
+    loginSub: 'Acesso interno',
+    refreshTitle: 'Atualizar',
+    langSwitch: 'Idioma',
+    errorLoadDrivers: 'Erro ao carregar motoristas.',
   },
   es: {
     appTitle: 'PMO Hub · LATAM',
@@ -914,7 +919,7 @@ const I18N = {
     bodyLabel: 'Comentario',
     bodyPlaceholder: 'Describe la situación, contexto, acciones tomadas...',
     submitBtn: 'Guardar comentario',
-    listTitle: 'Histórico de comentarios',
+    listTitle: 'Historial de comentarios',
     filterSearchPlaceholder: 'Buscar por texto, autor o conductor...',
     filterAllDrivers: 'Todos los conductores',
     filterAllCats: 'Todas las categorías',
@@ -935,6 +940,11 @@ const I18N = {
     alertsSoonText: 'Lista unificada de cosas que requieren atención: reparaciones llegando al plazo (3 días / 1 día), pedidos de dinero pendientes, recibos nuevos sin revisión. Estructura extensible para añadir más alertas después.',
     footerText: 'Plataforma interna — Aceolution do Brasil Ltda.',
     countLabel: 'comentarios',
+    countLabelOne: 'comentario',
+    loginSub: 'Acceso interno',
+    refreshTitle: 'Actualizar',
+    langSwitch: 'Idioma',
+    errorLoadDrivers: 'Error al cargar conductores.',
   },
   en: {
     appTitle: 'PMO Hub · LATAM',
@@ -981,21 +991,49 @@ const I18N = {
     alertsSoonText: 'Unified list of things that need attention: car repairs nearing deadline (3 days / 1 day), pending cash requests, new receipts without review. Extensible structure for adding more alerts later.',
     footerText: 'Internal platform — Aceolution do Brasil Ltda.',
     countLabel: 'comments',
+    countLabelOne: 'comment',
+    loginSub: 'Internal access',
+    refreshTitle: 'Refresh',
+    langSwitch: 'Language',
+    errorLoadDrivers: 'Error loading drivers.',
   },
 };
 
-let currentLang = 'pt';
-function t(key) { return I18N[currentLang][key] || key; }
+// Idioma compartilhado do portal (dez/2026): 'latam.lang' no localStorage → senão 'pt'.
+// Definido antes do injectLogin pra tela de login já abrir no idioma salvo.
+const HTML_LANG = { pt: 'pt-BR', es: 'es', en: 'en' };
+function initialLang() {
+  try {
+    const s = localStorage.getItem('latam.lang');
+    if (s === 'pt' || s === 'es' || s === 'en') return s;
+  } catch (e) {}
+  return 'pt';
+}
+let currentLang = initialLang();
+document.documentElement.lang = HTML_LANG[currentLang];
+function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.pt[key] || key; }
+/** Nome do país no idioma (helper do common.js); a chave ('Brazil', 'United States'…) não muda. */
+function countryLabel(c) {
+  return (typeof svCountryLabel === 'function') ? svCountryLabel(c, currentLang) : String(c == null ? '' : c);
+}
+
+function syncLangButtons() {
+  document.querySelectorAll('.lang-toggle button').forEach(b => {
+    b.classList.toggle('active', b.dataset.lang === currentLang);
+  });
+}
 
 function setLang(lang) {
+  if (!I18N[lang]) return;
   currentLang = lang;
-  document.querySelectorAll('.lang-toggle button').forEach(b => {
-    b.classList.toggle('active', b.dataset.lang === lang);
-  });
+  try { localStorage.setItem('latam.lang', lang); } catch (e) {}
+  syncLangButtons();
   applyI18n();
   renderRegionNote();
-  // Re-render lista pra atualizar labels das categorias
-  renderCommentsList();
+  // Dropdowns de motorista (1ª opção + nomes de país nos optgroups) e a lista de notas
+  renderDriverSelects();
+  if (state.commentsStatus === 'ok') renderCommentsList();
+  else if (state.commentsStatus === 'error') renderCommentsError();
 }
 
 function applyI18n() {
@@ -1005,6 +1043,14 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     el.placeholder = t(el.dataset.i18nPlaceholder);
   });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    el.title = t(el.dataset.i18nTitle);
+    el.setAttribute('aria-label', t(el.dataset.i18nTitle));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAria));
+  });
+  document.documentElement.lang = HTML_LANG[currentLang];
 }
 
 // ================================================================
@@ -1017,6 +1063,8 @@ let state = {
   selectedCategory: null,  // 'accident' | 'conduct' | 'vehicle' | 'note' | 'positive'
   comments: [],
   countryByEmail: {},      // v6.00: email → país (todos os motoristas), pra nota antiga sem país
+  driversStatus: 'loading',  // 'loading' | 'ok' | 'error' — setLang redesenha no idioma novo
+  commentsStatus: 'loading', // 'loading' | 'ok' | 'error'
 };
 
 // ================================================================
@@ -1097,17 +1145,31 @@ async function loadDrivers() {
       : await fetch(url).then(r => r.json());
     if (res.success && res.drivers) {
       state.driversByCountry = regionDriversByCountry(canonDriversByCountry(res.drivers));
+      state.driversStatus = 'ok';
       populateDriverSelect();
       populateFilterDriverSelect();
       // v6.00: notas sem país dependem do país do motorista → refiltra se já chegaram
       if (regionRestricted() && state.comments.length) renderCommentsList();
     } else {
-      select.innerHTML = '<option>' + t('errorLoad') + '</option>';
+      state.driversStatus = 'error';
+      renderDriverSelects();
     }
   } catch (err) {
     console.error('[PMO] Erro carregando drivers:', err);
-    select.innerHTML = '<option>' + t('errorLoad') + '</option>';
+    state.driversStatus = 'error';
+    renderDriverSelects();
   }
+}
+
+/** Redesenha os dropdowns de motorista no idioma atual (troca de idioma). */
+function renderDriverSelects() {
+  if (state.driversStatus === 'ok') {
+    populateDriverSelect();
+    populateFilterDriverSelect();
+  } else if (state.driversStatus === 'error') {
+    document.getElementById('driver-select').innerHTML = '<option value="">' + escapeHtml(t('errorLoadDrivers')) + '</option>';
+  }
+  // 'loading': a opção "Carregando motoristas..." tem data-i18n → o applyI18n já traduz
 }
 
 // EUA/Canadá: aliases ("USA", "EUA", "Estados Unidos"…) viram o nome canônico na
@@ -1145,11 +1207,13 @@ function populateDriverSelect() {
     'United States': '🇺🇸', 'Canada': '🇨🇦',
   };
   const countries = Object.keys(state.driversByCountry).sort();
-  let html = '<option value="">-- ' + t('driverLabel') + ' --</option>';
+  const previous = select.value;   // troca de idioma redesenha o dropdown → mantém o motorista escolhido
+  let html = '<option value="">-- ' + escapeHtml(t('driverLabel')) + ' --</option>';
   countries.forEach(country => {
     const flag = flags[country] || '🌎';
     const drivers = state.driversByCountry[country];
-    html += `<optgroup label="${flag} ${country} (${drivers.length})">`;
+    // país = chave do backend; só o rótulo exibido vai pro idioma
+    html += `<optgroup label="${flag} ${escapeHtml(countryLabel(country))} (${drivers.length})">`;
     drivers.forEach(d => {
       const data = JSON.stringify({ name: d.name, email: d.email, country: d.country })
         .replace(/'/g, '&apos;').replace(/"/g, '&quot;');
@@ -1158,6 +1222,7 @@ function populateDriverSelect() {
     html += '</optgroup>';
   });
   select.innerHTML = html;
+  if (previous) select.value = previous;
   select.onchange = onDriverChange;
 }
 
@@ -1171,7 +1236,7 @@ function populateFilterDriverSelect() {
   allDrivers.sort((a, b) => a.name.localeCompare(b.name));
 
   const previous = filterSelect.value;
-  let html = `<option value="">${t('filterAllDrivers')}</option>`;
+  let html = `<option value="">${escapeHtml(t('filterAllDrivers'))}</option>`;
   allDrivers.forEach(d => {
     html += `<option value="${escapeHtml(d.email)}">${escapeHtml(d.name)}</option>`;
   });
@@ -1268,7 +1333,8 @@ async function loadComments() {
   const listEl = document.getElementById('comments-list');
   // Skeleton (shimmer) no lugar do "Carregando..." — o texto fica pra leitor de tela
   const skelRow = '<div class="comment-skel"><span class="skel skel-av"></span><div class="comment-skel-col"><span class="skel skel-l1"></span><span class="skel skel-l2"></span><span class="skel skel-l3"></span></div></div>';
-  listEl.innerHTML = `<span class="sr-only">${t('loadingComments')}</span>${skelRow.repeat(3)}`;
+  listEl.innerHTML = `<span class="sr-only" data-i18n="loadingComments">${t('loadingComments')}</span>${skelRow.repeat(3)}`;
+  state.commentsStatus = 'loading';
 
   try {
     const url = CONFIG.scriptUrl + '?action=getPMONotes&limit=200';
@@ -1277,6 +1343,7 @@ async function loadComments() {
       : await fetch(url).then(r => r.json());
     if (res.success && Array.isArray(res.notes)) {
       state.comments = res.notes;
+      state.commentsStatus = 'ok';
       // entrada escalonada das notas só no carregamento (não a cada tecla do filtro)
       listEl.classList.add('is-fresh');
       renderCommentsList();
@@ -1286,8 +1353,14 @@ async function loadComments() {
     }
   } catch (err) {
     console.error('[PMO] Erro carregando comentários:', err);
-    listEl.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${SVG_ICON.alert}</div><div class="empty-state-text">${t('errorLoad')}</div></div>`;
+    state.commentsStatus = 'error';
+    renderCommentsError();
   }
+}
+
+function renderCommentsError() {
+  const listEl = document.getElementById('comments-list');
+  listEl.innerHTML = `<div class="empty-state"><div class="empty-state-icon">${SVG_ICON.alert}</div><div class="empty-state-text">${escapeHtml(t('errorLoad'))}</div></div>`;
 }
 
 function renderCommentsList() {
@@ -1314,7 +1387,7 @@ function renderCommentsList() {
     );
   }
 
-  countEl.textContent = `${filtered.length} ${t('countLabel')}`;
+  countEl.textContent = `${filtered.length} ${t(filtered.length === 1 ? 'countLabelOne' : 'countLabel')}`;
 
   if (filtered.length === 0) {
     const isFiltered = search || filterDriver || filterCat;
@@ -1401,9 +1474,13 @@ function refreshPmoPage() {
 
 // Login real (gate) + sessão SSO. Boot só roda após login → a sidebar (sv-shell) monta.
 document.addEventListener('DOMContentLoaded', () => {
+  // Página já no idioma salvo ('latam.lang') antes do login aparecer
+  syncLangButtons();
+  applyI18n();
   injectLogin({
     title: 'PMO Hub',
-    sub: 'Acesso interno',
+    sub: t('loginSub'),
+    lang: currentLang,
     onSuccess: () => {
       applyI18n();
       renderRegionNote();

@@ -128,54 +128,209 @@
   .info-box strong { color: #1A365D; }
   ol { margin-left: 20px; margin-top: 6px; }
   ol li { margin-bottom: 3px; }
+  /* Cabeçalho com o seletor de idioma PT/ES/EN */
+  .box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+  }
+  .box-head h1 { margin-bottom: 0; }
+  .lang-switch {
+    display: inline-flex;
+    flex-shrink: 0;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .lang-switch button {
+    border: none;
+    background: transparent;
+    color: #64748B;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .lang-switch button:hover { color: #1A365D; }
+  .lang-switch button.active {
+    background: white;
+    color: #2C5282;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0 0 1px #CBD5E1;
+  }
 </style>
 </head>
 <body>
 
 <div class="box">
-  <h1>🔐 Auth Helper</h1>
-  <p class="subtitle">Ferramenta interna para gerar hash SHA-256 de senhas — usado em <code>auth.js</code></p>
+  <div class="box-head">
+    <h1>🔐 Auth Helper</h1>
+    <div class="lang-switch" role="group" id="lang-switch" aria-label="Idioma">
+      <button type="button" data-lang="pt">PT</button>
+      <button type="button" data-lang="es">ES</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </div>
+  <p class="subtitle" data-i18n-html="subtitle">Ferramenta interna para gerar hash SHA-256 de senhas — usado em <code>auth.js</code></p>
 
-  <label for="username">Username (opcional, ajuda no snippet)</label>
-  <input type="text" id="username" placeholder="ex: maria" autocomplete="off">
+  <label for="username" data-i18n="usernameLabel">Username (opcional, ajuda no snippet)</label>
+  <input type="text" id="username" placeholder="ex: maria" data-i18n-placeholder="usernamePh" autocomplete="off">
 
-  <label for="fullname">Nome completo (opcional)</label>
-  <input type="text" id="fullname" placeholder="ex: Maria Silva" autocomplete="off">
+  <label for="fullname" data-i18n="fullnameLabel">Nome completo (opcional)</label>
+  <input type="text" id="fullname" placeholder="ex: Maria Silva" data-i18n-placeholder="fullnamePh" autocomplete="off">
 
-  <label for="password">Senha</label>
-  <input type="password" id="password" placeholder="Digite a senha em texto plano" autocomplete="off">
+  <label for="password" data-i18n="passwordLabel">Senha</label>
+  <input type="password" id="password" placeholder="Digite a senha em texto plano" data-i18n-placeholder="passwordPh" autocomplete="off">
 
-  <button class="btn" onclick="generate()">Gerar hash</button>
+  <button class="btn" onclick="generate()" data-i18n="generate">Gerar hash</button>
 
   <div class="result-section" id="result">
-    <label>Hash SHA-256</label>
+    <label data-i18n="hashLabel">Hash SHA-256</label>
     <div class="hash-output" id="hash-output"></div>
     <div class="actions">
-      <button class="btn btn-copy" onclick="copyHash()">📋 Copiar hash</button>
-      <span class="copy-feedback" id="hash-feedback">✓ Copiado</span>
+      <button class="btn btn-copy" onclick="copyHash()" data-i18n="copyHash">📋 Copiar hash</button>
+      <span class="copy-feedback" id="hash-feedback" data-i18n="copied">✓ Copiado</span>
     </div>
 
-    <label style="margin-top: 18px;">Snippet pronto para colar em <code>auth.js</code></label>
+    <label style="margin-top: 18px;" data-i18n-html="snippetLabel">Snippet pronto para colar em <code>auth.js</code></label>
     <pre class="snippet" id="snippet"></pre>
     <div class="actions">
-      <button class="btn btn-copy" onclick="copySnippet()">📋 Copiar snippet</button>
-      <span class="copy-feedback" id="snippet-feedback">✓ Copiado</span>
+      <button class="btn btn-copy" onclick="copySnippet()" data-i18n="copySnippet">📋 Copiar snippet</button>
+      <span class="copy-feedback" id="snippet-feedback" data-i18n="copied">✓ Copiado</span>
     </div>
   </div>
 
   <div class="info-box">
-    <strong>Como adicionar um usuário:</strong>
+    <strong data-i18n="howTo">Como adicionar um usuário:</strong>
     <ol>
-      <li>Preencha username, nome e senha acima</li>
-      <li>Clique "Gerar hash" e copie o snippet</li>
-      <li>Abra <code>auth.js</code> no GitHub e adicione o snippet no array <code>USERS</code></li>
-      <li>Commit. Aguarde 1–10 min do GitHub Pages atualizar</li>
-      <li>Teste o login. Se falhar, force reload (Ctrl+Shift+R)</li>
+      <li data-i18n="step1">Preencha username, nome e senha acima</li>
+      <li data-i18n="step2">Clique "Gerar hash" e copie o snippet</li>
+      <li data-i18n-html="step3">Abra <code>auth.js</code> no GitHub e adicione o snippet no array <code>USERS</code></li>
+      <li data-i18n="step4">Commit. Aguarde 1–10 min do GitHub Pages atualizar</li>
+      <li data-i18n="step5">Teste o login. Se falhar, force reload (Ctrl+Shift+R)</li>
     </ol>
   </div>
 </div>
 
 <script>
+// =================================================================
+// i18n (PT / ES / EN) — idioma compartilhado com o portal em localStorage 'latam.lang'.
+// As chaves *Html são strings fixas daqui (com <code>), aplicadas via innerHTML.
+// =================================================================
+const I18N = {
+  pt: {
+    subtitle: 'Ferramenta interna para gerar hash SHA-256 de senhas — usado em <code>auth.js</code>',
+    usernameLabel: 'Username (opcional, ajuda no snippet)',
+    usernamePh: 'ex: maria',
+    fullnameLabel: 'Nome completo (opcional)',
+    fullnamePh: 'ex: Maria Silva',
+    passwordLabel: 'Senha',
+    passwordPh: 'Digite a senha em texto plano',
+    generate: 'Gerar hash',
+    hashLabel: 'Hash SHA-256',
+    copyHash: '📋 Copiar hash',
+    copied: '✓ Copiado',
+    snippetLabel: 'Snippet pronto para colar em <code>auth.js</code>',
+    copySnippet: '📋 Copiar snippet',
+    howTo: 'Como adicionar um usuário:',
+    step1: 'Preencha username, nome e senha acima',
+    step2: 'Clique "Gerar hash" e copie o snippet',
+    step3: 'Abra <code>auth.js</code> no GitHub e adicione o snippet no array <code>USERS</code>',
+    step4: 'Commit. Aguarde 1–10 min do GitHub Pages atualizar',
+    step5: 'Teste o login. Se falhar, force reload (Ctrl+Shift+R)',
+    needPassword: 'Digite uma senha!',
+    defaultUsername: 'usuario',
+    defaultFullname: 'Usuário',
+    langGroup: 'Idioma',
+  },
+  es: {
+    subtitle: 'Herramienta interna para generar el hash SHA-256 de contraseñas — se usa en <code>auth.js</code>',
+    usernameLabel: 'Usuario (opcional, se usa en el snippet)',
+    usernamePh: 'ej.: maria',
+    fullnameLabel: 'Nombre completo (opcional)',
+    fullnamePh: 'ej.: Juan Pérez',
+    passwordLabel: 'Contraseña',
+    passwordPh: 'Escribe la contraseña en texto plano',
+    generate: 'Generar hash',
+    hashLabel: 'Hash SHA-256',
+    copyHash: '📋 Copiar hash',
+    copied: '✓ Copiado',
+    snippetLabel: 'Snippet listo para pegar en <code>auth.js</code>',
+    copySnippet: '📋 Copiar snippet',
+    howTo: 'Cómo agregar un usuario:',
+    step1: 'Completa usuario, nombre y contraseña arriba',
+    step2: 'Haz clic en "Generar hash" y copia el snippet',
+    step3: 'Abre <code>auth.js</code> en GitHub y agrega el snippet al array <code>USERS</code>',
+    step4: 'Haz commit. Espera 1–10 min a que GitHub Pages se actualice',
+    step5: 'Prueba el login. Si falla, fuerza la recarga (Ctrl+Shift+R)',
+    needPassword: '¡Escribe una contraseña!',
+    defaultUsername: 'usuario',
+    defaultFullname: 'Usuario',
+    langGroup: 'Idioma',
+  },
+  en: {
+    subtitle: 'Internal tool to generate SHA-256 password hashes — used in <code>auth.js</code>',
+    usernameLabel: 'Username (optional, used in the snippet)',
+    usernamePh: 'e.g. maria',
+    fullnameLabel: 'Full name (optional)',
+    fullnamePh: 'e.g. Jane Doe',
+    passwordLabel: 'Password',
+    passwordPh: 'Type the password in plain text',
+    generate: 'Generate hash',
+    hashLabel: 'SHA-256 hash',
+    copyHash: '📋 Copy hash',
+    copied: '✓ Copied',
+    snippetLabel: 'Snippet ready to paste into <code>auth.js</code>',
+    copySnippet: '📋 Copy snippet',
+    howTo: 'How to add a user:',
+    step1: 'Fill in username, name and password above',
+    step2: 'Click "Generate hash" and copy the snippet',
+    step3: 'Open <code>auth.js</code> on GitHub and add the snippet to the <code>USERS</code> array',
+    step4: 'Commit. Wait 1–10 min for GitHub Pages to update',
+    step5: 'Test the login. If it fails, force a reload (Ctrl+Shift+R)',
+    needPassword: 'Enter a password!',
+    defaultUsername: 'user',
+    defaultFullname: 'User',
+    langGroup: 'Language',
+  },
+};
+
+let currentLang = 'pt';
+try { const l = localStorage.getItem('latam.lang'); if (l === 'pt' || l === 'es' || l === 'en') currentLang = l; } catch (e) {}
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.pt[key] || key;
+}
+
+function applyI18n() {
+  document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  const sw = document.getElementById('lang-switch');
+  if (sw) sw.setAttribute('aria-label', t('langGroup'));
+  document.querySelectorAll('.lang-switch button[data-lang]').forEach(b => {
+    const on = b.dataset.lang === currentLang;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function setLang(lang) {
+  currentLang = I18N[lang] ? lang : 'pt';
+  try { localStorage.setItem('latam.lang', currentLang); } catch (e) {}
+  applyI18n();
+}
+
+document.querySelectorAll('.lang-switch button[data-lang]').forEach(b => {
+  b.addEventListener('click', () => setLang(b.dataset.lang));
+});
+applyI18n();
+
 async function sha256(text) {
   const buffer = new TextEncoder().encode(text);
   const hashBuf = await crypto.subtle.digest('SHA-256', buffer);
@@ -185,12 +340,12 @@ async function sha256(text) {
 }
 
 async function generate() {
-  const username = document.getElementById('username').value.trim().toLowerCase() || 'usuario';
-  const fullname = document.getElementById('fullname').value.trim() || 'Usuário';
+  const username = document.getElementById('username').value.trim().toLowerCase() || t('defaultUsername');
+  const fullname = document.getElementById('fullname').value.trim() || t('defaultFullname');
   const password = document.getElementById('password').value;
 
   if (!password) {
-    alert('Digite uma senha!');
+    alert(t('needPassword'));
     return;
   }
 

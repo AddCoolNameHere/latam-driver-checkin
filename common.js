@@ -191,7 +191,12 @@ function injectLogin(opts) {
     es: 'Acceso restringido a administradores',
     en: 'Restricted to administrators',
   };
-  const deniedMsg = opts.superAdminGate ? 'Acesso restrito ao super admin' : (GATE_DENIED[lang] || GATE_DENIED.pt);
+  const SUPER_DENIED = {
+    pt: 'Acesso restrito ao super admin',
+    es: 'Acceso restringido al super admin',
+    en: 'Restricted to the super admin',
+  };
+  const deniedMsg = opts.superAdminGate ? (SUPER_DENIED[lang] || SUPER_DENIED.pt) : (GATE_DENIED[lang] || GATE_DENIED.pt);
 
   // Auto-login se sessão válida (e passa do gate se aplicável)
   const saved = (typeof loadSession === 'function') ? loadSession() : null;
@@ -333,7 +338,8 @@ const ACE_TOPBAR_I18N = {
  */
 function injectTopbar(opts) {
   const lang = opts.lang || 'pt';
-  const i18n = ACE_TOPBAR_I18N[lang] || ACE_TOPBAR_I18N.pt;
+  // dez/2026: muda junto com o PT/ES/EN do topbar (antes o "Sair?" ficava na língua do carregamento).
+  let i18n = ACE_TOPBAR_I18N[lang] || ACE_TOPBAR_I18N.pt;
   const showBack = opts.showBack !== false;
   const showLang = opts.showLangSwitch === true;
 
@@ -384,6 +390,13 @@ function injectTopbar(opts) {
       b.addEventListener('click', () => {
         const newLang = b.dataset.lang;
         langButtons.forEach(x => x.classList.toggle('active', x.dataset.lang === newLang));
+        i18n = ACE_TOPBAR_I18N[newLang] || ACE_TOPBAR_I18N.pt;
+        const lo = topbar.querySelector('.ac-logout-btn');
+        if (lo) lo.textContent = i18n.logout;
+        const bk = topbar.querySelector('.ac-back-link');
+        if (bk) bk.textContent = i18n.back;
+        const rf = topbar.querySelector('.ac-refresh-btn');
+        if (rf) { rf.title = i18n.refresh; rf.setAttribute('aria-label', i18n.refresh); }
         opts.onLangChange(newLang);
       });
     });

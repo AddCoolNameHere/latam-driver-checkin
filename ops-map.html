@@ -751,7 +751,7 @@
           <button class="side-tab" id="tab-admin" data-i18n="tabAdmin">Admin</button>
           <button class="side-tab" id="tab-scope" data-i18n="tabScope">Escopo</button>
         </div>
-        <button class="side-toggle-btn" id="side-toggle" title="Recolher painel" aria-label="Recolher painel">
+        <button class="side-toggle-btn" id="side-toggle" data-i18n-title="collapsePanel" title="Recolher painel" aria-label="Recolher painel">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
         </button>
       </div>
@@ -783,7 +783,7 @@
       </div>
       <div class="side-list" id="side-list"></div>
     </aside>
-    <button class="side-reopen" id="side-reopen" title="Mostrar painel" aria-label="Mostrar painel">
+    <button class="side-reopen" id="side-reopen" data-i18n-title="showPanel" title="Mostrar painel" aria-label="Mostrar painel">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
     </button>
   </div>
@@ -803,10 +803,10 @@
 <!-- Modal de upload -->
 <div class="modal-overlay" id="upload-modal">
   <div class="modal-card" role="dialog" aria-modal="true">
-    <button type="button" class="modal-close" onclick="closeModal()" aria-label="✕">✕</button>
+    <button type="button" class="modal-close" onclick="closeModal()" data-i18n-title="close" aria-label="✕">✕</button>
     <div class="modal-loading" id="modal-loading">
       <div class="spinner"></div>
-      <span id="modal-loading-text">Salvando…</span>
+      <span id="modal-loading-text" data-i18n="saving">Salvando…</span>
     </div>
     <div class="modal-title" data-i18n="modalTitle">Subir mapa do MyMaps</div>
     <div class="modal-sub" data-i18n="modalSub">Exporte o MyMaps como KML/KMZ e selecione o mês que ele representa.</div>
@@ -898,7 +898,18 @@ function canonCountry(name) {
 // =================================================================
 // i18n (pt/es/en)
 // =================================================================
-let currentLang = localStorage.getItem('preferredLang') || 'pt';
+// dez/2026: idioma compartilhado no portal ('latam.lang'); cai no 'preferredLang' antigo da página.
+function initialLang() {
+  try {
+    const s = localStorage.getItem('latam.lang');
+    if (s === 'pt' || s === 'es' || s === 'en') return s;
+    const old = localStorage.getItem('preferredLang');
+    if (old === 'pt' || old === 'es' || old === 'en') return old;
+  } catch (e) {}
+  return 'pt';
+}
+let currentLang = initialLang();
+function langLocale() { return currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es-ES' : 'en-US'); }
 const I18N = {
   pt: {
     monthLabel: 'Mês (MyMaps)', noMaps: 'Nenhum mapa', uploadBtn: 'Subir MyMaps',
@@ -958,6 +969,11 @@ const I18N = {
     areaNotInPlan: 'Essa área não está no plano deste mês (veja em Áreas por país).',
     noCountry: 'Sem país',
     regionEmpty: 'Nenhum motorista ou VID dos países da sua região neste mapa.',
+    // dez/2026: textos que ainda estavam fixos em português
+    pageTitle: 'Mapa de Operações', topbarRegion: 'LATAM · MAPA DE OPERAÇÕES',
+    loginSub: 'Acesso restrito a administradores',
+    collapsePanel: 'Recolher painel', showPanel: 'Mostrar painel', close: 'Fechar',
+    removeArea: 'Tirar da seleção',
   },
   es: {
     monthLabel: 'Mes (MyMaps)', noMaps: 'Ningún mapa', uploadBtn: 'Subir MyMaps',
@@ -968,7 +984,7 @@ const I18N = {
     legStale: 'Parado', legHome: 'Casa del conductor', legHotel: 'Hotel (base actual)',
     legPlan: 'Plan del mes (MyMaps)',
     modalTitle: 'Subir mapa de MyMaps', modalSub: 'Exporta MyMaps como KML/KMZ y elige el mes que representa.',
-    modalMonth: 'Mes de referencia', modalLabel: 'Etiqueta (opcional)', modalLabelPh: 'Ej.: Colecta Junio/2026',
+    modalMonth: 'Mes de referencia', modalLabel: 'Etiqueta (opcional)', modalLabelPh: 'Ej.: Recolección junio/2026',
     cancel: 'Cancelar', save: 'Guardar',
     countDrivers: 'conductores', countActive: 'activos hoy', countVids: 'VIDs', countPlan: 'áreas en el plan',
     storeLocal: 'Modo local: los MyMaps quedan solo en este navegador. Reimplanta el backend (v5.42) para compartir vía Drive.',
@@ -1017,24 +1033,28 @@ const I18N = {
     areaNotInPlan: 'Esa área no está en el plan de este mes (mírala en Áreas por país).',
     noCountry: 'Sin país',
     regionEmpty: 'Ningún conductor ni VID de los países de tu región en este mapa.',
+    pageTitle: 'Mapa de Operaciones', topbarRegion: 'LATAM · MAPA DE OPERACIONES',
+    loginSub: 'Acceso restringido a administradores',
+    collapsePanel: 'Contraer panel', showPanel: 'Mostrar panel', close: 'Cerrar',
+    removeArea: 'Quitar de la selección',
   },
   en: {
-    monthLabel: 'Month (MyMaps)', noMaps: 'No map', uploadBtn: 'Upload MyMaps',
-    layerCars: 'VIDs / position', layerHomes: 'Homes', layerPlan: 'Month plan',
+    monthLabel: 'Month (MyMaps)', noMaps: 'No maps', uploadBtn: 'Upload MyMaps',
+    layerCars: 'VIDs / position', layerHomes: 'Homes', layerPlan: 'Monthly plan',
     searchPh: 'Search driver or VID…', loading: 'Loading…',
     sideTitle: 'Fleet — VIDs',
-    legActive: 'In use (last days)', legDnm: 'Recently used (2 weeks)',
+    legActive: 'In use (last few days)', legDnm: 'Recently used (2 weeks)',
     legStale: 'Parked', legHome: 'Driver home', legHotel: 'Hotel (current base)',
-    legPlan: 'Month plan (MyMaps)',
-    modalTitle: 'Upload MyMaps file', modalSub: 'Export MyMaps as KML/KMZ and pick the month it represents.',
-    modalMonth: 'Reference month', modalLabel: 'Label (optional)', modalLabelPh: 'e.g. Collection June/2026',
+    legPlan: 'Monthly plan (MyMaps)',
+    modalTitle: 'Upload MyMaps file', modalSub: 'Export MyMaps as KML/KMZ and pick the month it covers.',
+    modalMonth: 'Reference month', modalLabel: 'Label (optional)', modalLabelPh: 'e.g. June 2026 collection',
     cancel: 'Cancel', save: 'Save',
     countDrivers: 'drivers', countActive: 'active today', countVids: 'VIDs', countPlan: 'plan areas',
-    storeLocal: 'Local mode: MyMaps stay in this browser only. Redeploy the backend (v5.42) to share via Drive.',
+    storeLocal: 'Local mode: MyMaps files stay in this browser only. Redeploy the backend (v5.42) to share them via Drive.',
     storeDrive: '', uploaded: 'MyMaps saved', uploadFail: 'Failed to save MyMaps',
-    parseFail: 'Could not read file (invalid KML/KMZ)', monthRequired: 'Pick a month',
+    parseFail: 'Could not read the file (invalid KML/KMZ)', monthRequired: 'Pick a month',
     reading: 'Reading file…', saving: 'Saving MyMaps…',
-    saveTimeout: 'Took too long — the file may be too large or the connection slow. Try again.',
+    saveTimeout: 'This took too long — the file may be too large or the connection slow. Please try again.',
     home: 'Home', hotelLabel: 'Hotel', currentPos: 'Current position', lastSeen: 'Last check-in', vid: 'VID',
     noVid: 'no VID', noCheckin: 'No recent check-in', atHome: 'At home',
     didNotMap: 'Did not map today', distHome: 'from home', hoursAgo: 'h ago', dayAgo: 'd ago',
@@ -1042,7 +1062,7 @@ const I18N = {
     planFeature: 'Plan area', noDriversCountry: 'No drivers in this country.',
     reasonWeather: 'Weather', reasonMech: 'Mechanical', reasonTech: 'Tech (camera/devices)',
     reasonDisks: 'Disks', reasonOther: 'Other', reasonTravel: 'Travel', fetchError: 'Error loading data',
-    fitBtn: 'Fit', confirmReplace: 'A MyMaps already exists for that month. Replace?',
+    fitBtn: 'Zoom to fit', confirmReplace: 'A MyMaps file already exists for that month. Replace it?',
     recActive: 'In use', recIdle: 'Recently used', recParked: 'Parked',
     lastDriver: 'Last driver', lastDrove: 'Last drove', daysAgoWord: 'days ago',
     posFromHome: 'Approx. position (driver home)', inactive: 'inactive',
@@ -1052,37 +1072,78 @@ const I18N = {
     tabAdmin: 'Admin', saveActive: 'Save', recInactive: 'Inactive',
     recCancelled: 'Cancelled', selActive: 'Active',
     layerCancelled: 'Cancelled', countCancelled: 'cancelled',
-    adminVidHint: 'Set each VID state: Active (fleet), Inactive (idle, still ours) or Cancelled (no longer ours).',
+    adminVidHint: 'Status of each VID: Active (fleet), Inactive (idle, but still ours) or Cancelled (no longer ours).',
     adminCountActive: 'Active (this is the number shown on the dashboard and the client portal)',
-    adminCalRef: 'fleet in calendar', adminUncurated: 'not curated (excluded)',
-    savedOk: 'Saved', saveFail: 'Save failed',
+    adminCalRef: 'fleet in calendar', adminUncurated: 'not reviewed (not counted)',
+    savedOk: 'VID statuses saved', saveFail: 'Save failed',
 
     // Plan area assignment → drivers (Scope Assignments, backend v5.77)
     tbAssign: 'Assign areas', tabScope: 'Scope', legAssigned: 'Assigned area (color = driver)',
-    backendWarn: 'Backend needs redeploy (v5.77) — assignments unavailable',
-    selectHint: 'Click plan areas to select (click again to remove). Shift + drag selects a rectangle.',
+    backendWarn: 'Backend needs a redeploy (v5.77) — assignments unavailable',
+    selectHint: 'Click plan areas to select them (click again to remove). Shift + drag selects a rectangle.',
     fldFilter: 'Select by name', fldFilterPh: 'e.g. North zone', btnSelectAll: 'Select',
-    selectedAreas: 'Selected areas', noneSelected: 'No area selected',
+    selectedAreas: 'Selected areas', noneSelected: 'No areas selected',
     fldDriver: 'Driver', selectDriver: '— select —', fldStart: 'Start (approx.)', fldEnd: 'End (approx.)',
     fldNotes: 'Notes', btnClear: 'Clear', btnSave: 'Save', asgSaving: 'Saving…',
     asgSaved: 'Assignment saved!', asgDeleted: 'Assignment removed', confirmDelete: 'Confirm?',
     btnEdit: 'Edit', btnDelete: 'Remove', panelNew: 'New assignment', panelEdit: 'Edit assignment',
-    noAssignments: 'No assignments this month. Click "Assign areas" to start.',
-    noPlanForAssign: 'Upload the month MyMaps first to assign areas.', noMatch: 'Nothing found.',
+    noAssignments: 'No assignments this month. Click "Assign areas" to get started.',
+    noPlanForAssign: 'Upload this month\'s MyMaps first to assign areas.', noMatch: 'Nothing found.',
     popupAssigned: 'Assigned drivers', popupAssignBtn: '+ Assign this area',
-    errNoAreas: 'Select at least one area', errNoDriver: 'Pick the driver', errDates: 'End before start',
-    filterAdded: '{n} area(s) added', filterNoMatch: 'No area with that name',
+    errNoAreas: 'Select at least one area', errNoDriver: 'Pick a driver', errDates: 'End date is before start date',
+    filterAdded: '{n} area(s) added', filterNoMatch: 'No areas with that name',
     areasWord: 'areas', noDates: 'no dates', countAssigned: 'assigned', badgeFmt: '{a} assignments · {d} drivers',
-    areaNotInPlan: 'That area is not in this month plan (see Country Scopes).',
+    areaNotInPlan: 'That area is not in this month\'s plan (see Country Scopes).',
     noCountry: 'No country',
     regionEmpty: 'No drivers or VIDs from your region\'s countries on this map.',
+    pageTitle: 'Operations Map', topbarRegion: 'LATAM · OPERATIONS MAP',
+    loginSub: 'Restricted to administrators',
+    collapsePanel: 'Collapse panel', showPanel: 'Show panel', close: 'Close',
+    removeArea: 'Remove from selection',
   },
 };
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || (I18N.pt[key]) || key; }
 function applyI18n() {
   document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es' : 'en');
+  document.title = t('pageTitle') + ' · Aceolution LATAM';
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.getAttribute('data-i18n-ph')); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    const txt = t(el.getAttribute('data-i18n-title'));
+    el.title = txt;
+    el.setAttribute('aria-label', txt);
+  });
+}
+// Textos do topbar que o common.js só escreve uma vez (região + dica do botão Enquadrar)
+function applyTopbarI18n() {
+  const region = document.querySelector('.ac-topbar .ac-brand-region');
+  if (region) region.textContent = t('topbarRegion');
+  const fit = document.querySelector('.ac-topbar .ace-fit-btn');
+  if (fit) { fit.title = t('fitBtn'); fit.setAttribute('aria-label', t('fitBtn')); }
+}
+// Troca de idioma: persiste no portal todo ('latam.lang') e re-renderiza o que é montado em JS
+// (abas, mês, popups dos marcadores, painel, contadores, formulário de atribuição).
+function setLang(lang) {
+  if (lang !== 'pt' && lang !== 'es' && lang !== 'en') return;
+  currentLang = lang;
+  try {
+    localStorage.setItem('latam.lang', lang);
+    localStorage.setItem('preferredLang', lang);   // compat com páginas antigas
+  } catch (e) {}
+  applyI18n();
+  applyTopbarI18n();
+  if (!state.loaded && !state.country) return;   // ainda carregando: o boot já usa o idioma novo
+  renderTabs();
+  renderStoreBanner();
+  updateScopeForm();
+  if (map) map.closePopup();
+  if (state.country) {
+    if (state.maps[state.country]) buildMonthSelect(state.country);   // rótulos do mês / "Nenhum mapa"
+    if (map && carsLayer) renderDriverLayers(state.country);          // popups já montados no idioma antigo
+    applyAssignmentStyles();                                          // tooltip com datas das atribuições
+    if (state.selectMode) populateDriverSelect();
+    renderSideList(); updateCounts(); renderSelectedList();
+  } else if (state.loaded) renderRegionEmpty(true);
 }
 
 // =================================================================
@@ -1119,20 +1180,12 @@ const state = {
 function startApp(user) {
   currentUser = user;
   injectTopbar({
-    region: 'LATAM · MAPA DE OPERAÇÕES',
+    region: t('topbarRegion'),
     user: user,
     showBack: true,
     showLangSwitch: true,
     lang: currentLang,
-    onLangChange: (newLang) => {
-      currentLang = newLang;
-      localStorage.setItem('preferredLang', newLang);
-      applyI18n();
-      renderTabs();
-      updateScopeForm();
-      if (state.country) { renderSideList(); updateCounts(); renderSelectedList(); }
-      else if (state.loaded) renderRegionEmpty(true);
-    },
+    onLangChange: setLang,
     onRefresh: () => {
       clearDataCache();
       state.loaded = false;
@@ -1150,13 +1203,15 @@ function startApp(user) {
   });
   document.getElementById('app-content').style.display = '';
   applyI18n();
+  applyTopbarI18n();
   wireUI();
   if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
   bootData();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  injectLogin({ title: 'Mapa de Operações', sub: 'Acesso restrito a administradores', lang: currentLang, adminGate: true, onSuccess: startApp });
+  applyI18n();   // <html lang> + <title> no idioma salvo antes da tela de login
+  injectLogin({ title: t('pageTitle'), sub: t('loginSub'), lang: currentLang, adminGate: true, onSuccess: startApp });
 });
 
 // =================================================================
@@ -1633,7 +1688,7 @@ function buildVidPopup(v, rec) {
     : '—';
   html += `<div class="popup-row"><span>${t('lastDriver')}</span><strong>${driverTxt}</strong></div>`;
   html += `<div class="popup-row"><span>${escapeHtml(v.country || '')}</span><strong>${v.daysAgo != null ? (v.daysAgo + ' ' + t('daysAgoWord')) : '—'}</strong></div>`;
-  if (v.lastDate) html += `<div class="popup-row"><span>${t('lastDrove')}</span><strong>${escapeHtml(v.lastDate)}</strong></div>`;
+  if (v.lastDate) html += `<div class="popup-row"><span>${t('lastDrove')}</span><strong>${escapeHtml(fmtIsoDate(v.lastDate))}</strong></div>`;
   if (v.posSource === 'home') html += `<div class="popup-row" style="display:block;color:var(--c-text-muted);font-size:11px;"><em>${t('posFromHome')}</em></div>`;
   return html;
 }
@@ -1927,7 +1982,7 @@ async function saveVidAdmin() {
     return { vid: String(v.vid).trim(), status: st, active: st === 'active' };
   });
   if (!items.length) return;
-  if (btn) { btn.disabled = true; btn.textContent = t('saving'); }
+  if (btn) { btn.disabled = true; btn.textContent = t('asgSaving'); }
   try {
     const payload = {
       type: 'saveVidStatus',
@@ -2494,10 +2549,23 @@ function planAssignments() {
 function byStart(a, b) {
   return (a.startDate || '').localeCompare(b.startDate || '') || (a.endDate || '').localeCompare(b.endDate || '');
 }
+// Datas 'AAAA-MM-DD' na ordem do idioma: DD/MM (pt/es) · MM/DD (en). Só fatia a string (sem fuso).
 function fmtShortDate(iso) {
   if (!iso) return '';
-  const p = iso.split('-');
-  return p[2] + '/' + p[1];
+  const p = String(iso).split('-');
+  if (p.length < 3) return String(iso);
+  return currentLang === 'en' ? p[1] + '/' + p[2] : p[2] + '/' + p[1];
+}
+function fmtIsoDate(iso) {
+  const p = String(iso || '').split('-');
+  if (p.length < 3 || p[0].length !== 4) return String(iso || '');
+  return currentLang === 'en' ? p[1] + '/' + p[2] + '/' + p[0] : p[2] + '/' + p[1] + '/' + p[0];
+}
+// km do MyMaps (vem no "name" do feature) com 1 casa, separador decimal do idioma
+function fmtKmNum(v) {
+  const n = Number(v);
+  if (!isFinite(n)) return String(v);
+  return n.toLocaleString(langLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 function periodLabel(a) {
   if (a.startDate && a.endDate) return fmtShortDate(a.startDate) + ' → ' + fmtShortDate(a.endDate);
@@ -2651,7 +2719,7 @@ function renderSelectedList() {
   list.innerHTML = ids.map(id => `
     <div class="sp-selected-item">
       <span title="${escapeHtml(areaNameById(id))}">${escapeHtml(areaNameById(id))}</span>
-      <button type="button" onclick="toggleSelect('${escapeHtml(id)}')" title="✕">✕</button>
+      <button type="button" onclick="toggleSelect('${escapeHtml(id)}')" title="${escapeHtml(t('removeArea'))}" aria-label="${escapeHtml(t('removeArea'))}">✕</button>
     </div>`).join('');
 }
 function selectedBounds() {
@@ -2772,7 +2840,7 @@ function buildPlanPopup(id) {
   const name = planFeatureName(p) || t('planFeature');
   const desc = stripHtml(p.description || '');
   let html = `<div class="popup-title">${escapeHtml(name)}</div>`
-    + (p.collection_area_name && p.name ? `<div class="popup-row"><span>km</span><strong>${escapeHtml(String(Number(p.name).toFixed ? Number(p.name).toFixed(1) : p.name))}</strong></div>` : '')
+    + (p.collection_area_name && p.name ? `<div class="popup-row"><span>km</span><strong>${escapeHtml(fmtKmNum(p.name))}</strong></div>` : '')
     + (desc ? `<div class="popup-row" style="display:block;color:var(--c-text-muted);font-size:12px;">${escapeHtml(desc.slice(0, 300))}</div>` : '');
   const asgs = countryAssignments(state.country).filter(a => a.areaId === id).sort(byStart);
   html += `<div class="popup-section"><div class="popup-section-title">${t('popupAssigned')}</div>`;

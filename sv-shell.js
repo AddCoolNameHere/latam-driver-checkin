@@ -421,7 +421,11 @@
       var el = e.target && e.target.closest ? e.target.closest("[data-lang]") : null;
       if (!el) return;
       var l = (el.getAttribute("data-lang") || "").toLowerCase();
-      if (l === "pt" || l === "es" || l === "en") applyLang(l);
+      if (l === "pt" || l === "es" || l === "en") {
+        // dez/2026: a escolha vale pro portal todo (as outras páginas leem 'latam.lang').
+        try { localStorage.setItem("latam.lang", l); } catch (err) {}
+        applyLang(l);
+      }
     });
     try {
       new MutationObserver(function () { applyLang(curLang()); })
@@ -469,7 +473,31 @@
     if (typeof setupThemeToggle === "function") {
       try { setupThemeToggle(user); } catch (e) {}
     }
+    restoreLang();
     return true;
+  }
+
+  // dez/2026: idioma escolhido numa página vale nas outras. Página que ainda abre no idioma
+  // padrão (não lê 'latam.lang') recebe um clique no próprio botão [data-lang] — o mesmo caminho
+  // de quando a pessoa clica, então a página re-renderiza do jeito dela. Espera o topbar
+  // aparecer (até ~4s); sem botão daquele idioma, não faz nada.
+  var langRestored = false;
+  function restoreLang() {
+    if (langRestored) return;
+    langRestored = true;
+    var want = "";
+    try { want = localStorage.getItem("latam.lang") || ""; } catch (e) {}
+    if (want !== "pt" && want !== "es" && want !== "en") return;
+    var tries = 0;
+    (function tick() {
+      var h = (document.documentElement.getAttribute("lang") || "").toLowerCase().slice(0, 2);
+      if (h === want) return;
+      var btns = document.querySelectorAll('[data-lang="' + want + '"]');
+      for (var i = 0; i < btns.length; i++) {
+        if (btns[i].offsetParent !== null && !btns[i].disabled) { btns[i].click(); return; }
+      }
+      if (++tries < 27) setTimeout(tick, 150);
+    })();
   }
 
   function start() {

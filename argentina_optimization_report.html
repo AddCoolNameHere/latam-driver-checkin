@@ -107,6 +107,12 @@
   }
   @keyframes status-pulse { 50% { opacity: .35; } }
 
+  /* Idioma: textos longos vêm em blocos irmãos data-lang-block="pt|es|en"; só aparece o do
+     <html lang> (setLang troca o atributo). Funciona igual na impressão. PT é o padrão. */
+  html:not([lang^="es"]):not([lang^="en"]) [data-lang-block]:not([data-lang-block="pt"]),
+  html[lang^="es"] [data-lang-block]:not([data-lang-block="es"]),
+  html[lang^="en"] [data-lang-block]:not([data-lang-block="en"]) { display: none !important; }
+
   /* CAPA (editorial) */
   .cover {
     border-bottom: 1px solid var(--c-border);
@@ -431,6 +437,11 @@
     .cover-title { font-size: 32px; }
     .print-toolbar { top: auto; bottom: 16px; right: 16px; }
   }
+  @media (max-width: 520px) {
+    /* PT/ES/EN + status + botão não cabem numa linha: quebra e ocupa a largura */
+    .print-toolbar { left: 16px; flex-wrap: wrap; justify-content: space-between; row-gap: 8px; }
+    .print-btn { margin-left: auto; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .print-status::before { animation: none; }
   }
@@ -438,7 +449,7 @@
   /* PRINT */
   @media print {
     html body { background: var(--c-surface) !important; }
-    .print-toolbar, .ac-login-screen { display: none !important; }
+    .print-toolbar, .ac-lang-switch, .ac-login-screen { display: none !important; }
     .report-page {
       box-shadow: none;
       margin: 0;
@@ -462,19 +473,27 @@
 
 <!-- TOOLBAR (oculta no print) -->
 <div class="print-toolbar" id="print-toolbar" style="display:none;">
+  <div class="ac-lang-switch" id="lang-switch" role="group" data-i18n-aria="langLabel" aria-label="Idioma">
+    <button type="button" data-lang="pt">PT</button>
+    <button type="button" data-lang="es">ES</button>
+    <button type="button" data-lang="en">EN</button>
+  </div>
   <span class="print-status" id="print-status">Carregando mapa...</span>
-  <button class="print-btn" id="print-btn" disabled onclick="window.print()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>Imprimir / Salvar PDF</button>
+  <button class="print-btn" id="print-btn" disabled onclick="window.print()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span data-i18n="printBtn">Imprimir / Salvar PDF</span></button>
 </div>
 
-<!-- RELATÓRIO -->
+<!-- RELATÓRIO
+     Textos curtos: atributo data-i18n com a chave do dicionário I18N (no script).
+     Textos longos: blocos irmãos com data-lang-block pt / es / en — ao editar um, edite os 3.
+     Números com separador de milhar: data-num (formatado conforme o idioma). -->
 <div class="report-page" id="report-page" style="display:none;">
 
   <!-- Capa -->
   <div class="cover">
     <div class="cover-text">
-      <div class="cover-eyebrow">Aceolution LATAM · Análise interna</div>
-      <div class="cover-title">Otimização da equipe Argentina</div>
-      <div class="cover-sub">Cobertura geográfica, eficiência operacional e recomendações de headcount</div>
+      <div class="cover-eyebrow" data-i18n="coverEyebrow">Aceolution LATAM · Análise interna</div>
+      <div class="cover-title" data-i18n="coverTitle">Otimização da equipe Argentina</div>
+      <div class="cover-sub" data-i18n="coverSub">Cobertura geográfica, eficiência operacional e recomendações de headcount</div>
       <div class="cover-date" id="cover-date">—</div>
     </div>
     <img src="https://imgs.search.brave.com/0HNr7qQkxk0ssJtI7P8WwYHJbSaB8ssjpN1sQ9P_oHc/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9kMWhi/cHIwOXB3ejBzay5j/bG91ZGZyb250Lm5l/dC9sb2dvX3VybC9h/Y2VvbHV0aW9uLTBj/MmQ4NzI0" class="cover-logo" alt="Aceolution">
@@ -482,8 +501,8 @@
 
   <!-- Exec summary -->
   <div class="exec-summary">
-    <h3>Resumo executivo</h3>
-    <ul>
+    <h3 data-i18n="execTitle">Resumo executivo</h3>
+    <ul data-lang-block="pt">
       <li><strong>7 motoristas</strong> ativos · <strong>9 veículos</strong> na frota AR</li>
       <li><strong>327 áreas pendentes</strong> · <strong>30.836 km</strong> totais a mapear</li>
       <li>Recomendação: <strong>dispensar 2</strong> (Leandro Andreoli, Mauro Canepa)</li>
@@ -491,64 +510,94 @@
       <li>Contratar <strong>2</strong> em pontos estratégicos (Mendoza, Posadas)</li>
       <li>Modo hotel justificável para 2 cenários específicos (Axel em Santa Fe, Fernando em Tierra del Fuego)</li>
     </ul>
+    <ul data-lang-block="es">
+      <li><strong>7 conductores</strong> activos · <strong>9 vehículos</strong> en la flota AR</li>
+      <li><strong>327 áreas pendientes</strong> · <strong>30.836 km</strong> en total por mapear</li>
+      <li>Recomendación: <strong>desvincular a 2</strong> (Leandro Andreoli, Mauro Canepa)</li>
+      <li>Mantener a <strong>5</strong> (Axel, Mauricio, Fernando, Guillermo, Matías)</li>
+      <li>Contratar <strong>2</strong> en puntos estratégicos (Mendoza, Posadas)</li>
+      <li>Modo hotel justificable en 2 escenarios específicos (Axel en Santa Fe, Fernando en Tierra del Fuego)</li>
+    </ul>
+    <ul data-lang-block="en">
+      <li><strong>7 active drivers</strong> · <strong>9 vehicles</strong> in the AR fleet</li>
+      <li><strong>327 pending areas</strong> · <strong>30,836 km</strong> left to map in total</li>
+      <li>Recommendation: <strong>let 2 go</strong> (Leandro Andreoli, Mauro Canepa)</li>
+      <li>Keep <strong>5</strong> (Axel, Mauricio, Fernando, Guillermo, Matías)</li>
+      <li>Hire <strong>2</strong> in strategic locations (Mendoza, Posadas)</li>
+      <li>Hotel mode is justified in 2 specific scenarios (Axel in Santa Fe, Fernando in Tierra del Fuego)</li>
+    </ul>
   </div>
 
   <!-- Seção 1: Equipe atual -->
-  <h2><span class="h-num">1</span>Equipe atual e cobertura</h2>
-  <p>Mapeamento de cada motorista pela área de pendência mais próxima da casa. As <strong>"Áreas próximas"</strong> são áreas pendentes em que o motorista é o driver mais próximo (distância em linha reta).</p>
+  <h2><span class="h-num">1</span><span data-i18n="s1Title">Equipe atual e cobertura</span></h2>
+  <p data-lang-block="pt">Mapeamento de cada motorista pela área de pendência mais próxima da casa. As <strong>"Áreas próximas"</strong> são áreas pendentes em que o motorista é o driver mais próximo (distância em linha reta).</p>
+  <p data-lang-block="es">Asignación de cada conductor según las áreas pendientes más cercanas a su casa. Las <strong>"Áreas cercanas"</strong> son áreas pendientes en las que ese conductor es el más cercano (distancia en línea recta).</p>
+  <p data-lang-block="en">Each driver is matched to the pending areas closest to their home. <strong>"Nearby areas"</strong> are pending areas where that driver is the closest one (straight-line distance).</p>
 
   <table>
     <thead>
       <tr>
-        <th>Motorista</th>
-        <th>Base</th>
-        <th>Eff TKM/KM</th>
-        <th>Status</th>
-        <th class="metric">Áreas próx.</th>
-        <th class="metric">KM plan</th>
-        <th class="metric">Dist média</th>
-        <th>Decisão</th>
+        <th data-i18n="thDriver">Motorista</th>
+        <th data-i18n="thBase">Base</th>
+        <th data-i18n="thEff">Eff TKM/KM</th>
+        <th data-i18n="thStatus">Status</th>
+        <th class="metric" data-i18n="thNear">Áreas próx.</th>
+        <th class="metric" data-i18n="thKmPlan">KM plan</th>
+        <th class="metric" data-i18n="thAvgDist">Dist média</th>
+        <th data-i18n="thDecision">Decisão</th>
       </tr>
     </thead>
     <tbody>
-      <tr class="keep"><td class="driver-name">Axel Augusto Gentilini</td><td>Río Ceballos, Córdoba</td><td>0.594</td><td>Half Active</td><td class="metric">103</td><td class="metric">8.190</td><td class="metric">253 km</td><td><span class="pill pill-keep">Manter</span></td></tr>
-      <tr class="keep"><td class="driver-name">Mauricio Alejandro Gallero</td><td>Chivilcoy, Buenos Aires</td><td>0.502</td><td>Half Active</td><td class="metric">101</td><td class="metric">7.058</td><td class="metric">276 km</td><td><span class="pill pill-keep">Manter</span></td></tr>
-      <tr class="keep"><td class="driver-name">Fernando Gabriel Andino Correa</td><td>Villa La Angostura, Neuquén</td><td>0.541</td><td>Half Active</td><td class="metric">47</td><td class="metric">6.453</td><td class="metric">400 km</td><td><span class="pill pill-keep">Manter</span></td></tr>
-      <tr class="keep"><td class="driver-name">Matías Daniel Moreira</td><td>Puerto Madryn, Chubut</td><td>—</td><td>Not Active</td><td class="metric">25</td><td class="metric">4.177</td><td class="metric">561 km</td><td><span class="pill pill-warn">Manter c/ ressalva</span></td></tr>
-      <tr class="keep"><td class="driver-name">Guillermo Amado Juarez</td><td>Jáchal, San Juan</td><td>0.521</td><td>Half Active</td><td class="metric">26</td><td class="metric">3.846</td><td class="metric">277 km</td><td><span class="pill pill-keep">Manter</span></td></tr>
-      <tr class="drop"><td class="driver-name">Mauro Leandro Canepa</td><td>Formosa</td><td>—</td><td>Not Active</td><td class="metric">18</td><td class="metric">828</td><td class="metric">507 km</td><td><span class="pill pill-drop">Dispensar</span></td></tr>
-      <tr class="drop"><td class="driver-name">Leandro Martín Andreoli</td><td>La Matanza, BsAs Metro</td><td>0.364</td><td>Half Active</td><td class="metric">7</td><td class="metric">284</td><td class="metric">461 km</td><td><span class="pill pill-drop">Dispensar</span></td></tr>
+      <tr class="keep"><td class="driver-name">Axel Augusto Gentilini</td><td>Río Ceballos, Córdoba</td><td>0.594</td><td>Half Active</td><td class="metric">103</td><td class="metric" data-num="8190">8.190</td><td class="metric">253 km</td><td><span class="pill pill-keep" data-i18n="pillKeep">Manter</span></td></tr>
+      <tr class="keep"><td class="driver-name">Mauricio Alejandro Gallero</td><td>Chivilcoy, Buenos Aires</td><td>0.502</td><td>Half Active</td><td class="metric">101</td><td class="metric" data-num="7058">7.058</td><td class="metric">276 km</td><td><span class="pill pill-keep" data-i18n="pillKeep">Manter</span></td></tr>
+      <tr class="keep"><td class="driver-name">Fernando Gabriel Andino Correa</td><td>Villa La Angostura, Neuquén</td><td>0.541</td><td>Half Active</td><td class="metric">47</td><td class="metric" data-num="6453">6.453</td><td class="metric">400 km</td><td><span class="pill pill-keep" data-i18n="pillKeep">Manter</span></td></tr>
+      <tr class="keep"><td class="driver-name">Matías Daniel Moreira</td><td>Puerto Madryn, Chubut</td><td>—</td><td>Not Active</td><td class="metric">25</td><td class="metric" data-num="4177">4.177</td><td class="metric">561 km</td><td><span class="pill pill-warn" data-i18n="pillWarn">Manter c/ ressalva</span></td></tr>
+      <tr class="keep"><td class="driver-name">Guillermo Amado Juarez</td><td>Jáchal, San Juan</td><td>0.521</td><td>Half Active</td><td class="metric">26</td><td class="metric" data-num="3846">3.846</td><td class="metric">277 km</td><td><span class="pill pill-keep" data-i18n="pillKeep">Manter</span></td></tr>
+      <tr class="drop"><td class="driver-name">Mauro Leandro Canepa</td><td>Formosa</td><td>—</td><td>Not Active</td><td class="metric">18</td><td class="metric">828</td><td class="metric">507 km</td><td><span class="pill pill-drop" data-i18n="pillDrop">Dispensar</span></td></tr>
+      <tr class="drop"><td class="driver-name">Leandro Martín Andreoli</td><td>La Matanza, BsAs Metro</td><td>0.364</td><td>Half Active</td><td class="metric">7</td><td class="metric">284</td><td class="metric">461 km</td><td><span class="pill pill-drop" data-i18n="pillDrop">Dispensar</span></td></tr>
     </tbody>
   </table>
 
   <!-- Mapa -->
   <div class="map-section">
-    <h3>Distribuição geográfica</h3>
+    <h3 data-i18n="mapTitle">Distribuição geográfica</h3>
     <div id="map"></div>
     <div class="map-legend">
-      <div><span class="legend-dot" style="background:#16A34A;"></span> Motorista mantido</div>
-      <div><span class="legend-dot" style="background:#B91C1C;"></span> Motorista a dispensar</div>
-      <div><span class="legend-dot" style="background:#4A9FE0;"></span> Contratação sugerida</div>
-      <div><span class="legend-x">×</span> Área pendente</div>
+      <div><span class="legend-dot" style="background:#16A34A;"></span> <span data-i18n="legendKeep">Motorista mantido</span></div>
+      <div><span class="legend-dot" style="background:#B91C1C;"></span> <span data-i18n="legendDrop">Motorista a dispensar</span></div>
+      <div><span class="legend-dot" style="background:#4A9FE0;"></span> <span data-i18n="legendHire">Contratação sugerida</span></div>
+      <div><span class="legend-x">×</span> <span data-i18n="legendPending">Área pendente</span></div>
     </div>
   </div>
 
   <!-- Seção 2: Dispensar -->
-  <h2><span class="h-num">2</span>Drivers recomendados para dispensa</h2>
+  <h2><span class="h-num">2</span><span data-i18n="s2Title">Drivers recomendados para dispensa</span></h2>
 
   <div class="driver-card drop">
     <div class="driver-card-head">
       <div>
         <div class="driver-card-name">Leandro Martín Andreoli</div>
-        <div class="driver-card-sub">La Matanza, Buenos Aires Metropolitano</div>
+        <div class="driver-card-sub" data-i18n="subLeandro">La Matanza, Buenos Aires Metropolitano</div>
       </div>
-      <span class="pill pill-drop">Dispensar</span>
+      <span class="pill pill-drop" data-i18n="pillDrop">Dispensar</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li><strong>Pior eficiência da equipe argentina:</strong> 0.364 TKM/KM (30% abaixo da média dos demais). Significa que para cada km dirigido, apenas 0.36 km viram mapeamento de target — deslocamento improdutivo é alto.</li>
       <li><strong>Cobertura quase nula:</strong> apenas 7 áreas pendentes com ele como mais próximo, totalizando 284 km — menos de 1% do scope da Argentina.</li>
       <li><strong>Sobreposição com Mauricio:</strong> ambos cobrem Buenos Aires província. Mauricio (Chivilcoy) cobre 101 áreas / 7.058 km na mesma região com eficiência superior (0.502).</li>
       <li><strong>Distância média elevada:</strong> 461 km da casa até as áreas — sintoma de morar em zona urbana com poucas pendências locais (BsAs metro tem alta densidade já mapeada).</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li><strong>Peor eficiencia del equipo argentino:</strong> 0.364 TKM/KM (30% por debajo del promedio de los demás). Significa que por cada km conducido, solo 0.36 km se convierten en mapeo de target — el desplazamiento improductivo es alto.</li>
+      <li><strong>Cobertura casi nula:</strong> solo 7 áreas pendientes lo tienen como el más cercano, con un total de 284 km — menos del 1% del scope de Argentina.</li>
+      <li><strong>Superposición con Mauricio:</strong> ambos cubren la provincia de Buenos Aires. Mauricio (Chivilcoy) cubre 101 áreas / 7.058 km en la misma región con mejor eficiencia (0.502).</li>
+      <li><strong>Distancia media elevada:</strong> 461 km desde su casa hasta las áreas — síntoma de vivir en una zona urbana con pocas pendientes locales (el AMBA tiene alta densidad ya mapeada).</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li><strong>Lowest efficiency on the Argentina team:</strong> 0.364 TKM/KM (30% below the average of the others). For every km driven, only 0.36 km turns into target mapping — unproductive driving is high.</li>
+      <li><strong>Almost no coverage:</strong> only 7 pending areas have him as the closest driver, totaling 284 km — less than 1% of Argentina’s scope.</li>
+      <li><strong>Overlap with Mauricio:</strong> both cover Buenos Aires province. Mauricio (Chivilcoy) covers 101 areas / 7,058 km in the same region with better efficiency (0.502).</li>
+      <li><strong>High average distance:</strong> 461 km from home to the areas — a sign of living in an urban area with few local pending areas (metro Buenos Aires is dense and already mapped).</li>
     </ul>
   </div>
 
@@ -558,33 +607,59 @@
         <div class="driver-card-name">Mauro Leandro Canepa</div>
         <div class="driver-card-sub">Formosa</div>
       </div>
-      <span class="pill pill-drop">Dispensar</span>
+      <span class="pill pill-drop" data-i18n="pillDrop">Dispensar</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li><strong>Status "Not Active":</strong> sem eficiência computada. Último check-in há ~5 dias.</li>
       <li><strong>Região com pouquíssimo scope restante:</strong> Formosa (0 km), Salta (47 km), Chaco (136 km), Santiago del Estero (369 km), Misiones (591 km). Total norte ~1.143 km — não justifica driver dedicado.</li>
       <li><strong>Áreas atribuídas distantes:</strong> média 507 km da casa. Estaria viajando muito para entregar pouco.</li>
       <li><strong>11 das suas áreas são "órfãs"</strong> (>500 km do mais próximo) — região mal coberta de qualquer forma, demanda contratação local em vez de driver remoto.</li>
     </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li><strong>Estado "Not Active":</strong> sin eficiencia calculada. Último check-in hace ~5 días.</li>
+      <li><strong>Región con muy poco scope restante:</strong> Formosa (0 km), Salta (47 km), Chaco (136 km), Santiago del Estero (369 km), Misiones (591 km). Total norte ~1.143 km — no justifica un conductor dedicado.</li>
+      <li><strong>Áreas asignadas lejanas:</strong> promedio de 507 km desde su casa. Estaría viajando mucho para entregar poco.</li>
+      <li><strong>11 de sus áreas son "huérfanas"</strong> (&gt;500 km del más cercano) — región mal cubierta de todos modos; requiere una contratación local en lugar de un conductor remoto.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li><strong>Status "Not Active":</strong> no efficiency computed. Last check-in ~5 days ago.</li>
+      <li><strong>Region with very little scope left:</strong> Formosa (0 km), Salta (47 km), Chaco (136 km), Santiago del Estero (369 km), Misiones (591 km). Northern total ~1,143 km — not enough to justify a dedicated driver.</li>
+      <li><strong>Assigned areas are far away:</strong> 507 km from home on average. He would be traveling a lot to deliver little.</li>
+      <li><strong>11 of his areas are "orphaned"</strong> (&gt;500 km from the nearest driver) — the region is poorly covered either way and calls for a local hire rather than a remote driver.</li>
+    </ul>
   </div>
 
   <!-- Seção 3: Manter -->
-  <h2><span class="h-num">3</span>Drivers a manter</h2>
+  <h2><span class="h-num">3</span><span data-i18n="s3Title">Drivers a manter</span></h2>
 
   <div class="driver-card keep">
     <div class="driver-card-head">
       <div>
-        <div class="driver-card-name">Axel Augusto Gentilini <span class="pill pill-hotel" style="margin-left:8px;">Hotel sugerido</span></div>
-        <div class="driver-card-sub">Río Ceballos, Córdoba · Top performer</div>
+        <div class="driver-card-name">Axel Augusto Gentilini <span class="pill pill-hotel" style="margin-left:8px;" data-i18n="pillHotel">Hotel sugerido</span></div>
+        <div class="driver-card-sub" data-i18n="subAxel">Río Ceballos, Córdoba · Top performer</div>
       </div>
-      <span class="pill pill-keep">Manter</span>
+      <span class="pill pill-keep" data-i18n="pillKeep">Manter</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li>Maior eficiência da equipe: <strong>0.594</strong> TKM/KM.</li>
       <li>Cobre 103 áreas / 8.190 km de plan — o maior volume entre os drivers.</li>
       <li>Posicionado em Córdoba, região com maior densidade de pendências (4.609 km Córdoba + 4.081 km Santa Fe próximas).</li>
       <li>Distância média 253 km, a menor entre os mantidos.</li>
       <li><strong>Modo hotel justificável</strong> em deslocamentos &gt; 300 km para leste de Santa Fe — o retorno por km mapeado é o maior, e cada noite de hotel paga pelo tempo poupado.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li>Mayor eficiencia del equipo: <strong>0.594</strong> TKM/KM.</li>
+      <li>Cubre 103 áreas / 8.190 km de plan — el mayor volumen entre los conductores.</li>
+      <li>Ubicado en Córdoba, la región con mayor densidad de pendientes (4.609 km en Córdoba + 4.081 km en Santa Fe, cercanos).</li>
+      <li>Distancia media de 253 km, la menor entre los que se mantienen.</li>
+      <li><strong>Modo hotel justificable</strong> en desplazamientos de &gt; 300 km hacia el este de Santa Fe — el retorno por km mapeado es el mayor, y cada noche de hotel se paga con el tiempo ahorrado.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li>Highest efficiency on the team: <strong>0.594</strong> TKM/KM.</li>
+      <li>Covers 103 areas / 8,190 planned km — the largest volume of any driver.</li>
+      <li>Based in Córdoba, the region with the highest density of pending areas (4,609 km in Córdoba + 4,081 km in nearby Santa Fe).</li>
+      <li>Average distance of 253 km, the lowest among the drivers being kept.</li>
+      <li><strong>Hotel mode is justified</strong> for trips of &gt; 300 km to the east of Santa Fe — the return per mapped km is the highest, and each hotel night pays for itself in time saved.</li>
     </ul>
   </div>
 
@@ -594,29 +669,53 @@
         <div class="driver-card-name">Mauricio Alejandro Gallero</div>
         <div class="driver-card-sub">Chivilcoy, Buenos Aires</div>
       </div>
-      <span class="pill pill-keep">Manter</span>
+      <span class="pill pill-keep" data-i18n="pillKeep">Manter</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li>Eficiência sólida: 0.502 TKM/KM.</li>
       <li>Cobre 101 áreas / 7.058 km — segundo maior volume.</li>
       <li>Posição estratégica em Chivilcoy permite cobrir Buenos Aires + La Pampa + Santa Fe sem hotel.</li>
       <li>Distância média 276 km — adequada para operação diária.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li>Eficiencia sólida: 0.502 TKM/KM.</li>
+      <li>Cubre 101 áreas / 7.058 km — el segundo mayor volumen.</li>
+      <li>Su ubicación estratégica en Chivilcoy le permite cubrir Buenos Aires + La Pampa + Santa Fe sin hotel.</li>
+      <li>Distancia media de 276 km — adecuada para la operación diaria.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li>Solid efficiency: 0.502 TKM/KM.</li>
+      <li>Covers 101 areas / 7,058 km — the second-largest volume.</li>
+      <li>His strategic location in Chivilcoy lets him cover Buenos Aires + La Pampa + Santa Fe without a hotel.</li>
+      <li>Average distance of 276 km — fine for day-to-day operations.</li>
     </ul>
   </div>
 
   <div class="driver-card keep">
     <div class="driver-card-head">
       <div>
-        <div class="driver-card-name">Fernando Gabriel Andino Correa <span class="pill pill-hotel" style="margin-left:8px;">Hotel sugerido</span></div>
-        <div class="driver-card-sub">Villa La Angostura, Neuquén · Patagônia Norte</div>
+        <div class="driver-card-name">Fernando Gabriel Andino Correa <span class="pill pill-hotel" style="margin-left:8px;" data-i18n="pillHotel">Hotel sugerido</span></div>
+        <div class="driver-card-sub" data-i18n="subFernando">Villa La Angostura, Neuquén · Patagônia Norte</div>
       </div>
-      <span class="pill pill-keep">Manter</span>
+      <span class="pill pill-keep" data-i18n="pillKeep">Manter</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li>Eficiência 0.541 TKM/KM.</li>
       <li>Único motorista cobrindo Neuquén/Río Negro — 7.283 km de scope exclusivo nessa região.</li>
       <li>Distância média 400 km (alta, mas necessária pela geografia patagônica).</li>
       <li><strong>Modo hotel obrigatório</strong> para Tierra del Fuego (1.146 km de scope a &gt;1.000 km da casa). Sem hotel, viagem ida-e-volta consome combustível e dias sem produção.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li>Eficiencia 0.541 TKM/KM.</li>
+      <li>Único conductor que cubre Neuquén/Río Negro — 7.283 km de scope exclusivo en esa región.</li>
+      <li>Distancia media de 400 km (alta, pero necesaria por la geografía patagónica).</li>
+      <li><strong>Modo hotel obligatorio</strong> para Tierra del Fuego (1.146 km de scope a &gt;1.000 km de su casa). Sin hotel, el viaje de ida y vuelta consume combustible y días sin producción.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li>Efficiency 0.541 TKM/KM.</li>
+      <li>The only driver covering Neuquén/Río Negro — 7,283 km of scope exclusive to that region.</li>
+      <li>Average distance of 400 km (high, but unavoidable given Patagonian geography).</li>
+      <li><strong>Hotel mode is mandatory</strong> for Tierra del Fuego (1,146 km of scope &gt;1,000 km from his home). Without a hotel, the round trip burns fuel and days with no production.</li>
     </ul>
   </div>
 
@@ -626,12 +725,22 @@
         <div class="driver-card-name">Guillermo Amado Juarez</div>
         <div class="driver-card-sub">Jáchal, San Juan · Cuyo</div>
       </div>
-      <span class="pill pill-keep">Manter</span>
+      <span class="pill pill-keep" data-i18n="pillKeep">Manter</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li>Eficiência 0.521 TKM/KM.</li>
       <li>Único no Cuyo — San Juan + Mendoza + La Rioja somam 4.454 km de scope exclusivo.</li>
       <li>Distância média 277 km — bom, mas Mendoza (2.696 km) puxa pra cima a média e merece reforço (ver Seção 4).</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li>Eficiencia 0.521 TKM/KM.</li>
+      <li>Único en Cuyo — San Juan + Mendoza + La Rioja suman 4.454 km de scope exclusivo.</li>
+      <li>Distancia media de 277 km — buena, pero Mendoza (2.696 km) eleva el promedio y merece refuerzo (ver Sección 4).</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li>Efficiency 0.521 TKM/KM.</li>
+      <li>The only driver in Cuyo — San Juan + Mendoza + La Rioja add up to 4,454 km of exclusive scope.</li>
+      <li>Average distance of 277 km — good, but Mendoza (2,696 km) pushes the average up and deserves reinforcement (see Section 4).</li>
     </ul>
   </div>
 
@@ -639,71 +748,105 @@
     <div class="driver-card-head">
       <div>
         <div class="driver-card-name">Matías Daniel Moreira</div>
-        <div class="driver-card-sub">Puerto Madryn, Chubut · Patagônia Sul</div>
+        <div class="driver-card-sub" data-i18n="subMatias">Puerto Madryn, Chubut · Patagônia Sul</div>
       </div>
-      <span class="pill pill-warn">Manter c/ ressalva</span>
+      <span class="pill pill-warn" data-i18n="pillWarn">Manter c/ ressalva</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li>Status atual "Not Active" — investigar motivo antes de qualquer ação (férias, problema de carro, etc).</li>
       <li><strong>Único motorista no sul:</strong> Chubut + Tierra del Fuego têm 1.842 km de scope que ficaria órfão sem ele.</li>
       <li>Próximo driver (Fernando, em Villa La Angostura) está a ~700 km — substituí-lo significaria contratar alguém local ou aceitar perda de cobertura.</li>
       <li><strong>Recomendação:</strong> conversa de reativação. Se não for possível, contratar substituto em Comodoro Rivadavia ou Río Gallegos.</li>
     </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li>Estado actual "Not Active" — investigar el motivo antes de cualquier acción (vacaciones, problema con el auto, etc.).</li>
+      <li><strong>Único conductor en el sur:</strong> Chubut + Tierra del Fuego tienen 1.842 km de scope que quedarían huérfanos sin él.</li>
+      <li>El conductor más cercano (Fernando, en Villa La Angostura) está a ~700 km — reemplazarlo implicaría contratar a alguien local o aceptar una pérdida de cobertura.</li>
+      <li><strong>Recomendación:</strong> conversación de reactivación. Si no es posible, contratar un reemplazo en Comodoro Rivadavia o Río Gallegos.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li>Current status "Not Active" — find out why before taking any action (vacation, car trouble, etc.).</li>
+      <li><strong>The only driver in the south:</strong> Chubut + Tierra del Fuego have 1,842 km of scope that would be orphaned without him.</li>
+      <li>The next closest driver (Fernando, in Villa La Angostura) is ~700 km away — replacing him would mean hiring someone local or accepting a loss of coverage.</li>
+      <li><strong>Recommendation:</strong> have a reactivation conversation. If that isn’t possible, hire a replacement in Comodoro Rivadavia or Río Gallegos.</li>
+    </ul>
   </div>
 
   <!-- Seção 4: Contratar -->
-  <h2><span class="h-num">4</span>Contratações sugeridas</h2>
-  <p>29 áreas pendentes estão a mais de 500 km do driver mais próximo (3.155 km de scope órfão). Duas contratações estratégicas resolveriam a maior parte do gap:</p>
+  <h2><span class="h-num">4</span><span data-i18n="s4Title">Contratações sugeridas</span></h2>
+  <p data-lang-block="pt">29 áreas pendentes estão a mais de 500 km do driver mais próximo (3.155 km de scope órfão). Duas contratações estratégicas resolveriam a maior parte do gap:</p>
+  <p data-lang-block="es">29 áreas pendientes están a más de 500 km del conductor más cercano (3.155 km de scope huérfano). Dos contrataciones estratégicas resolverían la mayor parte del gap:</p>
+  <p data-lang-block="en">29 pending areas are more than 500 km from the nearest driver (3,155 km of orphaned scope). Two strategic hires would close most of the gap:</p>
 
   <div class="driver-card">
     <div class="driver-card-head">
       <div>
-        <div class="driver-card-name">Mendoza (capital) — 1 motorista</div>
-        <div class="driver-card-sub">Aliviar carga do Guillermo (Jáchal)</div>
+        <div class="driver-card-name" data-i18n="hireMendozaTitle">Mendoza (capital) — 1 motorista</div>
+        <div class="driver-card-sub" data-i18n="hireMendozaSub">Aliviar carga do Guillermo (Jáchal)</div>
       </div>
-      <span class="pill pill-hire">Contratar</span>
+      <span class="pill pill-hire" data-i18n="pillHire">Contratar</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li><strong>Scope coberto:</strong> Mendoza (22 áreas / 2.696 km) + San Luis (8 áreas / 1.578 km) = 30 áreas / 4.274 km.</li>
       <li>Hoje Guillermo cobre essa região de Jáchal (~250 km de Mendoza centro). Driver local reduz tempo de deslocamento e libera Guillermo para San Juan + La Rioja.</li>
       <li>Mendoza é cidade grande, recrutamento mais fácil que regiões remotas.</li>
     </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li><strong>Scope cubierto:</strong> Mendoza (22 áreas / 2.696 km) + San Luis (8 áreas / 1.578 km) = 30 áreas / 4.274 km.</li>
+      <li>Hoy Guillermo cubre esa región desde Jáchal (~250 km del centro de Mendoza). Un conductor local reduce el tiempo de desplazamiento y libera a Guillermo para San Juan + La Rioja.</li>
+      <li>Mendoza es una ciudad grande; el reclutamiento es más fácil que en regiones remotas.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li><strong>Scope covered:</strong> Mendoza (22 areas / 2,696 km) + San Luis (8 areas / 1,578 km) = 30 areas / 4,274 km.</li>
+      <li>Today Guillermo covers this region from Jáchal (~250 km from downtown Mendoza). A local driver cuts travel time and frees Guillermo up for San Juan + La Rioja.</li>
+      <li>Mendoza is a big city, so recruiting is easier than in remote regions.</li>
+    </ul>
   </div>
 
   <div class="driver-card">
     <div class="driver-card-head">
       <div>
-        <div class="driver-card-name">Posadas / Corrientes — 1 motorista</div>
-        <div class="driver-card-sub">Substituir Mauro com posicionamento melhor</div>
+        <div class="driver-card-name" data-i18n="hirePosadasTitle">Posadas / Corrientes — 1 motorista</div>
+        <div class="driver-card-sub" data-i18n="hirePosadasSub">Substituir Mauro com posicionamento melhor</div>
       </div>
-      <span class="pill pill-hire">Contratar</span>
+      <span class="pill pill-hire" data-i18n="pillHire">Contratar</span>
     </div>
-    <ul class="driver-card-reasons">
+    <ul class="driver-card-reasons" data-lang-block="pt">
       <li><strong>Scope coberto:</strong> Misiones (9 áreas / 591 km) + Corrientes (2 áreas / 78 km) + Entre Ríos (6 áreas / 235 km) + Chaco (3 áreas / 136 km) = 20 áreas / 1.040 km.</li>
       <li>Posicionamento em Posadas centraliza o nordeste e norte, atendendo regiões que hoje ficam órfãs (Mauro em Formosa está fora de eixo).</li>
       <li>Conjunto de scope é moderado, então pode ser um <strong>motorista part-time</strong> compartilhando carga com Mauricio.</li>
     </ul>
+    <ul class="driver-card-reasons" data-lang-block="es">
+      <li><strong>Scope cubierto:</strong> Misiones (9 áreas / 591 km) + Corrientes (2 áreas / 78 km) + Entre Ríos (6 áreas / 235 km) + Chaco (3 áreas / 136 km) = 20 áreas / 1.040 km.</li>
+      <li>Ubicarse en Posadas centraliza el noreste y el norte, atendiendo regiones que hoy quedan huérfanas (Mauro, en Formosa, está fuera de eje).</li>
+      <li>El volumen de scope es moderado, así que puede ser un <strong>conductor part-time</strong> que comparta la carga con Mauricio.</li>
+    </ul>
+    <ul class="driver-card-reasons" data-lang-block="en">
+      <li><strong>Scope covered:</strong> Misiones (9 areas / 591 km) + Corrientes (2 areas / 78 km) + Entre Ríos (6 areas / 235 km) + Chaco (3 areas / 136 km) = 20 areas / 1,040 km.</li>
+      <li>Being based in Posadas centralizes the northeast and north, serving regions that are orphaned today (Mauro, in Formosa, is off-axis).</li>
+      <li>The scope is moderate, so this could be a <strong>part-time driver</strong> sharing the load with Mauricio.</li>
+    </ul>
   </div>
 
   <!-- Seção 5: Saldo da operação -->
-  <h2><span class="h-num">5</span>Saldo da operação</h2>
+  <h2><span class="h-num">5</span><span data-i18n="s5Title">Saldo da operação</span></h2>
   <table>
     <thead>
-      <tr><th>Item</th><th class="metric">Antes</th><th class="metric">Depois</th><th>Comentário</th></tr>
+      <tr><th data-i18n="thItem">Item</th><th class="metric" data-i18n="thBefore">Antes</th><th class="metric" data-i18n="thAfter">Depois</th><th data-i18n="thComment">Comentário</th></tr>
     </thead>
     <tbody>
-      <tr><td>Motoristas ativos</td><td class="metric">7</td><td class="metric">7</td><td>−2 (Leandro, Mauro) + 2 (Mendoza, Posadas)</td></tr>
-      <tr><td>Veículos da frota</td><td class="metric">9</td><td class="metric">9</td><td>2 carros disponíveis hoje → realocar pros novos</td></tr>
-      <tr><td>Áreas órfãs (&gt;500 km)</td><td class="metric">29</td><td class="metric">~8</td><td>Mendoza + Posadas resolvem ~21 órfãs</td></tr>
-      <tr><td>Distância média ponderada</td><td class="metric">~340 km</td><td class="metric">~270 km</td><td>Menos tempo no carro, mais tempo mapeando</td></tr>
-      <tr><td>Eficiência média da equipe</td><td class="metric">0.504</td><td class="metric">~0.53+</td><td>Sai o pior (Leandro 0.364) → puxa média pra cima</td></tr>
+      <tr><td data-i18n="rowDrivers">Motoristas ativos</td><td class="metric">7</td><td class="metric">7</td><td>−2 (Leandro, Mauro) + 2 (Mendoza, Posadas)</td></tr>
+      <tr><td data-i18n="rowFleet">Veículos da frota</td><td class="metric">9</td><td class="metric">9</td><td data-i18n="rowFleetNote">2 carros disponíveis hoje → realocar pros novos</td></tr>
+      <tr><td data-i18n="rowOrphans">Áreas órfãs (&gt;500 km)</td><td class="metric">29</td><td class="metric">~8</td><td data-i18n="rowOrphansNote">Mendoza + Posadas resolvem ~21 órfãs</td></tr>
+      <tr><td data-i18n="rowDist">Distância média ponderada</td><td class="metric">~340 km</td><td class="metric">~270 km</td><td data-i18n="rowDistNote">Menos tempo no carro, mais tempo mapeando</td></tr>
+      <tr><td data-i18n="rowEff">Eficiência média da equipe</td><td class="metric">0.504</td><td class="metric">~0.53+</td><td data-i18n="rowEffNote">Sai o pior (Leandro 0.364) → puxa média pra cima</td></tr>
     </tbody>
   </table>
 
   <!-- Ressalvas -->
   <div class="caveat-box">
-    <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg>Ressalvas importantes</h3>
-    <ul>
+    <h3><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></svg><span data-i18n="caveatTitle">Ressalvas importantes</span></h3>
+    <ul data-lang-block="pt">
       <li><strong>Snapshot único:</strong> eficiência é histórica acumulada. Verifique evolução nos últimos 3-6 meses no <em>driver-profile.html</em> antes de decidir — performance pode ter variado.</li>
       <li><strong>Status "Not Active"</strong> pode ser temporário (férias, mech down, problema pessoal). Tenha conversa antes de demitir.</li>
       <li><strong>Distância é proxy</strong> de produtividade, não verdade absoluta. Conhecimento local de rotas, contatos e geografia tem valor não capturado nos números.</li>
@@ -711,10 +854,26 @@
       <li><strong>9 carros vs. 7 drivers atual:</strong> já existem 2 carros sobrando. Após troca, mantém o mesmo headcount mas com melhor distribuição. Considerar aluguel/leasing e multas de cancelamento se for reduzir frota.</li>
       <li>Esta análise considera <strong>apenas dados de mapeamento e localização</strong>. Fatores de RH, contratuais e relacionais devem ser avaliados em paralelo.</li>
     </ul>
+    <ul data-lang-block="es">
+      <li><strong>Foto de un único momento:</strong> la eficiencia es histórica acumulada. Revisa la evolución de los últimos 3-6 meses en <em>driver-profile.html</em> antes de decidir — el desempeño puede haber variado.</li>
+      <li><strong>El estado "Not Active"</strong> puede ser temporal (vacaciones, mech down, problema personal). Conversa con el conductor antes de despedirlo.</li>
+      <li><strong>La distancia es un proxy</strong> de productividad, no una verdad absoluta. El conocimiento local de rutas, contactos y geografía tiene un valor que los números no capturan.</li>
+      <li><strong>El costo laboral de un despido</strong> en Argentina es alto (indemnización). Cálculo de payback: comparar el costo de la indemnización vs. el ahorro mensual proyectado.</li>
+      <li><strong>9 autos vs. 7 conductores actuales:</strong> ya sobran 2 autos. Tras el cambio, se mantiene el mismo headcount pero con mejor distribución. Considerar alquiler/leasing y penalidades por cancelación si se reduce la flota.</li>
+      <li>Este análisis considera <strong>solo datos de mapeo y ubicación</strong>. Los factores de RR. HH., contractuales y relacionales deben evaluarse en paralelo.</li>
+    </ul>
+    <ul data-lang-block="en">
+      <li><strong>Single snapshot:</strong> efficiency is cumulative and historical. Check the trend over the last 3-6 months in <em>driver-profile.html</em> before deciding — performance may have changed.</li>
+      <li><strong>"Not Active" status</strong> may be temporary (vacation, mech down, personal issue). Talk with the driver before letting anyone go.</li>
+      <li><strong>Distance is a proxy</strong> for productivity, not absolute truth. Local knowledge of routes, contacts and geography has value the numbers don’t capture.</li>
+      <li><strong>Severance costs</strong> in Argentina are high (indemnización). Payback calculation: compare severance payments vs. projected monthly savings.</li>
+      <li><strong>9 cars vs. 7 current drivers:</strong> there are already 2 spare cars. After the swap, headcount stays the same but with better distribution. Factor in rental/leasing and cancellation fees if the fleet is reduced.</li>
+      <li>This analysis considers <strong>only mapping and location data</strong>. HR, contractual and relationship factors should be assessed in parallel.</li>
+    </ul>
   </div>
 
   <p style="margin-top:32px;text-align:center;font-size:11px;color:var(--c-text-muted);">
-    Aceolution do Brasil · Plataforma interna · Gerado automaticamente em <span id="footer-date">—</span>
+    Aceolution do Brasil · <span data-i18n="footerGen">Plataforma interna · Gerado automaticamente em</span> <span id="footer-date">—</span>
   </p>
 
 </div>
@@ -723,14 +882,245 @@
 <script>
 
 // =================================================================
+// Idioma (PT/ES/EN) — escolha compartilhada em localStorage 'latam.lang'.
+// Textos curtos: I18N + data-i18n. Textos longos: blocos data-lang-block no HTML,
+// mostrados pelo CSS conforme o <html lang> (que o setLang troca).
+// =================================================================
+const I18N = {
+  pt: {
+    docTitle: 'Otimização Argentina — Relatório · Aceolution LATAM',
+    loginTitle: 'Relatório Confidencial',
+    loginSub: 'Análise de otimização de equipe',
+    langLabel: 'Idioma',
+    statusLoading: 'Carregando mapa...',
+    statusReady: 'Pronto pra imprimir',
+    printBtn: 'Imprimir / Salvar PDF',
+    coverEyebrow: 'Aceolution LATAM · Análise interna',
+    coverTitle: 'Otimização da equipe Argentina',
+    coverSub: 'Cobertura geográfica, eficiência operacional e recomendações de headcount',
+    execTitle: 'Resumo executivo',
+    s1Title: 'Equipe atual e cobertura',
+    thDriver: 'Motorista',
+    thBase: 'Base',
+    thEff: 'Eff TKM/KM',
+    thStatus: 'Status',
+    thNear: 'Áreas próx.',
+    thKmPlan: 'KM plan',
+    thAvgDist: 'Dist média',
+    thDecision: 'Decisão',
+    pillKeep: 'Manter',
+    pillWarn: 'Manter c/ ressalva',
+    pillDrop: 'Dispensar',
+    pillHotel: 'Hotel sugerido',
+    pillHire: 'Contratar',
+    mapTitle: 'Distribuição geográfica',
+    legendKeep: 'Motorista mantido',
+    legendDrop: 'Motorista a dispensar',
+    legendHire: 'Contratação sugerida',
+    legendPending: 'Área pendente',
+    hireTip: 'Contratar: ',
+    s2Title: 'Drivers recomendados para dispensa',
+    subLeandro: 'La Matanza, Buenos Aires Metropolitano',
+    s3Title: 'Drivers a manter',
+    subAxel: 'Río Ceballos, Córdoba · Top performer',
+    subFernando: 'Villa La Angostura, Neuquén · Patagônia Norte',
+    subMatias: 'Puerto Madryn, Chubut · Patagônia Sul',
+    s4Title: 'Contratações sugeridas',
+    hireMendozaTitle: 'Mendoza (capital) — 1 motorista',
+    hireMendozaSub: 'Aliviar carga do Guillermo (Jáchal)',
+    hirePosadasTitle: 'Posadas / Corrientes — 1 motorista',
+    hirePosadasSub: 'Substituir Mauro com posicionamento melhor',
+    s5Title: 'Saldo da operação',
+    thItem: 'Item',
+    thBefore: 'Antes',
+    thAfter: 'Depois',
+    thComment: 'Comentário',
+    rowDrivers: 'Motoristas ativos',
+    rowFleet: 'Veículos da frota',
+    rowFleetNote: '2 carros disponíveis hoje → realocar pros novos',
+    rowOrphans: 'Áreas órfãs (>500 km)',
+    rowOrphansNote: 'Mendoza + Posadas resolvem ~21 órfãs',
+    rowDist: 'Distância média ponderada',
+    rowDistNote: 'Menos tempo no carro, mais tempo mapeando',
+    rowEff: 'Eficiência média da equipe',
+    rowEffNote: 'Sai o pior (Leandro 0.364) → puxa média pra cima',
+    caveatTitle: 'Ressalvas importantes',
+    footerGen: 'Plataforma interna · Gerado automaticamente em',
+  },
+  es: {
+    docTitle: 'Optimización Argentina — Informe · Aceolution LATAM',
+    loginTitle: 'Informe confidencial',
+    loginSub: 'Análisis de optimización del equipo',
+    langLabel: 'Idioma',
+    statusLoading: 'Cargando mapa...',
+    statusReady: 'Listo para imprimir',
+    printBtn: 'Imprimir / Guardar PDF',
+    coverEyebrow: 'Aceolution LATAM · Análisis interno',
+    coverTitle: 'Optimización del equipo de Argentina',
+    coverSub: 'Cobertura geográfica, eficiencia operativa y recomendaciones de headcount',
+    execTitle: 'Resumen ejecutivo',
+    s1Title: 'Equipo actual y cobertura',
+    thDriver: 'Conductor',
+    thBase: 'Base',
+    thEff: 'Efic. TKM/KM',
+    thStatus: 'Estado',
+    thNear: 'Áreas cerc.',
+    thKmPlan: 'KM plan',
+    thAvgDist: 'Dist. media',
+    thDecision: 'Decisión',
+    pillKeep: 'Mantener',
+    pillWarn: 'Mantener con reservas',
+    pillDrop: 'Desvincular',
+    pillHotel: 'Hotel sugerido',
+    pillHire: 'Contratar',
+    mapTitle: 'Distribución geográfica',
+    legendKeep: 'Conductor que se mantiene',
+    legendDrop: 'Conductor a desvincular',
+    legendHire: 'Contratación sugerida',
+    legendPending: 'Área pendiente',
+    hireTip: 'Contratar: ',
+    s2Title: 'Conductores recomendados para desvincular',
+    subLeandro: 'La Matanza, Área Metropolitana de Buenos Aires',
+    s3Title: 'Conductores a mantener',
+    subAxel: 'Río Ceballos, Córdoba · Mejor desempeño',
+    subFernando: 'Villa La Angostura, Neuquén · Patagonia Norte',
+    subMatias: 'Puerto Madryn, Chubut · Patagonia Sur',
+    s4Title: 'Contrataciones sugeridas',
+    hireMendozaTitle: 'Mendoza (capital) — 1 conductor',
+    hireMendozaSub: 'Aliviar la carga de Guillermo (Jáchal)',
+    hirePosadasTitle: 'Posadas / Corrientes — 1 conductor',
+    hirePosadasSub: 'Reemplazar a Mauro con una mejor ubicación',
+    s5Title: 'Balance de la operación',
+    thItem: 'Ítem',
+    thBefore: 'Antes',
+    thAfter: 'Después',
+    thComment: 'Comentario',
+    rowDrivers: 'Conductores activos',
+    rowFleet: 'Vehículos de la flota',
+    rowFleetNote: '2 autos disponibles hoy → reasignarlos a los nuevos',
+    rowOrphans: 'Áreas huérfanas (>500 km)',
+    rowOrphansNote: 'Mendoza + Posadas resuelven ~21 huérfanas',
+    rowDist: 'Distancia media ponderada',
+    rowDistNote: 'Menos tiempo en el auto, más tiempo mapeando',
+    rowEff: 'Eficiencia media del equipo',
+    rowEffNote: 'Sale el peor (Leandro 0.364) → sube el promedio',
+    caveatTitle: 'Salvedades importantes',
+    footerGen: 'Plataforma interna · Generado automáticamente el',
+  },
+  en: {
+    docTitle: 'Argentina Optimization — Report · Aceolution LATAM',
+    loginTitle: 'Confidential Report',
+    loginSub: 'Team optimization analysis',
+    langLabel: 'Language',
+    statusLoading: 'Loading map...',
+    statusReady: 'Ready to print',
+    printBtn: 'Print / Save as PDF',
+    coverEyebrow: 'Aceolution LATAM · Internal analysis',
+    coverTitle: 'Argentina team optimization',
+    coverSub: 'Geographic coverage, operational efficiency and headcount recommendations',
+    execTitle: 'Executive summary',
+    s1Title: 'Current team and coverage',
+    thDriver: 'Driver',
+    thBase: 'Base',
+    thEff: 'Eff. TKM/KM',
+    thStatus: 'Status',
+    thNear: 'Nearby areas',
+    thKmPlan: 'Planned KM',
+    thAvgDist: 'Avg. distance',
+    thDecision: 'Decision',
+    pillKeep: 'Keep',
+    pillWarn: 'Keep, with caveat',
+    pillDrop: 'Let go',
+    pillHotel: 'Hotel suggested',
+    pillHire: 'Hire',
+    mapTitle: 'Geographic distribution',
+    legendKeep: 'Driver kept',
+    legendDrop: 'Driver to let go',
+    legendHire: 'Suggested hire',
+    legendPending: 'Pending area',
+    hireTip: 'Hire: ',
+    s2Title: 'Drivers recommended to let go',
+    subLeandro: 'La Matanza, Greater Buenos Aires',
+    s3Title: 'Drivers to keep',
+    subAxel: 'Río Ceballos, Córdoba · Top performer',
+    subFernando: 'Villa La Angostura, Neuquén · Northern Patagonia',
+    subMatias: 'Puerto Madryn, Chubut · Southern Patagonia',
+    s4Title: 'Suggested hires',
+    hireMendozaTitle: 'Mendoza (capital) — 1 driver',
+    hireMendozaSub: 'Take load off Guillermo (Jáchal)',
+    hirePosadasTitle: 'Posadas / Corrientes — 1 driver',
+    hirePosadasSub: 'Replace Mauro with a better-placed driver',
+    s5Title: 'Net effect on operations',
+    thItem: 'Item',
+    thBefore: 'Before',
+    thAfter: 'After',
+    thComment: 'Comment',
+    rowDrivers: 'Active drivers',
+    rowFleet: 'Fleet vehicles',
+    rowFleetNote: '2 cars available today → reassign them to the new hires',
+    rowOrphans: 'Orphaned areas (>500 km)',
+    rowOrphansNote: 'Mendoza + Posadas fix ~21 orphaned areas',
+    rowDist: 'Weighted average distance',
+    rowDistNote: 'Less time in the car, more time mapping',
+    rowEff: 'Team average efficiency',
+    rowEffNote: 'The weakest (Leandro, 0.364) leaves → pulls the average up',
+    caveatTitle: 'Important caveats',
+    footerGen: 'Internal platform · Automatically generated on',
+  },
+};
+const LANGS = ['pt', 'es', 'en'];
+const HTML_LANG = { pt: 'pt-BR', es: 'es', en: 'en' };
+const LOCALE = { pt: 'pt-BR', es: 'es-ES', en: 'en-US' };
+let currentLang = 'pt';
+try { const s = localStorage.getItem('latam.lang'); if (LANGS.indexOf(s) >= 0) currentLang = s; } catch (e) {}
+
+function t(key) {
+  const d = I18N[currentLang] || I18N.pt;
+  return d[key] != null ? d[key] : (I18N.pt[key] != null ? I18N.pt[key] : key);
+}
+// Milhar com ponto (pt/es) ou vírgula (en). Os valores não mudam, só o separador.
+function fmtInt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, currentLang === 'en' ? ',' : '.'); }
+
+let mapReady = false;     // status da toolbar (carregando / pronto)
+let reportNow = null;     // data de geração (re-formatada ao trocar idioma)
+const hireMarkers = [];   // [{ marker, name }] pra re-traduzir o tooltip "Contratar:"
+
+function applyI18n() {
+  // <html lang> também decide quais blocos data-lang-block aparecem (CSS no <head>)
+  document.documentElement.lang = HTML_LANG[currentLang];
+  document.title = t('docTitle');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
+  document.querySelectorAll('[data-num]').forEach(el => { el.textContent = fmtInt(el.getAttribute('data-num')); });
+  document.querySelectorAll('#lang-switch button[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
+  renderPrintStatus();
+  renderDates();
+  hireMarkers.forEach(h => h.marker.setTooltipContent(t('hireTip') + h.name));
+}
+
+function setLang(lang) {
+  currentLang = LANGS.indexOf(lang) >= 0 ? lang : 'pt';
+  try { localStorage.setItem('latam.lang', currentLang); } catch (e) {}
+  applyI18n();
+}
+
+document.querySelectorAll('#lang-switch button[data-lang]').forEach(b => {
+  b.addEventListener('click', () => setLang(b.dataset.lang));
+});
+
+// Idioma salvo aplicado já (antes do login), pra tela de login e o relatório saírem no idioma certo
+applyI18n();
+
+// =================================================================
 // Login (via common.js)
 // =================================================================
 let currentUser = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   injectLogin({
-    title: 'Relatório Confidencial',
-    sub: 'Análise de otimização de equipe',
+    title: t('loginTitle'),
+    sub: t('loginSub'),
+    lang: currentLang,
     onSuccess: (user) => {
       currentUser = user;
       document.getElementById('report-page').style.display = '';
@@ -745,12 +1135,22 @@ document.addEventListener('DOMContentLoaded', () => {
 // Init report
 // =================================================================
 function initReport() {
-  const now = new Date();
-  const dtFmt = now.toLocaleDateString('pt-BR', { year: 'numeric', month: 'long', day: '2-digit' }) +
-    ' · ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  reportNow = new Date();
+  renderDates();
+  initMap();
+}
+
+function renderDates() {
+  if (!reportNow) return;
+  const loc = LOCALE[currentLang];
+  const dtFmt = reportNow.toLocaleDateString(loc, { year: 'numeric', month: 'long', day: '2-digit' }) +
+    ' · ' + reportNow.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
   document.getElementById('cover-date').textContent = dtFmt;
   document.getElementById('footer-date').textContent = dtFmt;
-  initMap();
+}
+
+function renderPrintStatus() {
+  document.getElementById('print-status').textContent = t(mapReady ? 'statusReady' : 'statusLoading');
 }
 
 // =================================================================
@@ -801,7 +1201,8 @@ function initMap() {
       iconSize: [30, 30],
       iconAnchor: [15, 15],
     });
-    L.marker([h.lat, h.lng], { icon }).addTo(map).bindTooltip('Contratar: ' + h.name);
+    const marker = L.marker([h.lat, h.lng], { icon }).addTo(map).bindTooltip(t('hireTip') + h.name);
+    hireMarkers.push({ marker, name: h.name });
   });
 
   // Áreas pendentes (carrega geojson e plota como dots vermelhos)
@@ -836,7 +1237,8 @@ function onMapReady() {
   const tryReady = () => {
     if (ready) return;
     ready = true;
-    document.getElementById('print-status').textContent = 'Pronto pra imprimir';
+    mapReady = true;
+    renderPrintStatus();
     document.getElementById('print-btn').disabled = false;
   };
   // Heurística: aguarda 2.5s pra dar tempo tiles + GeoJSON renderizarem

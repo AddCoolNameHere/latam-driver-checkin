@@ -195,7 +195,7 @@ const I18N = {
     loginSub: 'Acesso interno', loading: 'Carregando motoristas…', refreshing: 'Atualizando…', updated: 'Atualizado {t}',
     stale: 'Cópia de {t} — não deu pra atualizar', refresh: 'Atualizar', openSheet: 'Abrir planilha',
     needDeploy: 'O backend ainda não tem essa página — falta implantar a v5.93 do Apps Script (Implantar → Gerenciar implantações → Editar → Nova versão).',
-    error: 'Erro ao carregar', network: 'Sem resposta do servidor. Tente de novo.',
+    error: 'Erro ao carregar', network: 'Sem resposta do servidor. Tente de novo.', badResp: 'resposta inválida do servidor',
     kTotal: 'Motoristas', kTotalSub: '{n} países', kActive: 'Ativos', kActiveSub: '+{v} de férias · {o} em offboarding',
     kForm: 'Enviaram o formulário', kFormSub: '{n} envios no total', kNew: 'Novos pra revisar', kNewSub: 'cadastros que vieram do formulário',
     tDrivers: 'Motoristas', tSubs: 'Envios do formulário',
@@ -220,7 +220,7 @@ const I18N = {
     loginSub: 'Acceso interno', loading: 'Cargando conductores…', refreshing: 'Actualizando…', updated: 'Actualizado {t}',
     stale: 'Copia de {t} — no se pudo actualizar', refresh: 'Actualizar', openSheet: 'Abrir planilla',
     needDeploy: 'El backend todavía no tiene esta página — falta implementar la v5.93 del Apps Script (Implementar → Gestionar implementaciones → Editar → Nueva versión).',
-    error: 'Error al cargar', network: 'Sin respuesta del servidor. Intenta de nuevo.',
+    error: 'Error al cargar', network: 'Sin respuesta del servidor. Intenta de nuevo.', badResp: 'respuesta inválida del servidor',
     kTotal: 'Conductores', kTotalSub: '{n} países', kActive: 'Activos', kActiveSub: '+{v} de vacaciones · {o} en offboarding',
     kForm: 'Enviaron el formulario', kFormSub: '{n} envíos en total', kNew: 'Nuevos para revisar', kNewSub: 'registros que vinieron del formulario',
     tDrivers: 'Conductores', tSubs: 'Envíos del formulario',
@@ -245,7 +245,7 @@ const I18N = {
     loginSub: 'Internal access', loading: 'Loading drivers…', refreshing: 'Refreshing…', updated: 'Updated {t}',
     stale: 'Copy from {t} — could not refresh', refresh: 'Refresh', openSheet: 'Open sheet',
     needDeploy: 'The backend does not have this page yet — deploy Apps Script v5.93 (Deploy → Manage deployments → Edit → New version).',
-    error: 'Failed to load', network: 'No response from the server. Try again.',
+    error: 'Failed to load', network: 'No response from the server. Try again.', badResp: 'invalid server response',
     kTotal: 'Drivers', kTotalSub: '{n} countries', kActive: 'Active', kActiveSub: '+{v} on vacation · {o} offboarding',
     kForm: 'Sent the form', kFormSub: '{n} submissions in total', kNew: 'New to review', kNewSub: 'records that came from the form',
     tDrivers: 'Drivers', tSubs: 'Form submissions',
@@ -325,8 +325,13 @@ const GROUPS = [
 ];
 const SIT_ORDER = { active: 0, vacation: 1, offboarding: 2, '': 3, inactive: 4 };
 
+// idioma: 'latam.lang' (escolha do portal todo) → 'hrg.lang' (antigo desta página) → 'pt'
 let currentLang = 'pt';
-try { const l = localStorage.getItem('hrg.lang') || localStorage.getItem('latam.lang'); if (I18N[l]) currentLang = l; } catch (e) {}
+try {
+  const shared = localStorage.getItem('latam.lang'), own = localStorage.getItem('hrg.lang');
+  currentLang = I18N[shared] ? shared : I18N[own] ? own : 'pt';
+} catch (e) {}
+document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;   // antes do login/sv-shell lerem
 let RAW = null, DATA = null;
 const STATUS = { at: null, refreshing: false, stale: false };
 const F = { tab: 'drivers', q: '', region: '', country: '', sit: 'notInactive', form: '', sort: 'country', dir: 1, all: false };
@@ -477,7 +482,7 @@ function applyI18n() {
 }
 function setLang(lang) {
   currentLang = I18N[lang] ? lang : 'pt';
-  try { localStorage.setItem('hrg.lang', currentLang); } catch (e) {}
+  try { localStorage.setItem('latam.lang', currentLang); localStorage.setItem('hrg.lang', currentLang); } catch (e) {}
   applyI18n(); renderHead();
   if (DATA) render();
   if (OPEN_N != null) openDrawer(OPEN_N);
@@ -730,7 +735,7 @@ async function load() {
   try {
     const res = await post({ type: 'getHrGlobal' });
     if (!res || !res.success) {
-      const code = res && res.code, msg = String((res && res.error) || 'backend');
+      const code = res && res.code, msg = String((res && res.error) || t('badResp'));
       STATUS.refreshing = false;
       if (code === 'badKey' || code === 'noKey') throw new Error(t('needDeploy'));   // v5.92 ainda pedia chave
       throw new Error(/unknown type/i.test(msg) ? t('needDeploy') : msg);
