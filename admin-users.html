@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
 <script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261201v600"></script>
+<script src="/common.js?v=20261202v603"></script>
 <link rel="stylesheet" href="/theme.css?v=20261201v600">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -262,6 +262,8 @@
   .page-check:has(input:checked) { background: color-mix(in srgb, var(--c-accent) 8%, transparent); }
   .page-check:has(input:checked) > span:first-of-type { font-weight: 500; }
   .page-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--c-primary); flex-shrink: 0; cursor: pointer; }
+  #modal-pages-list.extras-only .page-check:not([data-extra="1"]),
+  #modal-pages-list.extras-only .page-group-label:not([data-extra="1"]) { display: none; }
   .page-check .page-href { color: var(--c-text-dim); font-size: 11.5px; font-family: var(--font-mono); margin-left: auto; }
   .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
 
@@ -497,14 +499,14 @@
 
     <div class="field" id="modal-pages-field" style="display:none;">
       <div class="pages-toolbar">
-        <label style="margin:0;"><span data-i18n="allowedPages">Páginas permitidas</span> <span class="pages-count" id="pages-count">0 marcadas</span></label>
+        <label style="margin:0;"><span id="pages-field-title" data-i18n="allowedPages">Páginas permitidas</span> <span class="pages-count" id="pages-count">0 marcadas</span></label>
         <div>
           <button type="button" class="linklike" id="pages-all" data-i18n="pagesAll">Todas</button>
           <button type="button" class="linklike" id="pages-none" data-i18n="pagesNone">Limpar</button>
         </div>
       </div>
       <div class="pages-list" id="modal-pages-list"></div>
-      <div class="field-hint" data-i18n="pagesHomeHint">A 1ª página marcada vira a "home" do usuário — pra onde ele cai ao logar.</div>
+      <div class="field-hint" id="pages-field-hint" data-i18n="pagesHomeHint">A 1ª página marcada vira a "home" do usuário — pra onde ele cai ao logar.</div>
       <div class="field-hint" id="modal-pages-missing" style="display:none;"></div>
     </div>
 
@@ -584,6 +586,10 @@ const I18N = {
     pagesAll: 'Todas',
     pagesNone: 'Limpar',
     pagesHomeHint: 'A 1ª página marcada vira a "home" do usuário — pra onde ele cai ao logar.',
+    extraPages: 'Páginas extras (só de super admin)',
+    extraPagesHint: 'O admin já abre tudo do nível dele. Marque aqui as páginas de super admin que ele também pode abrir (ex.: Plano 2027). Opcional.',
+    badgeExtras_one: '+{n} página extra',
+    badgeExtras_other: '+{n} páginas extras',
     pagesChecked_one: '{n} marcada',
     pagesChecked_other: '{n} marcadas',
     regionsLabel: 'Regiões (países que a pessoa vê no mapa e nas listas)',
@@ -752,6 +758,10 @@ const I18N = {
     pagesAll: 'Todas',
     pagesNone: 'Limpiar',
     pagesHomeHint: 'La 1.ª página marcada pasa a ser el "inicio" del usuario: adonde llega al iniciar sesión.',
+    extraPages: 'Páginas extra (solo de super admin)',
+    extraPagesHint: 'El admin ya abre todo lo de su nivel. Marcá acá las páginas de super admin que también puede abrir (ej.: Plan 2027). Opcional.',
+    badgeExtras_one: '+{n} página extra',
+    badgeExtras_other: '+{n} páginas extra',
     pagesChecked_one: '{n} marcada',
     pagesChecked_other: '{n} marcadas',
     regionsLabel: 'Regiones (países que la persona ve en el mapa y en las listas)',
@@ -914,6 +924,10 @@ const I18N = {
     pagesAll: 'All',
     pagesNone: 'Clear',
     pagesHomeHint: 'The first checked page becomes the user\'s "home" — where they land after signing in.',
+    extraPages: 'Extra pages (super admin only)',
+    extraPagesHint: 'Admins already open everything at their level. Check the super admin pages they can also open (e.g. 2027 Plan). Optional.',
+    badgeExtras_one: '+{n} extra page',
+    badgeExtras_other: '+{n} extra pages',
     pagesChecked_one: '{n} selected',
     pagesChecked_other: '{n} selected',
     regionsLabel: 'Regions (countries this person sees on the map and in lists)',
@@ -1093,9 +1107,10 @@ function applyI18n() {
   if (!currentUser) return;   // app ainda escondido (tela de login)
 
   // Checklist de páginas (labels da NAV no idioma) — mantém o que estava marcado
-  const checked = getCheckedPages();
+  const checked = getAllCheckedPages();
   buildPagesChecklist();
   setCheckedPages(checked);
+  applyPagesMode();
   renderRegionChips();
   if (modalCtx) refreshModalTexts();
   renderTable();                       // também re-renderiza as solicitações quando já carregaram
@@ -1111,9 +1126,9 @@ function getPortalPages() {
   if (!nav) {
     const ops = navLabel({ pt: 'Operação', es: 'Operación', en: 'Operations' });
     return [
-      { group: ops, href: 'dashboard.html',   label: 'Dashboard' },
-      { group: ops, href: 'ops-map.html',      label: navLabel({ pt: 'Mapa de Operações', es: 'Mapa de Operaciones', en: 'Ops Map' }) },
-      { group: navLabel({ pt: 'Sistema', es: 'Sistema', en: 'System' }), href: 'admin-users.html', label: navLabel({ pt: 'Usuários', es: 'Usuarios', en: 'Users' }) },
+      { group: ops, href: 'dashboard.html',   label: 'Dashboard', access: 'all' },
+      { group: ops, href: 'ops-map.html',      label: navLabel({ pt: 'Mapa de Operações', es: 'Mapa de Operaciones', en: 'Ops Map' }), access: 'admin' },
+      { group: navLabel({ pt: 'Sistema', es: 'Sistema', en: 'System' }), href: 'admin-users.html', label: navLabel({ pt: 'Usuários', es: 'Usuarios', en: 'Users' }), access: 'super' },
     ];
   }
   const out = [];
@@ -1124,6 +1139,7 @@ function getPortalPages() {
         group: gl,
         href: String(it.href).toLowerCase(),
         label: navLabel(it.label) || it.href,
+        access: it.access || 'all',
       });
     });
   });
@@ -1382,17 +1398,27 @@ function startApp(user) {
 // =================================================================
 let modalAccessMode = 'normal';   // 'normal' | 'admin' | 'restricted'
 
+/**
+ * v6.03: admin pode ganhar páginas EXTRAS de super admin (ex.: Plano 2027, HR Global) sem
+ * deixar de ser admin. Fica no mesmo campo pages[] do auth.js — pra admin, pages = extras
+ * (soma ao nível dele); pra quem não é admin, pages = restrição (só aquelas). A página de
+ * Usuários nunca entra como extra: publicar o auth.js é só do super admin.
+ */
+function isExtraPage(p) { return p.access === 'super' && p.href !== 'admin-users.html'; }
+
 function buildPagesChecklist() {
   const list = document.getElementById('modal-pages-list');
   if (!list) return;
   let html = '';
   let lastGroup = null;
-  getPortalPages().forEach(p => {
+  const pages = getPortalPages();
+  pages.forEach(p => {
     if (p.group !== lastGroup) {
-      html += '<div class="page-group-label">' + escapeHtml(p.group) + '</div>';
+      const groupHasExtra = pages.some(x => x.group === p.group && isExtraPage(x));
+      html += '<div class="page-group-label"' + (groupHasExtra ? ' data-extra="1"' : '') + '>' + escapeHtml(p.group) + '</div>';
       lastGroup = p.group;
     }
-    html += '<label class="page-check">'
+    html += '<label class="page-check"' + (isExtraPage(p) ? ' data-extra="1"' : '') + '>'
       + '<input type="checkbox" value="' + escapeHtml(p.href) + '">'
       + '<span>' + escapeHtml(p.label) + '</span>'
       + '<span class="page-href">' + escapeHtml(p.href) + '</span>'
@@ -1402,7 +1428,15 @@ function buildPagesChecklist() {
   list.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.addEventListener('change', updatePagesCount));
 }
 
+/** Páginas marcadas que valem no modo atual (Admin: só as extras visíveis). */
 function getCheckedPages() {
+  const sel = modalAccessMode === 'admin'
+    ? '#modal-pages-list .page-check[data-extra="1"] input:checked'
+    : '#modal-pages-list input:checked';
+  return Array.from(document.querySelectorAll(sel)).map(cb => cb.value);
+}
+/** Tudo que está marcado, inclusive o que o modo atual esconde (pra não perder na troca de idioma/modo). */
+function getAllCheckedPages() {
   return Array.from(document.querySelectorAll('#modal-pages-list input:checked')).map(cb => cb.value);
 }
 
@@ -1421,7 +1455,21 @@ function updatePagesCount() {
 function setAccessMode(mode) {
   modalAccessMode = mode;
   document.querySelectorAll('#access-modes .access-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-  document.getElementById('modal-pages-field').style.display = (mode === 'restricted') ? '' : 'none';
+  // Restrito: escolhe as páginas. Admin (v6.03): escolhe as páginas EXTRAS de super admin.
+  document.getElementById('modal-pages-field').style.display = (mode === 'restricted' || mode === 'admin') ? '' : 'none';
+  applyPagesMode();
+}
+function applyPagesMode() {
+  const extras = modalAccessMode === 'admin';
+  const list = document.getElementById('modal-pages-list');
+  if (list) list.classList.toggle('extras-only', extras);
+  const title = document.getElementById('pages-field-title');
+  const hint = document.getElementById('pages-field-hint');
+  if (title) { title.setAttribute('data-i18n', extras ? 'extraPages' : 'allowedPages'); title.textContent = t(title.getAttribute('data-i18n')); }
+  if (hint) { hint.setAttribute('data-i18n', extras ? 'extraPagesHint' : 'pagesHomeHint'); hint.textContent = t(hint.getAttribute('data-i18n')); }
+  const all = document.getElementById('pages-all');
+  if (all) all.style.display = extras ? 'none' : '';
+  updatePagesCount();
 }
 
 // Listeners registrados 1x (botões de modo + atalhos Todas/Limpar).
@@ -1497,8 +1545,10 @@ function renderTable() {
     else if (u._isDirty) tr.classList.add('dirty');
 
     const badges = [];
-    if (isAdm) badges.push('<span class="badge badge-admin">' + escapeHtml(t('modeAdmin')) + '</span>');
-    else if (u.pages && u.pages.length) {
+    if (isAdm) {
+      badges.push('<span class="badge badge-admin">' + escapeHtml(t('modeAdmin')) + '</span>');
+      if (u.pages && u.pages.length) badges.push('<span class="badge badge-scope" title="' + escapeHtml(u.pages.join(', ')) + '">' + escapeHtml(tn('badgeExtras', u.pages.length)) + '</span>');
+    } else if (u.pages && u.pages.length) {
       const n = u.pages.length;
       badges.push('<span class="badge badge-scope">' + escapeHtml(tn('badgePages', n)) + '</span>');
     }
@@ -1711,7 +1761,7 @@ async function saveModal() {
   const fullName = document.getElementById('modal-fullname').value.trim();
   const password = document.getElementById('modal-password').value;
   const isAdm = modalAccessMode === 'admin';
-  const rolePages = (modalAccessMode === 'restricted') ? getCheckedPages() : [];
+  const rolePages = (modalAccessMode === 'restricted' || isAdm) ? getCheckedPages() : [];   // admin: páginas extras (v6.03)
 
   if (!username) { setModalError(() => t('errUsernameRequired')); return; }
   if (!/^[a-z0-9._-]+$/.test(username)) {
@@ -2435,6 +2485,6 @@ document.getElementById('user-modal').addEventListener('click', (e) => {
   if (e.target.id === 'user-modal') closeModal();
 });
 </script>
-<script src="/sv-shell.js?v=20261112disks"></script>
+<script src="/sv-shell.js?v=20261202v603"></script>
 </body>
 </html>

@@ -336,7 +336,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.02',   // v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.03',   // v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -13770,6 +13770,9 @@ function isSuperAdminBackend_(username) {
  *   - GITHUB_REPO   (opcional, default: AddCoolNameHere/latam-driver-checkin)
  *   - GITHUB_BRANCH (opcional, default: main)
  */
+/** Página válida no pages[] do auth.js: 'arquivo.html' ou pasta '/nome/' (v6.03 — ex.: '/2027/'). */
+const AUTH_PAGE_RE_ = /^(?:[a-z0-9._-]+\.html|\/[a-z0-9_-]+\/)$/i;
+
 function updateAuthUsersHandler_(data) {
   // ---- v6.00: fromRequest (hash da solicitação) + regions validadas; data.users vira cópia limpa ----
   const accPrep = accessReqPrepareAuthUsers_(data);
@@ -13801,8 +13804,9 @@ function updateAuthUsersHandler_(data) {
         return { success: false, error: 'pages precisa ser array pro user: ' + u.username };
       }
       for (const p of u.pages) {
-        if (typeof p !== 'string' || !/^[a-z0-9._-]+\.html$/i.test(p)) {
-          return { success: false, error: 'pages inválido (esperado nomes de arquivo .html) pro user: ' + u.username };
+        // v6.03: além de 'arquivo.html', aceita página em pasta ('/2027/' = latamace.com/2027/)
+        if (typeof p !== 'string' || !AUTH_PAGE_RE_.test(p)) {
+          return { success: false, error: 'pages inválido (esperado arquivo .html ou pasta tipo /2027/) pro user: ' + u.username };
         }
       }
     }
@@ -14039,6 +14043,7 @@ function buildAuthJsContent_(users, admins) {
     '// ----------------------------------------------------------------',
     '// HELPER: páginas permitidas pra um usuário restrito (cargo de página única)',
     '// Retorna array de filenames (lowercase) ou null se o user tem acesso normal.',
+    '// Pra ADMIN, pages = páginas EXTRAS de super admin (ex.: "/2027/"), não restrição (common.js/sv-shell).',
     '// ----------------------------------------------------------------',
     'function userPages(username) {',
     '  if (!username) return null;',
@@ -14222,7 +14227,7 @@ function accessReqNormalizePages_(raw) {
   const out = [];
   for (const p of raw) {
     const v = typeof p === 'string' ? p.trim().toLowerCase() : '';
-    if (!v || v.length > 80 || !/^[a-z0-9._-]+\.html$/.test(v)) return { error: 'página inválida: ' + String(p).slice(0, 60) };
+    if (!v || v.length > 80 || !AUTH_PAGE_RE_.test(v)) return { error: 'página inválida: ' + String(p).slice(0, 60) };
     if (out.indexOf(v) < 0) out.push(v);
   }
   return { list: out };
@@ -16784,7 +16789,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.02';
+const P27_V_ = 'v6.03';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',

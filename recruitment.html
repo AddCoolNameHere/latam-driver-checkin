@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/aceolution-globe.png">
 <script src="/auth.js?v=20261201v600"></script>
 <script src="/theme.js?v=20261015ui"></script>
-<script src="/common.js?v=20261201v600"></script>
+<script src="/common.js?v=20261202v603"></script>
 <link rel="stylesheet" href="/theme.css?v=20261201v600">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1356,11 +1356,12 @@ function naBold(key, vars) {
   Object.keys(vars || {}).forEach(k => { s = s.split('{' + k + '}').join('<b>' + escapeHtml(vars[k]) + '</b>'); });
   return s;
 }
-/** Mesmo gate do Plano 2027 (superAdminGate 'fuss' ou cargo com a página '/2027/'). */
+/** Mesmo gate do Plano 2027 (superAdminGate 'fuss', cargo com a página '/2027/' ou — v6.03 — admin com ela de extra). */
 function naCanOpenPlan() {
   const u = String((currentUser && currentUser.username) || '').toLowerCase();
   const allow = (typeof userPages === 'function') ? userPages(u) : null;
-  if (allow) return allow.indexOf('/2027/') >= 0;
+  if (allow && allow.indexOf('/2027/') >= 0) return true;
+  if (allow && !(typeof isAdmin === 'function' && isAdmin(u))) return false;
   return u === 'fuss';
 }
 
@@ -2187,6 +2188,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
-<script src="/sv-shell.js?v=20261112disks"></script>
+<script src="/sv-shell.js?v=20261202v603"></script>
 </body>
 </html>

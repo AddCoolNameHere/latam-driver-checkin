@@ -131,6 +131,7 @@ function isAdmin(username) {
 // ----------------------------------------------------------------
 // HELPER: páginas permitidas pra um usuário restrito (cargo de página única)
 // Retorna array de filenames (lowercase) ou null se o user tem acesso normal.
+// Pra ADMIN, pages = páginas EXTRAS de super admin (ex.: "/2027/"), não restrição (common.js/sv-shell).
 // ----------------------------------------------------------------
 function userPages(username) {
   if (!username) return null;

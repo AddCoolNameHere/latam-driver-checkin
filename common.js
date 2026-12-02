@@ -171,17 +171,22 @@ function injectLogin(opts) {
     return f || 'index.html';
   }
   // Página "casa" de um usuário restrito (cargo de página única): a 1ª da allowlist.
+  // v6.03: pra ADMIN, pages[] são páginas EXTRAS (ex.: '/2027/'), não restrição.
+  function adminUser(username) { return (typeof isAdmin === 'function') && isAdmin(String(username || '').toLowerCase()); }
   function restrictedHome(username) {
+    if (adminUser(username)) return null;
     const allow = (typeof userPages === 'function') ? userPages(username) : null;
     return (allow && allow.length) ? allow[0] : null;
   }
 
   // Gate de acesso. Ordem: usuário restrito a páginas (cargo "ops-only" etc.) > superAdminGate
   // > adminGate > livre. O cargo restrito SOBREPÕE os tiers: só passa nas páginas da allowlist.
+  // Admin com pages[] (v6.03) = páginas extras de super admin: passa nelas E em tudo do nível admin.
   function gatePasses(username) {
     const u = String(username || '').toLowerCase();
     const allow = (typeof userPages === 'function') ? userPages(u) : null;
-    if (allow) return allow.indexOf(currentPageFile()) >= 0;
+    if (allow && !adminUser(u)) return allow.indexOf(currentPageFile()) >= 0;
+    if (allow && allow.indexOf(currentPageFile()) >= 0) return true;
     if (opts.superAdminGate) return u === String(opts.superAdminGate).toLowerCase();
     if (opts.adminGate) return (typeof isAdmin === 'function') && isAdmin(u);
     return true;

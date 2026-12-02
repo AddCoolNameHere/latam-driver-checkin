@@ -154,9 +154,20 @@
   }
   // Cargo restrito a páginas (ex: ops-only): array de hrefs (lowercase) ou null = sem restrição.
   // Sobrepõe os tiers — quem é restrito vê SÓ os itens da allowlist.
-  function restrictedPagesOf(user) {
+  // v6.03: pra ADMIN, pages[] não restringe — são páginas EXTRAS de super admin (extraPagesOf).
+  function pagesOf(user) {
     if (!user || typeof userPages !== "function") return null;
     try { return userPages(user.username); } catch (e) { return null; }
+  }
+  function adminUser(user) {
+    try { return !!user && typeof isAdmin === "function" && isAdmin(String(user.username || "").toLowerCase()); } catch (e) { return false; }
+  }
+  function restrictedPagesOf(user) { return adminUser(user) ? null : pagesOf(user); }
+  function extraPagesOf(user) { return adminUser(user) ? (pagesOf(user) || []).map(slug) : []; }
+  // Item visível: restrito → só a allowlist; senão o nível do usuário OU uma página extra dele.
+  function itemVisible(it, allow, userTier, extras) {
+    if (allow) return allow.map(slug).indexOf(slug(it.href)) >= 0;
+    return canSee(it.access, userTier) || extras.indexOf(slug(it.href)) >= 0;
   }
 
   // mapa href→access pra gatear uma sidebar inline já existente (não duplicar)
@@ -178,14 +189,12 @@
   function renderNav(navEl, user, lang) {
     var userTier = tierOf(user);
     var allow = restrictedPagesOf(user);
+    var extras = extraPagesOf(user);
     var cur = here();
     var activeSet = false;
     var html = "";
     NAV.forEach(function (g) {
-      var visible = g.items.filter(function (it) {
-        if (allow) return allow.map(slug).indexOf(slug(it.href)) >= 0;
-        return canSee(it.access, userTier);
-      });
+      var visible = g.items.filter(function (it) { return itemVisible(it, allow, userTier, extras); });
       if (!visible.length) return;
       html += '<div class="sv-nav-label">' + L(g.label, lang) + "</div>";
       visible.forEach(function (it) {
@@ -233,13 +242,11 @@
     var user = CURRENT_USER || getUser();
     var userTier = tierOf(user);
     var allow = restrictedPagesOf(user);
+    var extras = extraPagesOf(user);
     var cur = here();
     var out = [];
     NAV.forEach(function (g) {
-      var items = g.items.filter(function (it) {
-        if (allow) return allow.map(slug).indexOf(slug(it.href)) >= 0;
-        return canSee(it.access, userTier);
-      }).map(function (it) {
+      var items = g.items.filter(function (it) { return itemVisible(it, allow, userTier, extras); }).map(function (it) {
         return { label: L(it.label, lang), href: it.href, external: !!it.external,
                  active: slug(it.href) === cur, iconHtml: svg(it.icon, 16).replace("<svg ", '<svg class="ui-ico" ') };
       });
@@ -437,6 +444,7 @@
   function gateInline(aside, user) {
     var userTier = tierOf(user);
     var allow = restrictedPagesOf(user);
+    var extras = extraPagesOf(user);
     var items = aside.querySelectorAll(".sv-nav-item");
     for (var i = 0; i < items.length; i++) {
       var href = slug(items[i].getAttribute("href") || "");
@@ -445,7 +453,7 @@
         show = allow.map(slug).indexOf(href) >= 0;
       } else {
         var acc = ACCESS_BY_HREF[href];
-        show = !(acc && !canSee(acc, userTier));
+        show = !(acc && !canSee(acc, userTier)) || extras.indexOf(href) >= 0;
       }
       items[i].style.display = show ? "" : "none";
     }
