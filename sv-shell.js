@@ -347,6 +347,16 @@
   }
   window.svShellSetLang = applyLang; // pra páginas que quiserem chamar explicitamente
 
+  // v6.04: o common.js buscou o auth.js publicado (o do cache estava velho) → refaz o menu com as
+  // páginas/nível atualizados. Antes de montar (deslogado), o start() já cuida.
+  window.addEventListener("ace:auth-updated", function () {
+    if (!CURRENT_USER) return;
+    var user = getUser();
+    if (!user) return;
+    CURRENT_USER = user;
+    applyLang(curLang());
+  });
+
   function build(user) {
     var mac = /Mac|iPhone|iPad/.test(navigator.platform || "");
     var lang = curLang();

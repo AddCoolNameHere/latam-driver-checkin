@@ -147,6 +147,57 @@ const ACE_LOGIN_I18N = {
 };
 
 /**
+ * v6.04: o auth.js fica até 4h no cache do navegador (Cloudflare manda max-age=14400) e o ?v= das
+ * páginas não muda quando o painel de usuários publica. Resultado: quem acabou de ganhar acesso
+ * (ou conta nova aprovada, ou senha trocada) era barrado por horas com o auth.js velho.
+ * Quando alguém é barrado ou o login falha, busca o auth.js fresco UMA vez por página e atualiza
+ * USERS/ADMIN_USERNAMES no lugar (os helpers do auth.js leem esses arrays pelo nome).
+ * Resolve true se mudou alguma coisa. Avisa a sidebar com o evento 'ace:auth-updated' e regrava a
+ * cópia do cache (mesma URL do <script>), pra próxima página já carregar o auth.js publicado.
+ * As regiões (_svRegionMemo) NÃO são zeradas aqui: quem chama antes do onSuccess usa aceForgetRegions();
+ * página que já começou fica com as regiões com que começou (senão chips/filtros se misturam).
+ */
+function aceForgetRegions() {
+  try { _svRegionMemo = { user: undefined, keys: null }; } catch (e) { /* ainda não declarado */ }
+}
+let _aceAuthRefreshP = null;
+function aceRefreshAuth() {
+  if (_aceAuthRefreshP) return _aceAuthRefreshP;
+  _aceAuthRefreshP = (async () => {
+    try {
+      if (typeof USERS === 'undefined' || !Array.isArray(USERS)) return false;
+      const tag = Array.from(document.scripts).find(el => /(^|\/)auth\.js(\?|$)/.test(el.getAttribute('src') || ''));
+      const base = tag ? tag.src.split('?')[0] : (location.origin + '/auth.js');
+      const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), 6000) : null;   // rede travada não segura a página
+      let r;
+      try { r = await fetch(base + '?fresh=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined }); }
+      finally { if (timer) clearTimeout(timer); }
+      if (!r.ok) return false;
+      const txt = await r.text();
+      // Roda o auth.js num escopo isolado (mesmo arquivo que a página já carregou) e pega só os dados.
+      const fresh = new Function(txt + '\n;return { users: USERS, admins: (typeof ADMIN_USERNAMES !== "undefined") ? ADMIN_USERNAMES : null };')();
+      if (!fresh || !Array.isArray(fresh.users) || !fresh.users.length) return false;
+      const hasAdmins = typeof ADMIN_USERNAMES !== 'undefined' && Array.isArray(ADMIN_USERNAMES) && Array.isArray(fresh.admins);
+      const before = JSON.stringify([USERS, hasAdmins ? ADMIN_USERNAMES : null]);
+      const after = JSON.stringify([fresh.users, hasAdmins ? fresh.admins : null]);
+      if (before === after) return false;
+      USERS.splice(0, USERS.length, ...fresh.users);
+      if (hasAdmins) ADMIN_USERNAMES.splice(0, ADMIN_USERNAMES.length, ...fresh.admins);
+      // Regrava o cache da URL do <script> (?v=...) — as próximas páginas já vêm com o publicado.
+      if (tag) { try { fetch(tag.src, { cache: 'reload' }).catch(() => {}); } catch (e) { /* best effort */ } }
+      console.log('[Auth] auth.js do cache estava velho — atualizado com o publicado');
+      try { window.dispatchEvent(new Event('ace:auth-updated')); } catch (e) { /* sem sidebar */ }
+      return true;
+    } catch (e) {
+      console.warn('[Auth] não deu pra buscar o auth.js atualizado:', e && e.message);
+      return false;
+    }
+  })();
+  return _aceAuthRefreshP;
+}
+
+/**
  * Renderiza tela de login fullscreen e wireia o handler de submit.
  * Auto-loga se já tiver sessão válida.
  *
@@ -196,111 +247,185 @@ function injectLogin(opts) {
     es: 'Acceso restringido a administradores',
     en: 'Restricted to administrators',
   };
+  // v6.04: páginas de super admin (Plano 2027, HR Global, Roadmap) também abrem pra quem foi
+  // liberado no painel de usuários — a mensagem diz isso em vez de "só super admin".
   const SUPER_DENIED = {
-    pt: 'Acesso restrito ao super admin',
-    es: 'Acceso restringido al super admin',
-    en: 'Restricted to the super admin',
+    pt: 'Você não tem acesso a esta página — peça pro admin liberar pra você',
+    es: 'No tenés acceso a esta página — pedile al admin que te la habilite',
+    en: 'You don\'t have access to this page — ask the admin to grant it to you',
   };
   const deniedMsg = opts.superAdminGate ? (SUPER_DENIED[lang] || SUPER_DENIED.pt) : (GATE_DENIED[lang] || GATE_DENIED.pt);
 
-  // Auto-login se sessão válida (e passa do gate se aplicável)
-  const saved = (typeof loadSession === 'function') ? loadSession() : null;
-  if (saved) {
-    if (gatePasses(saved.username)) {
-      Promise.resolve().then(() => opts.onSuccess(saved));
-      return;
-    }
-    // Usuário restrito logado fora do seu escopo → manda pra página dele (sem travar numa tela inútil).
-    const home = restrictedHome(saved.username);
-    if (home && home !== currentPageFile()) { location.replace(home.charAt(0) === '/' || /^https?:/.test(home) ? home : '/' + home); return; }
+  function homeUrl(home) { return (home.charAt(0) === '/' || /^https?:/.test(home)) ? home : '/' + home; }
+  let appStarted = false;   // onSuccess já rodou nesta página
+
+  // v6.04: entrou com o auth.js do cache → confere em segundo plano se ele está em dia. Mudou: a
+  // sidebar se refaz (evento 'ace:auth-updated'); se o acesso a ESTA página foi tirado (ou o usuário
+  // foi removido), manda pra página dele / reabre o login. Sem reload aqui: o reload pegaria o
+  // auth.js velho do cache de novo.
+  function userExists(username) {
+    const u = String(username || '').toLowerCase();
+    return (typeof USERS !== 'undefined') && Array.isArray(USERS) && USERS.some(x => String(x.username).toLowerCase() === u);
+  }
+  function recheckInBackground(username) {
+    aceRefreshAuth().then((changed) => {
+      if (!changed) return;
+      // Decide pelo auth.js publicado — não pela sessão: com o armazenamento do navegador bloqueado
+      // a sessão nunca existe e isso viraria um ciclo de login.
+      const exists = userExists(username);
+      if (exists && gatePasses(username)) return;
+      const home = exists ? restrictedHome(username) : null;
+      if (home && home !== currentPageFile()) { location.replace(homeUrl(home)); return; }
+      if (!document.querySelector('.ac-login-screen')) renderLoginScreen();
+    });
   }
 
-  // Cria o DOM
-  const screen = document.createElement('div');
-  screen.className = 'ac-login-screen';
-  screen.innerHTML = `
-    <aside class="ac-login-aside" aria-hidden="true">
-      <img src="/aceolution-globe-hd.png" alt="" class="ac-login-globe">
-      <img src="https://aceolution.com/img/logo2.png" alt="" class="ac-login-aside-logo">
-      <div class="ac-login-quote">
-        <div class="ac-login-kicker"><i></i>${i18n.kicker}</div>
-        <div class="ac-login-headline">${i18n.headline}</div>
-        <div class="ac-login-tagline">${i18n.tagline}</div>
-      </div>
-      <div class="ac-login-aside-foot">© ${new Date().getFullYear()} Aceolution do Brasil</div>
-    </aside>
-    <div class="ac-login-main">
-      <div class="ac-login-card">
-        <img src="https://aceolution.com/img/logo2.png" alt="Aceolution" class="ac-login-logo">
-        <div class="ac-login-title">${escapeHtml(opts.title || 'Aceolution LATAM')}</div>
-        <div class="ac-login-sub">${escapeHtml(opts.sub || '')}</div>
-        <form>
-          <label for="ac-login-user">${i18n.user}</label>
-          <input type="text" id="ac-login-user" required autofocus autocomplete="username">
-          <label for="ac-login-pass">${i18n.pass}</label>
-          <input type="password" id="ac-login-pass" required autocomplete="current-password">
-          <button type="submit" class="ac-login-btn">${i18n.submit}</button>
-          <div class="ac-login-error"></div>
-        </form>
-        <div class="ac-login-request">${i18n.request} <a href="/request-access.html?lang=${lang}">${i18n.requestLink} →</a></div>
-        <div class="ac-login-legal">${i18n.legal}</div>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(screen);
-
-  const form = screen.querySelector('form');
-  const userEl = screen.querySelector('#ac-login-user');
-  const passEl = screen.querySelector('#ac-login-pass');
-  const btn = screen.querySelector('.ac-login-btn');
-  const err = screen.querySelector('.ac-login-error');
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const u = userEl.value.trim().toLowerCase();
-    const p = passEl.value;
-    err.textContent = '';
-    err.classList.remove('visible');
-    if (!u || !p) {
-      err.textContent = i18n.empty;
-      err.classList.add('visible');
+  // Sessão válida → entra (se passar do gate).
+  function withSession(saved) {
+    if (gatePasses(saved.username)) {
+      appStarted = true;
+      Promise.resolve().then(() => opts.onSuccess(saved));
+      recheckInBackground(saved.username);
       return;
     }
-    btn.disabled = true; btn.textContent = i18n.checking;
+    // v6.04: barrado com sessão → pode ser o auth.js velho no cache (acesso recém-liberado).
+    // Busca o publicado e decide de novo; só então manda pra página dele / mostra o login.
+    aceRefreshAuth().then((changed) => {
+      if (changed) aceForgetRegions();
+      const s = changed ? ((typeof loadSession === 'function') ? loadSession() : null) : saved;
+      if (s && changed && gatePasses(s.username)) { appStarted = true; opts.onSuccess(s); return; }
+      // Usuário restrito logado fora do seu escopo → manda pra página dele (sem travar numa tela inútil).
+      const home = s ? restrictedHome(s.username) : null;
+      if (home && home !== currentPageFile()) { location.replace(homeUrl(home)); return; }
+      renderLoginScreen();
+    });
+  }
+  // Sessão salva (não vencida) cujo usuário o auth.js carregado não conhece.
+  function unknownSessionUser() {
     try {
-      const user = await validateLogin(u, p);
-      if (!user) {
-        await new Promise(r => setTimeout(r, 350));
-        err.textContent = i18n.invalid;
+      const raw = JSON.parse(localStorage.getItem(typeof SESSION_KEY !== 'undefined' ? SESSION_KEY : 'aceolution_latam_session') || 'null');
+      return (raw && raw.username && raw.expiresAt && Date.now() < raw.expiresAt) ? String(raw.username) : null;
+    } catch (e) { return null; }
+  }
+
+  // Auto-login se sessão válida (e passa do gate se aplicável)
+  const saved = (typeof loadSession === 'function') ? loadSession() : null;
+  if (saved) { withSession(saved); return; }
+  // v6.04: conta recém-aprovada com o auth.js velho no cache → a sessão "some" em toda página nova.
+  // Busca o publicado antes de pedir a senha de novo.
+  if (unknownSessionUser()) {
+    aceRefreshAuth().then((changed) => {
+      if (changed) aceForgetRegions();
+      const s = changed ? ((typeof loadSession === 'function') ? loadSession() : null) : null;
+      if (s) withSession(s); else renderLoginScreen();
+    });
+    return;
+  }
+  renderLoginScreen();
+
+  function renderLoginScreen() {
+    // Cria o DOM
+    const screen = document.createElement('div');
+    screen.className = 'ac-login-screen';
+    screen.innerHTML = `
+      <aside class="ac-login-aside" aria-hidden="true">
+        <img src="/aceolution-globe-hd.png" alt="" class="ac-login-globe">
+        <img src="https://aceolution.com/img/logo2.png" alt="" class="ac-login-aside-logo">
+        <div class="ac-login-quote">
+          <div class="ac-login-kicker"><i></i>${i18n.kicker}</div>
+          <div class="ac-login-headline">${i18n.headline}</div>
+          <div class="ac-login-tagline">${i18n.tagline}</div>
+        </div>
+        <div class="ac-login-aside-foot">© ${new Date().getFullYear()} Aceolution do Brasil</div>
+      </aside>
+      <div class="ac-login-main">
+        <div class="ac-login-card">
+          <img src="https://aceolution.com/img/logo2.png" alt="Aceolution" class="ac-login-logo">
+          <div class="ac-login-title">${escapeHtml(opts.title || 'Aceolution LATAM')}</div>
+          <div class="ac-login-sub">${escapeHtml(opts.sub || '')}</div>
+          <form>
+            <label for="ac-login-user">${i18n.user}</label>
+            <input type="text" id="ac-login-user" required autofocus autocomplete="username">
+            <label for="ac-login-pass">${i18n.pass}</label>
+            <input type="password" id="ac-login-pass" required autocomplete="current-password">
+            <button type="submit" class="ac-login-btn">${i18n.submit}</button>
+            <div class="ac-login-error"></div>
+          </form>
+          <div class="ac-login-request">${i18n.request} <a href="/request-access.html?lang=${lang}">${i18n.requestLink} →</a></div>
+          <div class="ac-login-legal">${i18n.legal}</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(screen);
+
+    const form = screen.querySelector('form');
+    const userEl = screen.querySelector('#ac-login-user');
+    const passEl = screen.querySelector('#ac-login-pass');
+    const btn = screen.querySelector('.ac-login-btn');
+    const err = screen.querySelector('.ac-login-error');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = userEl.value.trim().toLowerCase();
+      const p = passEl.value;
+      err.textContent = '';
+      err.classList.remove('visible');
+      if (!u || !p) {
+        err.textContent = i18n.empty;
         err.classList.add('visible');
-        passEl.value = '';
-        passEl.focus();
-        btn.disabled = false; btn.textContent = i18n.submit;
         return;
       }
-      // Gate de acesso (cargo restrito / super admin / admin)
-      if (!gatePasses(user.username)) {
-        // Cargo restrito a páginas: credencial válida, mas página fora do escopo → leva pra página dele.
-        const home = restrictedHome(user.username);
-        if (home && home !== currentPageFile()) {
-          saveSession(user);
-          location.replace(home.charAt(0) === '/' || /^https?:/.test(home) ? home : '/' + home);
+      btn.disabled = true; btn.textContent = i18n.checking;
+      try {
+        let user = await validateLogin(u, p);
+        // v6.04: conta recém-aprovada / senha nova / página recém-liberada com o auth.js velho no cache
+        if (!user || !gatePasses(user.username)) {
+          if (await aceRefreshAuth()) {
+            if (!appStarted) aceForgetRegions();
+            user = await validateLogin(u, p);
+          }
+        }
+        if (!user) {
+          await new Promise(r => setTimeout(r, 350));
+          err.textContent = i18n.invalid;
+          err.classList.add('visible');
+          passEl.value = '';
+          passEl.focus();
+          btn.disabled = false; btn.textContent = i18n.submit;
           return;
         }
-        err.textContent = deniedMsg;
+        // Gate de acesso (cargo restrito / super admin / admin)
+        if (!gatePasses(user.username)) {
+          // Cargo restrito a páginas: credencial válida, mas página fora do escopo → leva pra página dele.
+          const home = restrictedHome(user.username);
+          if (home && home !== currentPageFile()) {
+            saveSession(user);
+            location.replace(homeUrl(home));
+            return;
+          }
+          err.textContent = deniedMsg;
+          err.classList.add('visible');
+          btn.disabled = false; btn.textContent = i18n.submit;
+          return;
+        }
+        saveSession(user);
+        screen.remove();
+        // Login reaberto por cima da página já iniciada (recheck tirou o acesso) → recomeça limpo.
+        // Só recarrega se a sessão gravou (armazenamento bloqueado: o reload voltaria pro login).
+        if (appStarted) {
+          if (typeof loadSession === 'function' && loadSession()) location.reload();
+          return;
+        }
+        appStarted = true;
+        opts.onSuccess(user);
+        recheckInBackground(user.username);
+      } catch (e2) {
+        err.textContent = i18n.generic + ' — ' + e2.message;
         err.classList.add('visible');
         btn.disabled = false; btn.textContent = i18n.submit;
-        return;
       }
-      saveSession(user);
-      screen.remove();
-      opts.onSuccess(user);
-    } catch (e2) {
-      err.textContent = i18n.generic + ' — ' + e2.message;
-      err.classList.add('visible');
-      btn.disabled = false; btn.textContent = i18n.submit;
-    }
-  });
+    });
+  }
 }
 
 /**
