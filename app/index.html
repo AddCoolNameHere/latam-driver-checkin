@@ -548,6 +548,7 @@ svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-wid
       </div>
     </div>
     <div class="view view-frame" id="view-assets"><div class="frame-wrap"></div></div>
+    <div class="view view-frame" id="view-vidswap"><div class="frame-wrap"></div></div>
     <div class="view view-frame" id="view-swap"><div class="frame-wrap"></div></div>
     <div class="view view-frame" id="view-checkin"><div class="frame-wrap"></div></div>
     <div class="view view-frame" id="view-cash"><div class="frame-wrap"></div></div>
@@ -593,7 +594,8 @@ const KEYS = {
   summary: 'svapp.summary.v1:',   // + email
   events: 'svapp.events.v1:',     // + email
   weeklySnooze: 'svapp.weeklySnooze.v1:',  // + email — até quando o lembrete de sexta está adiado (ms)
-  lastSwap: 'svapp.lastSwap.v1:',          // + email (minúsculo) — gravado pelo ../disk-swap.html: { at, full, empty }
+  lastSwap: 'svapp.lastSwap.v1:',          // + email (minúsculo) — troca NA CÂMERA (disk-swap.html até a v6.01): { at, full, empty }
+  lastHandover: 'svapp.lastHandover.v1:',  // + email (minúsculo) — v6.02, disk-swap.html (entre motoristas): { at, dir:'out'|'in', codes, other }
   drivers: 'checkin_drivers_v1',  // mesmo cache do check-in (lista de motoristas)
   pause: 'svapp.pause.v1:',       // + email (minúsculo) — pausa aberta { id, at, reason, note } (dez/2026)
 };
@@ -601,13 +603,15 @@ const KEYS = {
 const TABS = {
   home:    { t: 'tabHome' },
   assets:  { t: 'tabAssets',  src: '../assets.html?app=1' },
-  swap:    { t: 'tabSwap',    src: '../disk-swap.html?app=1', nav: 'assets' },   // troca de disco (botão no card de discos)
+  // v6.02: aba "Trocas" = VID swap (carro muda de mão) | Troca de disco (SSD entre motoristas)
+  vidswap: { t: 'tabVidSwap', navT: 'tabSwaps', src: '../vid-swap.html?app=1' },
+  swap:    { t: 'tabSwap',    src: '../disk-swap.html?app=1', nav: 'vidswap' },
   checkin: { t: 'tabCheckin', src: '../checkin/?app=1' },
   cash:    { t: 'tabCash',    src: '../cash.html?app=1' },
   ardiv:   { t: 'tabArdiv',   src: '../ar-divergencias.html?app=1', nav: 'cash', ar: true },
   docs:    { t: 'tabDocs',    src: '../driver-docs.html?app=1' },
 };
-const NAV = ['home', 'assets', 'checkin', 'cash', 'docs'];
+const NAV = ['home', 'assets', 'checkin', 'vidswap', 'cash', 'docs'];
 
 // ================================================================
 // I18N (pt / es / en)
@@ -628,7 +632,7 @@ const I18N = {
     loginNotFound: 'Não encontramos esse e-mail entre os motoristas ativos. Confira se digitou certo ou fale com o time LATAM.',
     loginOffline: 'Sem conexão com o servidor. Tente de novo em instantes.',
     tabHome: 'Início', tabAssets: 'Equipamentos', tabCheckin: 'Check-in', tabCash: 'Cash',
-    tabArdiv: 'Divergências', tabDocs: 'Documentos',
+    tabArdiv: 'Divergências', tabDocs: 'Documentos', tabSwaps: 'Trocas', tabVidSwap: 'Troca de VID',
     opening: 'Abrindo…',
     hello: 'Olá, {name}',
     updatedAgo: 'Atualizado {ago}',
@@ -683,6 +687,7 @@ const I18N = {
     disksCount: '{n} no total',
     tabSwap: 'Troca de disco', segWeekly: 'Relatório semanal', swapBtn: 'Troca de disco',
     swapLast: 'Última troca {ago}: {full} saiu, {empty} na câmera',
+    hoOut: 'Você entregou {codes} pra {who} {ago}', hoIn: 'Você recebeu {codes} de {who} {ago}',
     odometer: 'Odômetro',
     todoT: 'Pendências',
     weeklyT: 'Relatório semanal',
@@ -697,6 +702,7 @@ const I18N = {
     docsT: 'Documentos',
     docsOk: 'Enviados {ago}',
     docsPending: 'Documento e habilitação ainda não enviados',
+    docsCarPending: 'Falta enviar os documentos do carro (registro e seguro)',
     vehicleOk: 'Veículo OK',
     vehicleMinor: 'Alerta no veículo',
     vehicleCritical: 'Problema crítico no veículo',
@@ -733,7 +739,7 @@ const I18N = {
     loginNotFound: 'No encontramos ese e-mail entre los conductores activos. Revisá si lo escribiste bien o hablá con el equipo LATAM.',
     loginOffline: 'Sin conexión con el servidor. Probá de nuevo en un momento.',
     tabHome: 'Inicio', tabAssets: 'Equipos', tabCheckin: 'Check-in', tabCash: 'Cash',
-    tabArdiv: 'Divergencias', tabDocs: 'Documentos',
+    tabArdiv: 'Divergencias', tabDocs: 'Documentos', tabSwaps: 'Cambios', tabVidSwap: 'Cambio de VID',
     opening: 'Abriendo…',
     hello: 'Hola, {name}',
     updatedAgo: 'Actualizado {ago}',
@@ -788,6 +794,7 @@ const I18N = {
     disksCount: '{n} en total',
     tabSwap: 'Cambio de disco', segWeekly: 'Informe semanal', swapBtn: 'Cambio de disco',
     swapLast: 'Último cambio {ago}: salió {full}, {empty} en la cámara',
+    hoOut: 'Entregaste {codes} a {who} {ago}', hoIn: 'Recibiste {codes} de {who} {ago}',
     odometer: 'Odómetro',
     todoT: 'Pendientes',
     weeklyT: 'Reporte semanal',
@@ -802,6 +809,7 @@ const I18N = {
     docsT: 'Documentos',
     docsOk: 'Enviados {ago}',
     docsPending: 'Documento y licencia todavía no enviados',
+    docsCarPending: 'Falta enviar los documentos del auto (registro y seguro)',
     vehicleOk: 'Vehículo OK',
     vehicleMinor: 'Alerta en el vehículo',
     vehicleCritical: 'Problema crítico en el vehículo',
@@ -839,7 +847,7 @@ const I18N = {
     loginNotFound: "We couldn't find that email among active drivers. Check the spelling or contact the Street View ops team.",
     loginOffline: "Can't reach the server. Try again in a moment.",
     tabHome: 'Home', tabAssets: 'Equipment', tabCheckin: 'Check-in', tabCash: 'Cash',
-    tabArdiv: 'Discrepancies', tabDocs: 'Documents',
+    tabArdiv: 'Discrepancies', tabDocs: 'Documents', tabSwaps: 'Swaps', tabVidSwap: 'VID swap',
     opening: 'Opening…',
     hello: 'Hi, {name}',
     updatedAgo: 'Updated {ago}',
@@ -894,6 +902,7 @@ const I18N = {
     disksCount: '{n} total',
     tabSwap: 'Disk swap', segWeekly: 'Weekly report', swapBtn: 'Disk swap',
     swapLast: 'Last swap {ago}: {full} out, {empty} in the camera',
+    hoOut: 'You handed {codes} to {who} {ago}', hoIn: 'You received {codes} from {who} {ago}',
     odometer: 'Odometer',
     todoT: 'To-dos',
     weeklyT: 'Weekly report',
@@ -908,6 +917,7 @@ const I18N = {
     docsT: 'Documents',
     docsOk: 'Sent {ago}',
     docsPending: 'ID and driver license not sent yet',
+    docsCarPending: 'Car documents (registration and insurance) not sent yet',
     vehicleOk: 'Vehicle OK',
     vehicleMinor: 'Vehicle warning',
     vehicleCritical: 'Critical vehicle issue',
@@ -1265,7 +1275,7 @@ function hashFor(tab) { return location.pathname + location.search + (tab === 'h
 
 function renderNav() {
   const nav = document.getElementById('tabbar');
-  const icons = { home: 'home', assets: 'box', checkin: 'checkin', cash: 'wallet', docs: 'id' };
+  const icons = { home: 'home', assets: 'box', checkin: 'checkin', vidswap: 'refresh', cash: 'wallet', docs: 'id' };
   const ids = navTabs();
   nav.style.gridTemplateColumns = 'repeat(' + ids.length + ', 1fr)';
   nav.innerHTML = ids.map(id => {
@@ -1274,8 +1284,9 @@ function renderNav() {
         '<span class="fab" id="fab">' + ic('checkin') + '<span class="fab-ok hidden" id="fab-ok">' + ic('check') + '</span></span>' +
         '<span class="tab-lbl" data-t="tabCheckin">' + esc(t('tabCheckin')) + '</span></button>';
     }
+    const lbl = TABS[id].navT || TABS[id].t;   // "Trocas" na barra; o título da aba é o da página
     return '<button type="button" class="tab" data-tab="' + id + '">' + ic(icons[id]) +
-      '<span data-t="' + TABS[id].t + '">' + esc(t(TABS[id].t)) + '</span>' +
+      '<span data-t="' + lbl + '">' + esc(t(lbl)) + '</span>' +
       '<span class="tab-dot hidden" id="dot-' + id + '"></span></button>';
   }).join('');
   nav.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => openTab(b.dataset.tab)));
@@ -1294,11 +1305,11 @@ function markNav() {
 /**
  * Seletor no topo de duas abas "irmãs":
  *   Argentina: Cash | Divergencias (as duas são "dinheiro");
- *   todos: Relatório semanal | Troca de disco (aba Equipamentos).
+ *   todos: Troca de VID | Troca de disco (aba Trocas, v6.02 — antes a troca de disco ficava em Equipamentos).
  */
 const SEG_PAIRS = [
   { a: 'cash', b: 'ardiv', la: 'tabCash', lb: 'tabArdiv', show: () => isAR() },
-  { a: 'assets', b: 'swap', la: 'segWeekly', lb: 'tabSwap', show: () => true },
+  { a: 'vidswap', b: 'swap', la: 'tabVidSwap', lb: 'tabSwap', show: () => true },
 ];
 function renderSegs() {
   SEG_PAIRS.forEach(p => [p.a, p.b].forEach(id => {
@@ -1445,7 +1456,7 @@ window.addEventListener('popstate', (e) => {
 // ================================================================
 // EVENTOS DAS PÁGINAS EMBUTIDAS (chamado pelo driver-embed.js)
 // ================================================================
-const POST_EVENTS = { checkin: 'checkin', checkout: 'checkout', base: 'base', assetWeekly: 'assets', submitDriverDocs: 'docs', diskSwap: 'swap' };
+const POST_EVENTS = { checkin: 'checkin', checkout: 'checkout', base: 'base', assetWeekly: 'assets', submitDriverDocs: 'docs', diskSwap: 'swap', diskHandover: 'swap', vidSwap: 'vidswap' };
 
 function getEvents() {
   return S.session ? lsJson(KEYS.events + S.session.email, {}) : {};
@@ -1461,7 +1472,7 @@ function setEvent(kind, ts) {
 window.SVApp = {
   // Versão da casca. O driver-embed.js (APP_BUILD_MIN) recarrega app aberto com
   // build menor — é assim que uma mudança aqui chega em quem deixa o app aberto dias.
-  build: '2026-12-01p',   // 01p: PAUSE/RESUME na home + sem cash pra EUA/Canadá
+  build: '2026-12-02a',   // 02a: aba Trocas (VID swap + troca de disco entre motoristas) + documentos do carro
   openTab: (tab) => openTab(tab),
   onEmbedEvent(page, evt) {
     if (!evt || !S.session) return;
@@ -1590,6 +1601,10 @@ async function loadSummary(opts) {
     docsAt: ok(4)
       ? ((ok(4).submissions || []).find(s => norm(s.name) === norm(S.session.name)) || {}).timestamp || null
       : (prev.docsAt || null),
+    // v6.02: registro + seguro do carro (backend v6.02 manda carTimestamp; antes disso fica vazio)
+    carDocsAt: ok(4)
+      ? ((ok(4).submissions || []).find(s => norm(s.name) === norm(S.session.name)) || {}).carTimestamp || null
+      : (prev.carDocsAt || null),
   };
 
   // Servidor manda na pausa (pausou/retomou em outro celular, ou o checkout fechou) — menos se
@@ -1661,7 +1676,33 @@ function lastSwap() {
   return sw && sw.at && sw.full && sw.empty ? sw : null;
 }
 
+/** Última troca de disco ENTRE motoristas registrada neste celular (v6.02): { at, dir, codes, other }. */
+function lastHandover() {
+  if (!S.session) return null;
+  const h = lsJson(KEYS.lastHandover + String(S.session.email).toLowerCase(), null);
+  return h && h.at && (h.dir === 'out' || h.dir === 'in') && Array.isArray(h.codes) && h.codes.length ? h : null;
+}
+
 function disksOf(sum) {
+  const d = disksOfCamera(sum);
+  // Entregou/recebeu disco depois do último relatório: tira/põe na lista até o próximo relatório confirmar.
+  const ho = lastHandover();
+  if (!ho || (d && d.from && d.from.getTime() >= ho.at)) return d;
+  const up = (c) => String(c || '').toUpperCase();
+  const has = (list, c) => list.some(x => up(x) === up(c));
+  let inUse = d ? d.inUse : '', others = d ? d.others.slice() : [];
+  if (ho.dir === 'out') {
+    if (has(ho.codes, inUse)) inUse = '';
+    others = others.filter(c => !has(ho.codes, c));
+  } else {
+    ho.codes.forEach(c => { if (up(c) !== up(inUse) && !has(others, c)) others.push(c); });
+  }
+  const count = (inUse ? 1 : 0) + others.length;
+  if (!count) return null;
+  return { inUse, others, count, from: d ? d.from : null };
+}
+
+function disksOfCamera(sum) {
   const base = disksBase(sum);
   // Trocou o disco depois do último relatório: o vazio da troca é o que está na câmera.
   const sw = lastSwap();
@@ -1849,7 +1890,11 @@ function renderHome() {
     html += '<div class="card-meta" style="margin-top:10px">' + esc(t('disksFrom', { date: fmtDay(disks.from) })) + '</div>';
   }
   const sw = lastSwap();
-  if (sw && Date.now() - sw.at < 14 * 86400000) {
+  const ho = lastHandover();
+  if (ho && Date.now() - ho.at < 14 * 86400000 && (!sw || ho.at >= sw.at)) {
+    html += '<div class="swap-last">' + t(ho.dir === 'out' ? 'hoOut' : 'hoIn', {
+      codes: ho.codes.map(c => '<b>' + esc(c) + '</b>').join(', '), who: esc(ho.other || '—'), ago: esc(ago(new Date(ho.at))) }) + '</div>';
+  } else if (sw && Date.now() - sw.at < 14 * 86400000) {
     html += '<div class="swap-last">' + t('swapLast', { ago: esc(ago(new Date(sw.at))), full: '<b>' + esc(sw.full) + '</b>', empty: '<b>' + esc(sw.empty) + '</b>' }) + '</div>';
   }
   html += '<button type="button" class="btn btn-primary btn-block swap-btn" data-go="swap">' + ic('refresh') + esc(t('swapBtn')) + '</button>';
@@ -1863,6 +1908,10 @@ function renderHome() {
   const weeklyLate = !weeklyAt || (Date.now() - weeklyAt.getTime()) > CFG.weeklyLateDays * 86400000 || weeklyDue;
   let docsAt = toDate(sum.docsAt);
   if (ev.docs && (!docsAt || ev.docs > docsAt.getTime())) docsAt = new Date(ev.docs);
+  // v6.02: todo envio novo do driver-docs leva registro + seguro do carro, então o evento local também vale pro carro.
+  let carDocsAt = toDate(sum.carDocsAt);
+  if (ev.docs && (!carDocsAt || ev.docs > carDocsAt.getTime())) carDocsAt = new Date(ev.docs);
+  const docsDone = !!(docsAt && carDocsAt);
   const veh = lastVehicle(sum);
 
   html += '<div class="section-title">' + esc(t('todoT')) + '</div><div class="card">';
@@ -1875,8 +1924,8 @@ function renderHome() {
         : (weeklyLate ? t('weeklyLate', { ago: ago(weeklyAt) }) : t('weeklyOk', { ago: ago(weeklyAt) })),
       weeklyLate ? 'assets' : '');
   }
-  html += todoRow(docsAt ? 'ok' : 'warn', docsAt ? 'ok' : 'id', t('docsT'),
-    docsAt ? t('docsOk', { ago: ago(docsAt) }) : t('docsPending'), docsAt ? '' : 'docs');
+  html += todoRow(docsDone ? 'ok' : 'warn', docsDone ? 'ok' : 'id', t('docsT'),
+    docsDone ? t('docsOk', { ago: ago(docsAt) }) : docsAt ? t('docsCarPending') : t('docsPending'), docsDone ? '' : 'docs');
   if (veh) {
     const lvl = veh.status === 'critical' ? 'bad' : veh.status === 'minor' ? 'warn' : 'ok';
     const title = lvl === 'bad' ? t('vehicleCritical') : lvl === 'warn' ? t('vehicleMinor') : t('vehicleOk');
@@ -1902,7 +1951,7 @@ function renderHome() {
   const dotA = document.getElementById('dot-assets');
   const dotD = document.getElementById('dot-docs');
   if (dotA) dotA.classList.toggle('hidden', !weeklyLate || vacation);
-  if (dotD) dotD.classList.toggle('hidden', !!docsAt);
+  if (dotD) dotD.classList.toggle('hidden', docsDone);
 
   if (pts.length) drawMap(pts);
   checkWeeklyPrompt();

@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <meta name="google" content="notranslate">
 <title>Troca de disco · Aceolution LATAM</title>
-<!-- Integração com o app do motorista (/app/, aba "Troca de disco"). Aberta direto → vai pro app. -->
-<script src="driver-embed.js?v=20261201p"></script>
+<!-- Integração com o app do motorista (/app/, aba "Trocas" → "Troca de disco"). Aberta direto → vai pro app. -->
+<script src="driver-embed.js?v=20261202a"></script>
 <link rel="icon" type="image/png" href="aceolution-globe.png">
 <link rel="stylesheet" href="theme.css?v=20261201v600">
 <!-- Página de motorista: sempre light (sem theme.js), igual ao assets.html. -->
 <script>document.documentElement.removeAttribute('data-theme');</script>
 <!--
-  TROCA DE DISCO (2026-11-12) — toda vez que o motorista troca o disco da câmera:
-  disco CHEIO (sai) + disco VAZIO (entra), com foto dos dois.
-  POST type 'diskSwap' → Code udpt.gs v5.88: aba "Disk Swaps" + 2 linhas na "SSD Tracking"
-  (alimenta disks.html) + e-mail pro David (EMAIL_CONFIG.diskSwapRecipients) com as fotos.
+  TROCA DE DISCO ENTRE MOTORISTAS (v6.02, 2026-12-02) — um motorista ENTREGA SSD(s) pra outro.
+  Quem preenche é qualquer um dos dois: escolhe se entregou ou recebeu, de/para quem, os discos
+  (códigos) e quando foi. Substitui a troca NA CÂMERA da v5.88 (cheio ↔ vazio com fotos).
+  POST type 'diskHandover' → Code udpt.gs v6.02: aba "Disk Handovers" + SSD Tracking (o disco vai
+  direto pra quem recebeu; disks.html mostra) + e-mail (EMAIL_CONFIG.diskSwapRecipients, + NA nos EUA/Canadá).
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -43,43 +44,49 @@
   .card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: var(--shadow-xs); }
   .card.needs-answer { border-color: var(--c-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-danger) 15%, transparent); }
   .card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .card-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font-size: 18px; font-weight: 800; }
-  .card-ic.full { background: #FEF3C7; color: #B45309; }
-  .card-ic.empty { background: #DCFCE7; color: #15803D; }
-  .card-ic.neutral { background: var(--c-bg-tint); color: var(--c-primary); }
+  .card-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font-size: 17px; font-weight: 800; background: var(--c-bg-tint); color: var(--c-primary); }
   .card-t { font-size: 15.5px; font-weight: 700; line-height: 1.25; }
   .card-s { font-size: 12.5px; color: var(--c-text-muted); }
   label.lbl { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 5px; }
   label.lbl:first-of-type { margin-top: 0; }
-  select, input[type="text"], input[type="tel"], textarea {
+  select, input[type="text"], input[type="datetime-local"], textarea {
     width: 100%; font: inherit; font-size: 16px; color: var(--c-text); background: var(--c-surface);
     border: 1px solid var(--c-border-strong); border-radius: 10px; padding: 11px 12px;
   }
   textarea { min-height: 70px; resize: vertical; }
   select:focus, input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--c-primary) 35%, transparent); outline-offset: 1px; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
-  .hint { font-size: 12.5px; color: var(--c-text-muted); margin-top: 5px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { border: 1px dashed var(--c-border-strong); background: var(--c-bg); border-radius: 999px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--c-text); }
-  .chip small { color: var(--c-text-muted); }
+  .hint { font-size: 12.5px; color: var(--c-text-muted); margin-top: 6px; }
 
-  .photo {
-    position: relative; margin-top: 10px; border: 1.5px dashed var(--c-border-strong); border-radius: 12px; background: var(--c-bg);
-    min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    text-align: center; padding: 14px; cursor: pointer; overflow: hidden;
+  /* Entreguei / Recebi */
+  .dir { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dir button {
+    border: 1.5px solid var(--c-border-strong); background: var(--c-surface); border-radius: 12px; padding: 12px 8px;
+    font: inherit; font-size: 14.5px; font-weight: 650; color: var(--c-text); cursor: pointer; line-height: 1.25;
   }
-  .photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
-  .photo .ph-ic { font-size: 26px; line-height: 1; }
-  .photo .ph-t { font-size: 14px; font-weight: 600; }
-  .photo .ph-s { font-size: 12px; color: var(--c-text-muted); }
-  .photo.has { border-style: solid; padding: 0; min-height: 0; }
-  .photo.has img { display: block; width: 100%; max-height: 280px; object-fit: cover; }
-  .photo.has .ph-ic, .photo.has .ph-t, .photo.has .ph-s { display: none; }
-  .photo .ph-redo { display: none; }
-  .photo.has .ph-redo { display: block; position: absolute; right: 8px; bottom: 8px; background: rgba(15,23,42,.72); color: #fff; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 5px 10px; pointer-events: none; }
-  .photo.busy::after { content: ''; position: absolute; inset: 0; background: rgba(255,255,255,.6); }
+  .dir button small { display: block; font-size: 12px; font-weight: 500; color: var(--c-text-muted); margin-top: 3px; }
+  .dir button .arrow-ic { display: block; font-size: 20px; margin-bottom: 4px; }
+  .dir button.active { border-color: var(--c-primary); background: var(--c-bg-tint); color: var(--c-primary-dark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 14%, transparent); }
 
-  .arrow { text-align: center; font-size: 13px; color: var(--c-text-muted); margin: -4px 0 8px; }
+  /* Discos: chips selecionáveis + código digitado */
+  .disk-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .disk-chip {
+    display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--c-border-strong); background: var(--c-bg);
+    border-radius: 999px; padding: 7px 12px; font-size: 13.5px; cursor: pointer; color: var(--c-text);
+  }
+  .disk-chip .box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--c-border-strong); display: grid; place-items: center; font-size: 11px; color: #fff; flex: none; }
+  .disk-chip.on { border-color: var(--c-primary); background: var(--c-bg-tint); }
+  .disk-chip.on .box { background: var(--c-primary); border-color: var(--c-primary); }
+  .disk-chip .x { font-size: 15px; line-height: 1; color: var(--c-text-muted); margin-left: 2px; }
+  .add-row { display: flex; gap: 8px; margin-top: 10px; }
+  .add-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+  .add-btn { flex: none; border: 1px solid var(--c-border-strong); background: var(--c-surface); color: var(--c-primary); border-radius: 10px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+  .code-count { font-size: 12.5px; margin-top: 5px; font-weight: 600; }
+  .sel-sum { font-size: 13px; color: var(--c-text-muted); margin-top: 10px; }
+  .sel-sum b { color: var(--c-text); }
+  .mini-loader { font-size: 13px; color: var(--c-text-muted); padding: 4px 0 2px; }
+  .empty-note { font-size: 13px; color: var(--c-text-muted); }
+
   .btn { width: 100%; height: 50px; border: 0; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
   .btn-primary { background: var(--c-primary); color: #fff; }
   .btn-primary:disabled { opacity: .6; cursor: default; }
@@ -93,11 +100,11 @@
   .done-ic { width: 64px; height: 64px; border-radius: 50%; background: #DCFCE7; color: #15803D; display: grid; place-items: center; font-size: 32px; margin: 0 auto 12px; }
   .done h2 { font-size: 20px; letter-spacing: -.01em; }
   .done p { color: var(--c-text-muted); font-size: 14px; margin-top: 6px; }
-  .swap-sum { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 16px 0 6px; }
-  .swap-sum .pill { border-radius: 10px; padding: 8px 10px; font-size: 13px; }
-  .swap-sum .pill small { display: block; font-family: inherit; font-size: 11px; color: var(--c-text-muted); letter-spacing: 0; }
-  .swap-sum .pill.full { background: #FEF3C7; }
-  .swap-sum .pill.empty { background: #DCFCE7; }
+  .done-who { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 16px 0 8px; font-size: 14px; }
+  .done-who .pill { background: var(--c-bg-tint); border-radius: 10px; padding: 8px 10px; font-weight: 650; }
+  .done-who .pill small { display: block; font-size: 11px; font-weight: 500; color: var(--c-text-muted); }
+  .done-codes { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+  .done-codes span { background: #DCFCE7; border-radius: 8px; padding: 5px 9px; font-size: 13px; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -113,55 +120,53 @@
 </header>
 
 <h1 data-i18n="title">Troca de disco</h1>
-<div class="subtitle" data-i18n="subtitle">Registre toda vez que trocar o disco da câmera.</div>
+<div class="subtitle" data-i18n="subtitle">Registre quando entregar ou receber um disco de outro motorista.</div>
 
 <div id="loader" class="loader" data-i18n="loading">Carregando…</div>
 
 <form id="form" class="hidden" novalidate>
-  <div class="msg info" data-i18n="intro">Toda vez que trocar o disco da câmera, registre aqui: tire foto do disco cheio que saiu e do disco vazio que vai entrar. O time recebe na hora.</div>
+  <div class="msg info" data-i18n="intro">Entregou ou recebeu um disco (SSD) de outro motorista? Registre aqui: quem entregou, quem recebeu, o código do disco e quando foi. Basta um dos dois registrar.</div>
 
   <div class="card" id="card-driver">
     <label class="lbl" for="driver-select" data-i18n="driverLabel">Seu nome</label>
     <select id="driver-select"><option value="" data-i18n="driverPh">Selecione seu nome…</option></select>
   </div>
 
-  <div class="card" id="card-vid">
-    <div class="card-h"><div class="card-ic neutral">🚗</div><div><div class="card-t" data-i18n="vidT">VID do carro</div><div class="card-s" data-i18n="vidS">Da câmera onde você está trocando o disco.</div></div></div>
-    <input type="tel" id="vid" inputmode="numeric" maxlength="6" autocomplete="off" data-i18n-ph="vidPh" placeholder="Ex: 40623">
-    <div class="chips" id="vid-sugg"></div>
+  <div class="card" id="card-dir">
+    <div class="card-h"><div class="card-ic">⇄</div><div><div class="card-t" data-i18n="dirT">O que aconteceu?</div></div></div>
+    <div class="dir">
+      <button type="button" data-dir="out"><span class="arrow-ic">↗</span><span data-i18n="dirOut">Entreguei</span><small data-i18n="dirOutS">dei disco(s) pra outro motorista</small></button>
+      <button type="button" data-dir="in"><span class="arrow-ic">↙</span><span data-i18n="dirIn">Recebi</span><small data-i18n="dirInS">peguei disco(s) de outro motorista</small></button>
+    </div>
   </div>
 
-  <div class="card" id="card-full">
-    <div class="card-h"><div class="card-ic full">↑</div><div><div class="card-t" data-i18n="fullT">Disco CHEIO — saindo da câmera</div><div class="card-s" data-i18n="fullS">O disco que estava gravando e encheu.</div></div></div>
-    <label class="lbl" for="full-select" data-i18n="codeLabel">Código do disco</label>
-    <select id="full-select" class="mono"></select>
-    <input type="text" id="full-other" class="mono hidden" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" data-i18n-ph="codePh" placeholder="Ex: S6EPNN0X803192">
-    <label class="photo" id="photo-full">
-      <input type="file" accept="image/*" id="photo-full-input">
-      <div class="ph-ic">📷</div><div class="ph-t" data-i18n="photoFullT">Foto do disco cheio</div>
-      <div class="ph-s" data-i18n="photoS">Com o código do disco aparecendo</div>
-      <span class="ph-redo" data-i18n="photoRedo">Trocar foto</span>
-    </label>
+  <div class="card hidden" id="card-other">
+    <label class="lbl" for="other-select" id="other-label">Pra quem você entregou?</label>
+    <select id="other-select"></select>
+    <input type="text" id="other-name" class="hidden" maxlength="120" autocomplete="off" data-i18n-ph="otherNamePh" placeholder="Nome de quem entregou/recebeu" style="margin-top:8px">
   </div>
 
-  <div class="arrow" data-i18n="arrow">↓ no lugar dele entra ↓</div>
-
-  <div class="card" id="card-empty">
-    <div class="card-h"><div class="card-ic empty">↓</div><div><div class="card-t" data-i18n="emptyT">Disco VAZIO — entrando na câmera</div><div class="card-s" data-i18n="emptyS">O disco que você vai usar agora.</div></div></div>
-    <label class="lbl" for="empty-select" data-i18n="codeLabel">Código do disco</label>
-    <select id="empty-select" class="mono"></select>
-    <input type="text" id="empty-other" class="mono hidden" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" data-i18n-ph="codePh" placeholder="Ex: S6EPNN0X803192">
-    <label class="photo" id="photo-empty">
-      <input type="file" accept="image/*" id="photo-empty-input">
-      <div class="ph-ic">📷</div><div class="ph-t" data-i18n="photoEmptyT">Foto do disco vazio</div>
-      <div class="ph-s" data-i18n="photoS">Com o código do disco aparecendo</div>
-      <span class="ph-redo" data-i18n="photoRedo">Trocar foto</span>
-    </label>
+  <div class="card hidden" id="card-disks">
+    <div class="card-h"><div class="card-ic">💾</div><div><div class="card-t" data-i18n="disksT">Quais discos?</div><div class="card-s" id="disks-sub"></div></div></div>
+    <div id="disks-loading" class="mini-loader hidden" data-i18n="disksLoading">Carregando os discos…</div>
+    <div class="disk-pick" id="disk-pick"></div>
+    <div class="add-row">
+      <input type="text" id="code-input" class="mono" maxlength="24" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="done" data-i18n-ph="codePh" placeholder="Outro código (ex: S6EPNN0X803192)">
+      <button type="button" class="add-btn" id="code-add" data-i18n="add">Adicionar</button>
+    </div>
+    <div class="code-count hidden" id="code-count"></div>
+    <div class="sel-sum" id="sel-sum"></div>
   </div>
 
-  <div class="card">
+  <div class="card hidden" id="card-when">
+    <label class="lbl" for="when" data-i18n="whenLabel">Quando foi?</label>
+    <input type="datetime-local" id="when">
+    <div class="hint" data-i18n="whenHint">Já vem com agora. Se foi antes, ajuste a data e a hora.</div>
+  </div>
+
+  <div class="card hidden" id="card-notes">
     <label class="lbl" for="notes" data-i18n="notesLabel">Observação (opcional)</label>
-    <textarea id="notes" maxlength="1000" data-i18n-ph="notesPh" placeholder="Algo que o time precisa saber?"></textarea>
+    <textarea id="notes" maxlength="1000" data-i18n-ph="notesPh" placeholder="Ex: os discos estão cheios, gravados ontem"></textarea>
   </div>
 
   <div id="form-msg" class="msg err hidden" role="alert"></div>
@@ -171,7 +176,8 @@
 <div id="done" class="card done hidden">
   <div class="done-ic">✓</div>
   <h2 data-i18n="doneT">Troca registrada!</h2>
-  <div class="swap-sum" id="done-sum"></div>
+  <div class="done-who" id="done-who"></div>
+  <div class="done-codes" id="done-codes"></div>
   <p id="done-mail"></p>
   <button type="button" class="btn btn-primary" id="done-home" data-i18n="doneHome" style="margin-top:16px">Voltar ao início</button>
   <button type="button" class="btn btn-ghost" id="done-again" data-i18n="doneAgain">Registrar outra troca</button>
@@ -182,11 +188,12 @@
 const CONFIG = {
   scriptUrl: 'https://script.google.com/macros/s/AKfycbzNgMr7RXi4d1rhF3xBJVUk0EvAgYgRXGNgW_QBEAp-eI2jqahRynmQPwd6Q4m5EsSv/exec',
 };
-// Leituras cacheáveis (lista de motoristas, VIDs da CTS) pelo Worker em produção; o resto direto.
+// Leituras cacheáveis (lista de motoristas) pelo Worker em produção; o resto direto.
 const API = location.hostname.endsWith('latamace.com') ? '/api' : CONFIG.scriptUrl;
 const OTHER = '__other__';
-const FLAGS = { Argentina: '🇦🇷', Brazil: '🇧🇷', Chile: '🇨🇱', Colombia: '🇨🇴', Mexico: '🇲🇽', Peru: '🇵🇪' };
-// América do Norte (dez/2026): bandeira + nome traduzido. Apelidos (USA, U.S., EUA, EEUU, Canadá…) caem aqui via countryKey().
+// Bandeira pelo país normalizado (a HR tem "México" com acento, "Brasil"…).
+const FLAGS = { argentina: '🇦🇷', brazil: '🇧🇷', brasil: '🇧🇷', chile: '🇨🇱', colombia: '🇨🇴', mexico: '🇲🇽', peru: '🇵🇪' };
+// América do Norte: bandeira + nome traduzido. Apelidos (USA, U.S., EUA, EEUU, Canadá…) caem aqui via countryKey().
 const NA_COUNTRIES = {
   'united states': { flag: '🇺🇸', pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' },
   canada: { flag: '🇨🇦', pt: 'Canadá', es: 'Canadá', en: 'Canada' },
@@ -197,76 +204,87 @@ function countryKey(c) {
   if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
   return n;
 }
-/** Rótulo do grupo de país no dropdown: LATAM como sempre; EUA/Canadá com nome no idioma da página. */
 function countryLabel(c) {
   const na = NA_COUNTRIES[countryKey(c)];
   if (na) return na.flag + ' ' + (na[lang] || na.en);
-  return ((FLAGS[c] || '') + ' ' + (c || '—')).trim();
+  return ((FLAGS[countryKey(c)] || '') + ' ' + (c || '—')).trim();
 }
 
 const I18N = {
   pt: {
-    title: 'Troca de disco', subtitle: 'Registre toda vez que trocar o disco da câmera.', loading: 'Carregando…',
-    intro: 'Toda vez que trocar o disco da câmera, registre aqui: tire foto do disco cheio que saiu e do disco vazio que vai entrar. O time recebe na hora.',
+    title: 'Troca de disco', subtitle: 'Registre quando entregar ou receber um disco de outro motorista.', loading: 'Carregando…',
+    intro: 'Entregou ou recebeu um disco (SSD) de outro motorista? Registre aqui: quem entregou, quem recebeu, o código do disco e quando foi. Basta um dos dois registrar.',
     driverLabel: 'Seu nome', driverPh: 'Selecione seu nome…',
-    vidT: 'VID do carro', vidS: 'Da câmera onde você está trocando o disco.', vidPh: 'Ex: 40623', vidUsed: 'usou {d}',
-    fullT: 'Disco CHEIO — saindo da câmera', fullS: 'O disco que estava gravando e encheu.',
-    emptyT: 'Disco VAZIO — entrando na câmera', emptyS: 'O disco que você vai usar agora.',
-    codeLabel: 'Código do disco', codePh: 'Ex: S6EPNN0X803192', pick: 'Escolha o disco…',
-    inCamera: 'na câmera agora', other: '➕ Outro código (não está na lista)',
-    photoFullT: 'Foto do disco cheio', photoEmptyT: 'Foto do disco vazio', photoS: 'Com o código do disco aparecendo', photoRedo: 'Trocar foto',
-    arrow: '↓ no lugar dele entra ↓',
-    notesLabel: 'Observação (opcional)', notesPh: 'Algo que o time precisa saber?',
+    dirT: 'O que aconteceu?', dirOut: 'Entreguei', dirOutS: 'dei disco(s) pra outro motorista', dirIn: 'Recebi', dirInS: 'peguei disco(s) de outro motorista',
+    otherOut: 'Pra quem você entregou?', otherIn: 'De quem você recebeu?', otherPh: 'Escolha o motorista…',
+    otherOpt: '➕ Outra pessoa (não está na lista)', otherNamePh: 'Nome da pessoa',
+    disksT: 'Quais discos?', disksSubOut: 'Toque nos discos que você entregou. Não está na lista? Digite o código.',
+    disksSubIn: 'Toque nos discos que você recebeu. Não está na lista? Digite o código.',
+    disksLoading: 'Carregando os discos…', disksNoneOut: 'Nenhum disco registrado no seu nome — digite o código abaixo.',
+    disksNoneIn: 'Nenhum disco registrado no nome dessa pessoa — digite o código abaixo.', disksPickOther: 'Escolha primeiro de quem você recebeu.',
+    codePh: 'Outro código (ex: S6EPNN0X803192)', add: 'Adicionar',
+    codeCount: '{n} caracteres (o código tem de 14 a 16)', codeOk: '✓ Código no formato certo — toque em Adicionar',
+    selNone: 'Nenhum disco escolhido ainda.', selSome: 'Escolhidos: {n}',
+    whenLabel: 'Quando foi?', whenHint: 'Já vem com agora. Se foi antes, ajuste a data e a hora.',
+    notesLabel: 'Observação (opcional)', notesPh: 'Ex: os discos estão cheios, gravados ontem',
     submit: 'Registrar troca', sending: 'Enviando…',
-    eDriver: 'Selecione seu nome.', eVid: 'Informe o VID do carro (4 a 6 números).',
-    eFull: 'Escolha ou digite o código do disco CHEIO.', eEmpty: 'Escolha ou digite o código do disco VAZIO.',
-    eCode: 'Código do disco inválido — tem 14 caracteres, letras e números (ex: S6EPNN0X803192).', eSame: 'O disco cheio e o vazio não podem ser o mesmo.',
-    ePhotoFull: 'Tire a foto do disco CHEIO.', ePhotoEmpty: 'Tire a foto do disco VAZIO.', ePhoto: 'Não deu pra ler essa foto. Tente de novo.',
+    eDriver: 'Selecione seu nome.', eDir: 'Diga se você entregou ou recebeu.', eOther: 'Escolha com quem foi a troca.',
+    eOtherName: 'Digite o nome da pessoa.', eSelf: 'Escolha outra pessoa — não dá pra trocar com você mesmo.',
+    eDisks: 'Escolha ou digite pelo menos um disco.', eCode: 'Código do disco inválido — tem de 14 a 16 caracteres, letras e números (ex: S6EPNN0X803192).',
+    eDup: 'Esse disco já está na lista.', eWhen: 'Informe quando foi a troca.', eFuture: 'A data não pode ser no futuro.',
     eSend: 'Não deu pra enviar: {e}. Confira a internet e toque em Registrar troca de novo — nada se perde.',
-    doneT: 'Troca registrada!', doneMail: 'O time já foi avisado por e-mail, com as fotos.', doneNoMail: 'Ficou registrado. O aviso por e-mail falhou, mas o time vê a troca na página de discos.',
-    doneHome: 'Voltar ao início', doneAgain: 'Registrar outra troca', sumFull: 'saiu (cheio)', sumEmpty: 'entrou (vazio)',
+    doneT: 'Troca registrada!', doneMail: 'O time já foi avisado por e-mail.', doneNoMail: 'Ficou registrado. O aviso por e-mail falhou, mas o time vê a troca na página de discos.',
+    doneHome: 'Voltar ao início', doneAgain: 'Registrar outra troca', gave: 'entregou', got: 'recebeu', inCamera: 'na câmera',
   },
   es: {
-    title: 'Cambio de disco', subtitle: 'Registrá cada vez que cambies el disco de la cámara.', loading: 'Cargando…',
-    intro: 'Cada vez que cambies el disco de la cámara, registralo acá: sacá foto del disco lleno que salió y del disco vacío que va a entrar. El equipo recibe el aviso al instante.',
+    title: 'Cambio de disco', subtitle: 'Registrá cuando entregues o recibas un disco de otro conductor.', loading: 'Cargando…',
+    intro: '¿Entregaste o recibiste un disco (SSD) de otro conductor? Registralo acá: quién entregó, quién recibió, el código del disco y cuándo fue. Alcanza con que lo registre uno de los dos.',
     driverLabel: 'Tu nombre', driverPh: 'Elegí tu nombre…',
-    vidT: 'VID del auto', vidS: 'De la cámara donde estás cambiando el disco.', vidPh: 'Ej: 40623', vidUsed: 'usado {d}',
-    fullT: 'Disco LLENO — sale de la cámara', fullS: 'El disco que estaba grabando y se llenó.',
-    emptyT: 'Disco VACÍO — entra en la cámara', emptyS: 'El disco que vas a usar ahora.',
-    codeLabel: 'Código del disco', codePh: 'Ej: S6EPNN0X803192', pick: 'Elegí el disco…',
-    inCamera: 'en la cámara ahora', other: '➕ Otro código (no está en la lista)',
-    photoFullT: 'Foto del disco lleno', photoEmptyT: 'Foto del disco vacío', photoS: 'Con el código del disco visible', photoRedo: 'Cambiar foto',
-    arrow: '↓ en su lugar entra ↓',
-    notesLabel: 'Observación (opcional)', notesPh: '¿Algo que el equipo tenga que saber?',
+    dirT: '¿Qué pasó?', dirOut: 'Entregué', dirOutS: 'le di disco(s) a otro conductor', dirIn: 'Recibí', dirInS: 'recibí disco(s) de otro conductor',
+    otherOut: '¿A quién se los entregaste?', otherIn: '¿De quién los recibiste?', otherPh: 'Elegí el conductor…',
+    otherOpt: '➕ Otra persona (no está en la lista)', otherNamePh: 'Nombre de la persona',
+    disksT: '¿Qué discos?', disksSubOut: 'Tocá los discos que entregaste. ¿No está en la lista? Escribí el código.',
+    disksSubIn: 'Tocá los discos que recibiste. ¿No está en la lista? Escribí el código.',
+    disksLoading: 'Cargando los discos…', disksNoneOut: 'Ningún disco registrado a tu nombre — escribí el código abajo.',
+    disksNoneIn: 'Ningún disco registrado a nombre de esa persona — escribí el código abajo.', disksPickOther: 'Primero elegí de quién los recibiste.',
+    codePh: 'Otro código (ej: S6EPNN0X803192)', add: 'Agregar',
+    codeCount: '{n} caracteres (el código tiene de 14 a 16)', codeOk: '✓ Código con el formato correcto — tocá Agregar',
+    selNone: 'Todavía no elegiste ningún disco.', selSome: 'Elegidos: {n}',
+    whenLabel: '¿Cuándo fue?', whenHint: 'Viene con la hora actual. Si fue antes, ajustá la fecha y la hora.',
+    notesLabel: 'Observación (opcional)', notesPh: 'Ej: los discos están llenos, grabados ayer',
     submit: 'Registrar cambio', sending: 'Enviando…',
-    eDriver: 'Elegí tu nombre.', eVid: 'Indicá el VID del auto (4 a 6 números).',
-    eFull: 'Elegí o escribí el código del disco LLENO.', eEmpty: 'Elegí o escribí el código del disco VACÍO.',
-    eCode: 'Código de disco inválido — tiene 14 caracteres, letras y números (ej: S6EPNN0X803192).', eSame: 'El disco lleno y el vacío no pueden ser el mismo.',
-    ePhotoFull: 'Sacá la foto del disco LLENO.', ePhotoEmpty: 'Sacá la foto del disco VACÍO.', ePhoto: 'No se pudo leer esa foto. Probá de nuevo.',
+    eDriver: 'Elegí tu nombre.', eDir: 'Indicá si entregaste o recibiste.', eOther: 'Elegí con quién fue el cambio.',
+    eOtherName: 'Escribí el nombre de la persona.', eSelf: 'Elegí otra persona — no podés cambiar con vos mismo.',
+    eDisks: 'Elegí o escribí al menos un disco.', eCode: 'Código de disco inválido — tiene de 14 a 16 caracteres, letras y números (ej: S6EPNN0X803192).',
+    eDup: 'Ese disco ya está en la lista.', eWhen: 'Indicá cuándo fue el cambio.', eFuture: 'La fecha no puede ser en el futuro.',
     eSend: 'No se pudo enviar: {e}. Revisá internet y tocá Registrar cambio de nuevo — no se pierde nada.',
-    doneT: '¡Cambio registrado!', doneMail: 'El equipo ya recibió el aviso por e-mail, con las fotos.', doneNoMail: 'Quedó registrado. El aviso por e-mail falló, pero el equipo ve el cambio en la página de discos.',
-    doneHome: 'Volver al inicio', doneAgain: 'Registrar otro cambio', sumFull: 'salió (lleno)', sumEmpty: 'entró (vacío)',
+    doneT: '¡Cambio registrado!', doneMail: 'El equipo ya recibió el aviso por e-mail.', doneNoMail: 'Quedó registrado. El aviso por e-mail falló, pero el equipo ve el cambio en la página de discos.',
+    doneHome: 'Volver al inicio', doneAgain: 'Registrar otro cambio', gave: 'entregó', got: 'recibió', inCamera: 'en la cámara',
   },
   en: {
-    title: 'Disk swap', subtitle: 'Log it every time you swap the camera disk.', loading: 'Loading…',
-    intro: 'Every time you swap the camera disk, log it here: take a photo of the full disk that came out and of the empty disk going in. The team is notified right away.',
+    title: 'Disk swap', subtitle: 'Log it when you hand over or receive a disk from another driver.', loading: 'Loading…',
+    intro: 'Handed over or received a disk (SSD) from another driver? Log it here: who handed it over, who received it, the disk code and when it happened. Only one of you needs to log it.',
     driverLabel: 'Your name', driverPh: 'Select your name…',
-    vidT: 'Car VID', vidS: 'The camera where you are swapping the disk.', vidPh: 'E.g. 40623', vidUsed: 'used {d}',
-    fullT: 'FULL disk — coming out of the camera', fullS: 'The disk that was recording and got full.',
-    emptyT: 'EMPTY disk — going into the camera', emptyS: 'The disk you will use now.',
-    codeLabel: 'Disk code', codePh: 'E.g. S6EPNN0X803192', pick: 'Pick the disk…',
-    inCamera: 'in the camera now', other: '➕ Other code (not in the list)',
-    photoFullT: 'Photo of the full disk', photoEmptyT: 'Photo of the empty disk', photoS: 'With the disk code visible', photoRedo: 'Retake',
-    arrow: '↓ replaced by ↓',
-    notesLabel: 'Notes (optional)', notesPh: 'Anything the team should know?',
+    dirT: 'What happened?', dirOut: 'I handed over', dirOutS: 'gave disk(s) to another driver', dirIn: 'I received', dirInS: 'got disk(s) from another driver',
+    otherOut: 'Who did you hand them to?', otherIn: 'Who did you get them from?', otherPh: 'Pick the driver…',
+    otherOpt: '➕ Someone else (not in the list)', otherNamePh: "Person's name",
+    disksT: 'Which disks?', disksSubOut: 'Tap the disks you handed over. Not in the list? Type the code.',
+    disksSubIn: 'Tap the disks you received. Not in the list? Type the code.',
+    disksLoading: 'Loading disks…', disksNoneOut: 'No disks under your name — type the code below.',
+    disksNoneIn: "No disks under that person's name — type the code below.", disksPickOther: 'First pick who you got them from.',
+    codePh: 'Other code (e.g. S6EPNN0X803192)', add: 'Add',
+    codeCount: '{n} characters (the code has 14 to 16)', codeOk: '✓ Code format looks right — tap Add',
+    selNone: 'No disk picked yet.', selSome: 'Picked: {n}',
+    whenLabel: 'When did it happen?', whenHint: 'Set to now. If it was earlier, change the date and time.',
+    notesLabel: 'Notes (optional)', notesPh: 'E.g. the disks are full, recorded yesterday',
     submit: 'Log swap', sending: 'Sending…',
-    eDriver: 'Select your name.', eVid: 'Enter the car VID (4 to 6 digits).',
-    eFull: 'Pick or type the FULL disk code.', eEmpty: 'Pick or type the EMPTY disk code.',
-    eCode: 'Invalid disk code — it has 14 characters, letters and numbers (e.g. S6EPNN0X803192).', eSame: 'The full and the empty disk cannot be the same.',
-    ePhotoFull: 'Take the photo of the FULL disk.', ePhotoEmpty: 'Take the photo of the EMPTY disk.', ePhoto: 'Could not read that photo. Try again.',
+    eDriver: 'Select your name.', eDir: 'Tell us if you handed over or received.', eOther: 'Pick who the swap was with.',
+    eOtherName: "Type the person's name.", eSelf: 'Pick someone else — you cannot swap with yourself.',
+    eDisks: 'Pick or type at least one disk.', eCode: 'Invalid disk code — it has 14 to 16 characters, letters and numbers (e.g. S6EPNN0X803192).',
+    eDup: 'That disk is already in the list.', eWhen: 'Tell us when the swap happened.', eFuture: 'The date cannot be in the future.',
     eSend: 'Could not send: {e}. Check your connection and tap Log swap again — nothing is lost.',
-    doneT: 'Swap logged!', doneMail: 'The team has been notified by e-mail, with the photos.', doneNoMail: 'It was saved. The e-mail notice failed, but the team sees the swap on the disks page.',
-    doneHome: 'Back to home', doneAgain: 'Log another swap', sumFull: 'out (full)', sumEmpty: 'in (empty)',
+    doneT: 'Swap logged!', doneMail: 'The team has been notified by e-mail.', doneNoMail: 'It was saved. The e-mail notice failed, but the team sees the swap on the disks page.',
+    doneHome: 'Back to home', doneAgain: 'Log another swap', gave: 'handed over', got: 'received', inCamera: 'in the camera',
   },
 };
 let lang = 'pt';
@@ -282,195 +300,203 @@ function applyLang(l) {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
   document.title = t('title') + ' · Aceolution LATAM';
-  if (state.driver) renderDiskSelects(true);
-  renderVidSugg();
+  fillDriverSelect(); fillOtherSelect(); renderDir(); renderDisks(); renderCodeCount();
   if (state.done) renderDone();
 }
-document.querySelectorAll('.lang-switch button').forEach(b => b.addEventListener('click', () => applyLang(b.dataset.lang)));
+document.querySelectorAll('.lang-switch button').forEach(b => b.addEventListener('click', () => {
+  try { localStorage.setItem('latam.lang', b.dataset.lang); } catch (e) {}
+  applyLang(b.dataset.lang);
+}));
 
 const $ = (id) => document.getElementById(id);
 const state = {
-  drivers: [], driver: null, disks: [], inUse: '', vids: [],
-  photos: { full: null, empty: null }, submissionId: '', sending: false, done: null, loadSeq: 0,
+  drivers: [], driver: null, dir: '', other: null, otherIsOutside: false,
+  cands: [], camera: '', picked: [], loadSeq: 0, loadingDisks: false,
+  submissionId: '', sending: false, done: null,
 };
 
-function diskNorm(s) { return String(s || '').toUpperCase().trim().replace(/^S\/?N\s*[:#-]\s*/, '').replace(/[\s.]/g, ''); }
-// dez/2026: código do SSD = 14 caracteres, letras e números (ex: S6EPNN0X803192) — formato de 246
-// dos 263 discos cadastrados; os 10 PHYF… do México têm 18 e continuam valendo.
-function diskValid(c) { return /^[A-Z0-9]{14}$/.test(c) || /^[A-Z0-9]{18}$/.test(c); }
+function diskNorm(s) { return String(s || '').toUpperCase().trim().replace(/^S\/?N\s*[:#-]\s*/, '').replace(/[\s.\-_]/g, ''); }
+// Código do SSD = de 14 a 16 caracteres, letras e números (ex: S6EPNN0X803192 — o time confirmou 14–16
+// em 02/12/2026); os 10 PHYF… do México têm 18 e continuam valendo.
+function diskValid(c) { return /^[A-Z0-9]{14,16}$/.test(c) || /^[A-Z0-9]{18}$/.test(c); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const emailOf = (d) => String((d && d.email) || '').trim().toLowerCase();
 
 // ---------------- motoristas ----------------
 async function loadDrivers() {
   try {
     const res = await fetch(API + '?action=getDrivers').then(r => r.json());
-    state.drivers = (res && res.drivers) || [];
+    state.drivers = ((res && res.drivers) || []).filter(d => d && d.name && d.email);
   } catch (e) {
     console.warn('[Disk Swap] getDrivers falhou', e);
   }
-  const sel = $('driver-select');
-  const sorted = state.drivers.slice().sort((a, b) => String(a.country || '').localeCompare(String(b.country || '')) || String(a.name || '').localeCompare(String(b.name || '')));
-  let last = null;
-  sorted.forEach(d => {
-    if (d.country !== last) {
-      const g = document.createElement('optgroup');
-      g.label = countryLabel(d.country);
-      sel.appendChild(g);
-      last = d.country;
-    }
-    const o = document.createElement('option');
-    o.value = String(d.email || '').trim().toLowerCase();
-    o.textContent = d.name;
-    sel.lastElementChild.appendChild(o);
-  });
+  fillDriverSelect();
+  fillOtherSelect();
   $('loader').classList.add('hidden');
   $('form').classList.remove('hidden');
 }
 
+/** Motoristas por país (optgroup — padrão do projeto). first = país que vem primeiro. */
+function groupedOptions(list, first) {
+  const fk = countryKey(first);
+  const sorted = list.slice().sort((a, b) => {
+    const ka = countryKey(a.country) === fk && fk ? 0 : 1, kb = countryKey(b.country) === fk && fk ? 0 : 1;
+    return (ka - kb) || String(a.country || '').localeCompare(String(b.country || '')) || String(a.name || '').localeCompare(String(b.name || ''));
+  });
+  let html = '', last = null;
+  sorted.forEach(d => {
+    if (d.country !== last) { html += (last !== null ? '</optgroup>' : '') + '<optgroup label="' + esc(countryLabel(d.country)) + '">'; last = d.country; }
+    html += '<option value="' + esc(emailOf(d)) + '">' + esc(d.name) + '</option>';
+  });
+  return html + (last !== null ? '</optgroup>' : '');
+}
+
+function fillDriverSelect() {
+  const sel = $('driver-select');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">' + esc(t('driverPh')) + '</option>' + groupedOptions(state.drivers, '');
+  if (prev) sel.value = prev;
+}
+
+function fillOtherSelect() {
+  const sel = $('other-select');
+  const prev = sel.value;
+  const me = emailOf(state.driver);
+  sel.innerHTML = '<option value="">' + esc(t('otherPh')) + '</option>' +
+    groupedOptions(state.drivers.filter(d => emailOf(d) !== me), state.driver && state.driver.country) +
+    '<option value="' + OTHER + '">' + esc(t('otherOpt')) + '</option>';
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  $('other-label').textContent = t(state.dir === 'in' ? 'otherIn' : 'otherOut');
+}
+
 $('driver-select').addEventListener('change', () => {
   const em = $('driver-select').value;
-  state.driver = state.drivers.find(d => String(d.email || '').trim().toLowerCase() === em) || null;
-  state.disks = []; state.inUse = ''; state.vids = [];
-  renderDiskSelects(false);
-  renderVidSugg();
-  if (state.driver) { loadDisks(em); loadVids(em); }
+  state.driver = state.drivers.find(d => emailOf(d) === em) || null;
+  clearFlag('card-driver');
+  if (state.other && emailOf(state.other) === em) { state.other = null; $('other-select').value = ''; }
+  fillOtherSelect();
+  state.picked = [];
+  reloadCandidates();
 });
 
-// ---------------- discos do motorista ----------------
-async function loadDisks(email) {
+// ---------------- entreguei / recebi ----------------
+function renderDir() {
+  document.querySelectorAll('[data-dir]').forEach(b => b.classList.toggle('active', b.dataset.dir === state.dir));
+  const show = !!state.dir;
+  ['card-other', 'card-disks', 'card-when', 'card-notes', 'submit-btn'].forEach(id => $(id).classList.toggle('hidden', !show));
+  $('other-label').textContent = t(state.dir === 'in' ? 'otherIn' : 'otherOut');
+  $('disks-sub').textContent = state.dir ? t(state.dir === 'in' ? 'disksSubIn' : 'disksSubOut') : '';
+}
+document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => {
+  if (state.dir === b.dataset.dir) return;
+  state.dir = b.dataset.dir;
+  state.picked = [];
+  clearFlag('card-dir');
+  if (!$('when').value) $('when').value = localNow();
+  renderDir();
+  reloadCandidates();
+}));
+
+$('other-select').addEventListener('change', () => {
+  const v = $('other-select').value;
+  state.otherIsOutside = v === OTHER;
+  state.other = state.otherIsOutside ? null : (state.drivers.find(d => emailOf(d) === v) || null);
+  $('other-name').classList.toggle('hidden', !state.otherIsOutside);
+  if (state.otherIsOutside) $('other-name').focus();
+  clearFlag('card-other');
+  if (state.dir === 'in') { state.picked = state.picked.filter(c => !state.cands.includes(c)); reloadCandidates(); }
+});
+$('other-name').addEventListener('input', () => clearFlag('card-other'));
+
+// ---------------- discos ----------------
+/** Candidatos: entreguei → os discos no MEU nome; recebi → os discos no nome de quem me entregou. */
+async function reloadCandidates() {
   const seq = ++state.loadSeq;
-  let list = [], inUse = '';
+  state.cands = []; state.camera = '';
+  const whose = state.dir === 'out' ? state.driver : state.dir === 'in' ? state.other : null;
+  if (!whose) { state.loadingDisks = false; renderDisks(); return; }
+  state.loadingDisks = true;
+  renderDisks();
+  const email = emailOf(whose);
+  let list = [], cam = '';
   try {
     // Direto no Apps Script (sem o cache do Worker): a lista muda a cada troca.
     const res = await fetch(CONFIG.scriptUrl + '?action=getDriverDisks&email=' + encodeURIComponent(email)).then(r => r.json());
-    if (res && res.success) {
-      list = (res.disks || []).map(d => diskNorm(d.code));
-      (res.incoming || []).forEach(x => list.push(diskNorm(x.code)));   // entregue por outro e ainda não confirmado: deixa escolher
-      inUse = diskNorm(res.inUse);
-    } else throw new Error((res && res.error) || 'sem getDriverDisks');
+    if (!res || !res.success) throw new Error((res && res.error) || 'sem getDriverDisks');
+    list = (res.disks || []).map(d => diskNorm(d.code));
+    cam = diskNorm(res.inUse);
   } catch (e) {
-    console.warn('[Disk Swap] getDriverDisks indisponível — usando getDriverSsds', e);
-    try {
-      const res = await fetch(CONFIG.scriptUrl + '?action=getDriverSsds&email=' + encodeURIComponent(email)).then(r => r.json());
-      (res.ssds || []).forEach(s => { list.push(diskNorm(s.code)); if (s.inUse) inUse = diskNorm(s.code); });
-    } catch (e2) { console.warn('[Disk Swap] getDriverSsds falhou', e2); }
+    console.warn('[Disk Swap] getDriverDisks falhou (' + email + ') — fica só o código digitado', e);
   }
   if (seq !== state.loadSeq) return;
-  state.disks = list.filter((c, i) => diskValid(c) && list.indexOf(c) === i);
-  state.inUse = state.disks.indexOf(inUse) >= 0 ? inUse : '';
-  console.log('[Disk Swap] ' + state.disks.length + ' disco(s) de ' + email + (state.inUse ? ', na câmera: ' + state.inUse : ''));
-  renderDiskSelects(false);
+  state.cands = list.filter((c, i) => c && list.indexOf(c) === i);
+  state.camera = state.cands.includes(cam) ? cam : '';
+  state.loadingDisks = false;
+  console.log('[Disk Swap] ' + state.cands.length + ' disco(s) no nome de ' + email);
+  renderDisks();
 }
 
-function fillSelect(sel, codes, keep, mark) {
-  const prev = keep ? sel.value : '';
-  sel.innerHTML = '<option value="">' + esc(t('pick')) + '</option>' +
-    codes.map(c => '<option value="' + esc(c) + '">' + esc(c) + (c === mark ? ' · ' + esc(t('inCamera')) : '') + '</option>').join('') +
-    '<option value="' + OTHER + '">' + esc(t('other')) + '</option>';
-  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+function renderDisks() {
+  const box = $('disk-pick');
+  $('disks-loading').classList.toggle('hidden', !state.loadingDisks);
+  const typed = state.picked.filter(c => !state.cands.includes(c));
+  let html = state.cands.map(c => {
+    const on = state.picked.includes(c);
+    return '<button type="button" class="disk-chip' + (on ? ' on' : '') + '" data-code="' + esc(c) + '" aria-pressed="' + on + '">' +
+      '<span class="box">' + (on ? '✓' : '') + '</span><span class="mono">' + esc(c) + '</span>' +
+      (c === state.camera ? ' <small style="color:var(--c-text-muted)">· ' + esc(t('inCamera')) + '</small>' : '') + '</button>';
+  }).join('');
+  html += typed.map(c => '<button type="button" class="disk-chip on" data-code="' + esc(c) + '" data-typed="1">' +
+    '<span class="box">✓</span><span class="mono">' + esc(c) + '</span><span class="x" aria-hidden="true">×</span></button>').join('');
+  if (!state.loadingDisks && !state.cands.length && !typed.length && state.dir) {
+    const msg = state.dir === 'in' && !state.other && !state.otherIsOutside ? t('disksPickOther')
+      : t(state.dir === 'in' ? 'disksNoneIn' : 'disksNoneOut');
+    html = '<div class="empty-note">' + esc(msg) + '</div>';
+  }
+  box.innerHTML = html;
+  box.querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', () => {
+    const c = b.dataset.code;
+    state.picked = state.picked.includes(c) ? state.picked.filter(x => x !== c) : state.picked.concat([c]);
+    clearFlag('card-disks');
+    renderDisks();
+  }));
+  $('sel-sum').innerHTML = state.picked.length
+    ? esc(t('selSome', { n: state.picked.length })) + ': <b class="mono">' + state.picked.map(esc).join(', ') + '</b>'
+    : esc(t('selNone'));
 }
 
-function renderDiskSelects(keep) {
-  const fullSel = $('full-select'), emptySel = $('empty-select');
-  fillSelect(fullSel, state.disks, keep, state.inUse);
-  if (!keep && state.inUse) fullSel.value = state.inUse;   // o cheio normalmente é o que estava na câmera
-  syncEmpty(keep);
-  toggleOther('full');
+function addTyped() {
+  const c = diskNorm($('code-input').value);
+  if (!c) return true;
+  if (!diskValid(c)) { flag('card-disks', t('eCode')); return false; }
+  if (state.picked.includes(c)) { flag('card-disks', t('eDup')); return false; }
+  state.picked.push(c);
+  $('code-input').value = '';
+  clearFlag('card-disks');
+  renderCodeCount();
+  renderDisks();
+  return true;
+}
+$('code-add').addEventListener('click', addTyped);
+$('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+$('code-input').addEventListener('input', () => { clearFlag('card-disks'); renderCodeCount(); });
+function renderCodeCount() {
+  const el = $('code-count');
+  const c = diskNorm($('code-input').value);
+  if (!c) { el.classList.add('hidden'); return; }
+  const ok = diskValid(c);
+  el.textContent = ok ? t('codeOk') : t('codeCount', { n: c.length });
+  el.style.color = ok ? '#15803D' : '#B45309';
+  el.classList.remove('hidden');
 }
 
-function codeOf(which) {
-  const sel = $(which + '-select');
-  return sel.value === OTHER ? diskNorm($(which + '-other').value) : sel.value;
+// ---------------- quando ----------------
+function pad(n) { return String(n).padStart(2, '0'); }
+function localNow() {
+  const d = new Date();
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
-
-function syncEmpty(keep) {
-  const full = codeOf('full');
-  fillSelect($('empty-select'), state.disks.filter(c => c !== full), keep !== false, '');
-  toggleOther('empty');
-}
-
-function toggleOther(which) {
-  const other = $(which + '-select').value === OTHER;
-  $(which + '-other').classList.toggle('hidden', !other);
-}
-$('full-select').addEventListener('change', () => { toggleOther('full'); syncEmpty(true); clearFlag('card-full'); });
-$('empty-select').addEventListener('change', () => { toggleOther('empty'); clearFlag('card-empty'); });
-$('full-other').addEventListener('input', () => { syncEmpty(true); clearFlag('card-full'); });
-$('empty-other').addEventListener('input', () => clearFlag('card-empty'));
-['full-other', 'empty-other'].forEach(id => $(id).addEventListener('blur', () => {
-  const v = diskNorm($(id).value); if (v) $(id).value = v;
-}));
-
-// ---------------- VID ----------------
-async function loadVids(email) {
-  try {
-    const res = await fetch(API + '?action=getFleetVids').then(r => r.json());
-    if (!res || !res.success || !state.driver || String(state.driver.email).toLowerCase() !== email) return;
-    state.vids = (res.vids || [])
-      .filter(v => String(v.email || '').trim().toLowerCase() === email && /^\d{4,6}$/.test(String(v.vid)))
-      .sort((a, b) => String(b.lastDate || '').localeCompare(String(a.lastDate || '')))
-      .slice(0, 3)
-      .map(v => { const m = String(v.lastDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return { vid: String(v.vid), d: m ? m[3] + '/' + m[2] : '' }; });
-    renderVidSugg();
-  } catch (e) { console.warn('[Disk Swap] getFleetVids falhou (VID fica pro motorista digitar)', e); }
-}
-function renderVidSugg() {
-  const box = $('vid-sugg');
-  box.innerHTML = state.vids.map(v => '<button type="button" class="chip" data-vid="' + esc(v.vid) + '">' + esc(v.vid) +
-    (v.d ? ' <small>· ' + esc(t('vidUsed', { d: v.d })) + '</small>' : '') + '</button>').join('');
-  box.querySelectorAll('[data-vid]').forEach(b => b.addEventListener('click', () => { $('vid').value = b.dataset.vid; clearFlag('card-vid'); }));
-}
-$('vid').addEventListener('input', () => { $('vid').value = $('vid').value.replace(/\D/g, '').slice(0, 6); clearFlag('card-vid'); });
-
-// ---------------- fotos ----------------
-function resizeImage(file, maxDim, quality) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        let w = img.width, h = img.height;
-        if (w > maxDim || h > maxDim) {
-          if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; } else { w = Math.round(w * maxDim / h); h = maxDim; }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve({ dataUrl, base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
-      };
-      img.onerror = reject;
-      img.src = ev.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-['full', 'empty'].forEach(which => {
-  const input = $('photo-' + which + '-input');
-  const box = $('photo-' + which);
-  input.addEventListener('change', async () => {
-    const f = input.files && input.files[0];
-    if (!f) return;
-    box.classList.add('busy');
-    try {
-      const p = await resizeImage(f, 1600, 0.75);
-      state.photos[which] = p;
-      let img = box.querySelector('img');
-      if (!img) { img = document.createElement('img'); box.appendChild(img); }
-      img.src = p.dataUrl;
-      img.alt = '';
-      box.classList.add('has');
-      clearFlag('card-' + which);
-    } catch (e) {
-      console.warn('[Disk Swap] foto ilegível', e);
-      showError(t('ePhoto'));
-    } finally {
-      box.classList.remove('busy');
-      input.value = '';   // permite escolher a mesma foto de novo
-    }
-  });
-});
+$('when').addEventListener('input', () => clearFlag('card-when'));
 
 // ---------------- envio ----------------
 function showError(msg) { const m = $('form-msg'); m.textContent = msg; m.classList.remove('hidden'); }
@@ -485,17 +511,15 @@ function flag(id, msg) {
 
 function validate() {
   if (!state.driver) return flag('card-driver', t('eDriver'));
-  if (!/^\d{4,6}$/.test($('vid').value.trim())) return flag('card-vid', t('eVid'));
-  const full = codeOf('full'), empty = codeOf('empty');
-  // Regra dos 14 só pro código DIGITADO: disco da lista já está cadastrado (mesmo com código antigo torto)
-  const typed = (which) => $(which + '-select').value === OTHER;
-  if (!full) return flag('card-full', t('eFull'));
-  if (typed('full') && !diskValid(full)) return flag('card-full', t('eCode'));
-  if (!state.photos.full) return flag('card-full', t('ePhotoFull'));
-  if (!empty) return flag('card-empty', t('eEmpty'));
-  if (typed('empty') && !diskValid(empty)) return flag('card-empty', t('eCode'));
-  if (empty === full) return flag('card-empty', t('eSame'));
-  if (!state.photos.empty) return flag('card-empty', t('ePhotoEmpty'));
+  if (!state.dir) return flag('card-dir', t('eDir'));
+  if (!state.other && !state.otherIsOutside) return flag('card-other', t('eOther'));
+  if (state.otherIsOutside && $('other-name').value.trim().length < 2) return flag('card-other', t('eOtherName'));
+  if (state.other && emailOf(state.other) === emailOf(state.driver)) return flag('card-other', t('eSelf'));
+  if (diskNorm($('code-input').value) && !addTyped()) return false;   // digitou e não tocou em Adicionar
+  if (!state.picked.length) return flag('card-disks', t('eDisks'));
+  const w = $('when').value;
+  if (!w) return flag('card-when', t('eWhen'));
+  if (new Date(w).getTime() > Date.now() + 10 * 60000) return flag('card-when', t('eFuture'));
   return true;
 }
 
@@ -517,15 +541,14 @@ $('form').addEventListener('submit', async (ev) => {
   state.sending = true;
   const btn = $('submit-btn');
   btn.disabled = true; btn.textContent = t('sending');
-  if (!state.submissionId) state.submissionId = 'swap-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  if (!state.submissionId) state.submissionId = 'dho-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const d = state.driver;
-  const full = codeOf('full'), empty = codeOf('empty');
+  const other = state.otherIsOutside ? { email: '', name: $('other-name').value.trim() } : { email: emailOf(state.other), name: state.other.name };
   const payload = {
-    type: 'diskSwap', submissionId: state.submissionId,
-    driverEmail: String(d.email).trim().toLowerCase(), driverName: d.name, country: d.country || '', city: d.city || '',
-    vid: $('vid').value.trim(), fullCode: full, emptyCode: empty,
-    fullPhoto: { base64: state.photos.full.base64, mimeType: state.photos.full.mimeType },
-    emptyPhoto: { base64: state.photos.empty.base64, mimeType: state.photos.empty.mimeType },
+    type: 'diskHandover', submissionId: state.submissionId,
+    driverEmail: emailOf(d), driverName: d.name, country: d.country || '', city: d.city || '',
+    direction: state.dir, otherEmail: other.email, otherName: other.name, codes: state.picked.slice(),
+    when: $('when').value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
     notes: $('notes').value.trim(),
     clientTime: new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
       ' (' + (Intl.DateTimeFormat().resolvedOptions().timeZone || '') + ')',
@@ -537,9 +560,12 @@ $('form').addEventListener('submit', async (ev) => {
     try { data = await res.json(); } catch (e) { throw new Error('HTTP ' + res.status); }
     if (!data || data.success !== true) throw new Error((data && data.error) || 'erro no servidor');
     console.log('[Disk Swap] troca registrada', data);
-    // Pro app: a tela inicial mostra o disco novo na câmera sem esperar o próximo relatório.
-    try { localStorage.setItem('svapp.lastSwap.v1:' + payload.driverEmail, JSON.stringify({ at: Date.now(), full, empty })); } catch (e) {}
-    state.done = { full, empty, emailed: data.emailed !== false };
+    // Pro app: a tela inicial já mostra os discos certos sem esperar o próximo relatório.
+    try {
+      localStorage.setItem('svapp.lastHandover.v1:' + payload.driverEmail,
+        JSON.stringify({ at: Date.now(), dir: state.dir, codes: payload.codes, other: other.name || other.email }));
+    } catch (e) {}
+    state.done = { dir: state.dir, me: d.name, other: other.name || other.email, codes: payload.codes, when: payload.when, emailed: data.emailed !== false };
     renderDone();
   } catch (e) {
     console.error('[Disk Swap] envio falhou', e);
@@ -554,10 +580,13 @@ function renderDone() {
   const x = state.done;
   $('form').classList.add('hidden');
   $('done').classList.remove('hidden');
-  $('done-sum').innerHTML =
-    '<span class="pill full mono">' + esc(x.full) + '<small>' + esc(t('sumFull')) + '</small></span>' + '<span>→</span>' +
-    '<span class="pill empty mono">' + esc(x.empty) + '<small>' + esc(t('sumEmpty')) + '</small></span>';
-  $('done-mail').textContent = x.emailed ? t('doneMail') : t('doneNoMail');
+  const giver = x.dir === 'out' ? x.me : x.other, taker = x.dir === 'out' ? x.other : x.me;
+  $('done-who').innerHTML = '<span class="pill">' + esc(giver) + '<small>' + esc(t('gave')) + '</small></span><span>→</span>' +
+    '<span class="pill">' + esc(taker) + '<small>' + esc(t('got')) + '</small></span>';
+  $('done-codes').innerHTML = x.codes.map(c => '<span class="mono">' + esc(c) + '</span>').join('');
+  let whenTxt = x.when;
+  try { whenTxt = new Date(x.when).toLocaleString(lang === 'pt' ? 'pt-BR' : lang === 'es' ? 'es-AR' : 'en-US', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+  $('done-mail').textContent = whenTxt + ' · ' + (x.emailed ? t('doneMail') : t('doneNoMail'));
   let inApp = false;
   try { inApp = !!(window.parent !== window && window.parent.SVApp); } catch (e) {}
   $('done-home').classList.toggle('hidden', !inApp);
@@ -568,22 +597,20 @@ $('done-home').addEventListener('click', () => { try { window.parent.SVApp.openT
 $('done-again').addEventListener('click', reset);
 
 function reset() {
-  state.done = null; state.submissionId = ''; state.photos = { full: null, empty: null };
-  ['full', 'empty'].forEach(w => {
-    const box = $('photo-' + w); box.classList.remove('has');
-    const img = box.querySelector('img'); if (img) img.remove();
-    $(w + '-other').value = '';
-  });
-  $('notes').value = '';
+  state.done = null; state.submissionId = ''; state.picked = []; state.dir = '';
+  state.other = null; state.otherIsOutside = false;
+  $('other-select').value = ''; $('other-name').value = ''; $('other-name').classList.add('hidden');
+  $('code-input').value = ''; $('notes').value = ''; $('when').value = '';
   $('done').classList.add('hidden');
   $('form').classList.remove('hidden');
   document.querySelectorAll('.needs-answer').forEach(el => el.classList.remove('needs-answer'));
   $('form-msg').classList.add('hidden');
-  if (state.driver) loadDisks(String(state.driver.email).toLowerCase());   // a lista mudou com a troca
+  renderDir(); renderCodeCount(); reloadCandidates();
 }
 
-applyLang('pt');
-renderDiskSelects(false);
+let startLang = 'pt';
+try { const l = localStorage.getItem('latam.lang'); if (I18N[l]) startLang = l; } catch (e) {}
+applyLang(startLang);
 loadDrivers();
 if (window.SVEmbed) SVEmbed.run({ page: 'swap' });
 </script>

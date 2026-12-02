@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Daily Check-in · Aceolution LATAM</title>
 <!-- Integração com o app do motorista (/app/). Só age com ?app=1. -->
-<script src="../driver-embed.js?v=20261201p"></script>
+<script src="../driver-embed.js?v=20261202a"></script>
 <link rel="icon" type="image/png" href="../aceolution-globe.png">
 <!-- Aquece as conexões dos hosts críticos: o fetch dos drivers e o mapa
      começam com o handshake TLS já pago (ajuda em 4G ruim). -->
@@ -1309,9 +1309,9 @@ const I18N = {
     ssdOther: '➕ Outro / não está na lista',
     ssdManualPlaceholder: 'Digite o código do disco',
     ssdManualHint: 'Use só se o disco não está na lista acima',
-    ssdCodeCount: '{n} de 14 caracteres',
+    ssdCodeCount: '{n} caracteres (o código tem de 14 a 16)',
     ssdCodeOk: '✓ Código no formato certo',
-    ssdCodeInvalid: 'O código do disco tem 14 caracteres (letras e números), ex: S6EPNN0X803192',
+    ssdCodeInvalid: 'O código do disco tem de 14 a 16 caracteres (letras e números), ex: S6EPNN0X803192',
     opsLeadTitle: 'Ops lead de hoje',
     opsLeadChoose: '-- Escolha o ops lead --',
     opsLeadHint: 'Quem está acompanhando a operação com você hoje',
@@ -1457,9 +1457,9 @@ const I18N = {
     ssdOther: '➕ Otro / no está en la lista',
     ssdManualPlaceholder: 'Escriba el código del disco',
     ssdManualHint: 'Use solo si el disco no está en la lista de arriba',
-    ssdCodeCount: '{n} de 14 caracteres',
+    ssdCodeCount: '{n} caracteres (el código tiene de 14 a 16)',
     ssdCodeOk: '✓ Código con el formato correcto',
-    ssdCodeInvalid: 'El código del disco tiene 14 caracteres (letras y números), ej: S6EPNN0X803192',
+    ssdCodeInvalid: 'El código del disco tiene de 14 a 16 caracteres (letras y números), ej: S6EPNN0X803192',
     opsLeadTitle: 'Ops lead de hoy',
     opsLeadChoose: '-- Elija el ops lead --',
     opsLeadHint: 'Quién acompaña la operación con usted hoy',
@@ -1600,9 +1600,9 @@ const I18N = {
     ssdOther: '➕ Other / not in the list',
     ssdManualPlaceholder: 'Type the disk code',
     ssdManualHint: 'Only use if the disk is not in the list above',
-    ssdCodeCount: '{n} of 14 characters',
+    ssdCodeCount: '{n} characters (the code has 14 to 16)',
     ssdCodeOk: '✓ Code format looks right',
-    ssdCodeInvalid: 'The disk code has 14 characters (letters and numbers), e.g. S6EPNN0X803192',
+    ssdCodeInvalid: 'The disk code has 14 to 16 characters (letters and numbers), e.g. S6EPNN0X803192',
     opsLeadTitle: "Today's ops lead",
     opsLeadChoose: '-- Pick the ops lead --',
     opsLeadHint: 'Who is overseeing the operation with you today',
@@ -2319,18 +2319,18 @@ function onSsdSelectChange() {
  */
 
 /*
- * Código do SSD digitado à mão (dez/2026): 14 caracteres, letras e números
- * (ex: S6EPNN0X803192) — é o formato de 246 dos 263 discos cadastrados. Os
- * 10 PHYF… do México têm 18 e continuam valendo. Disco escolhido da lista
+ * Código do SSD digitado à mão (dez/2026): de 14 a 16 caracteres, letras e números
+ * (ex: S6EPNN0X803192; o time confirmou 14–16 em 02/12). Os 10 PHYF… do México
+ * têm 18 e continuam valendo. Disco escolhido da lista
  * não passa por aqui (já está cadastrado, mesmo com código antigo torto).
  */
-const SSD_LEN = 14;
+const SSD_LEN = 14;   // mínimo (vai até 16)
 function ssdNorm(s) {
   return String(s || '').toUpperCase().trim()
     .replace(/^S\/?N\s*[:#-]\s*/, '')   // "S/N: XXXX" colado da etiqueta
     .replace(/[\s.\-_]/g, '');
 }
-function ssdCodeValid(code) { return /^[A-Z0-9]{14}$/.test(code) || /^[A-Z0-9]{18}$/.test(code); }
+function ssdCodeValid(code) { return /^[A-Z0-9]{14,16}$/.test(code) || /^[A-Z0-9]{18}$/.test(code); }
 
 /** Contador "12 de 14" embaixo do campo manual; verde quando o formato fecha. */
 function renderSsdCount() {

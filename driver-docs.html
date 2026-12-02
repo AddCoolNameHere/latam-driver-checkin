@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Documentos do Motorista · Aceolution LATAM</title>
 <!-- Integração com o app do motorista (/app/). Só age com ?app=1. -->
-<script src="driver-embed.js?v=20261201p"></script>
+<script src="driver-embed.js?v=20261202a"></script>
 <link rel="icon" type="image/png" href="aceolution-globe.png">
 <link rel="stylesheet" href="theme.css?v=20261201v600">
 <!-- Kit de UI do portal: bandeiras SVG nos países (Windows não desenha emoji de
@@ -120,7 +120,7 @@
   }
 
   /* ---------- Step player (Rare UI) ----------
-   * 3 etapas = 3 pílulas embaixo da nota de privacidade. ::after desenha
+   * 4 etapas (v6.02: + documentos do carro) = 4 pílulas embaixo da nota de privacidade. ::after desenha
    * a 1ª e as demais como box-shadow; ::before é a etapa ATIVA, mais
    * comprida, que desliza pra posição certa. A etapa visível vem de
    * body:has(#step-N:not(.hidden)) — o goToStep() já faz isso.
@@ -149,23 +149,27 @@
       transition: left .4s var(--ease-out), background-color .3s;
     }
     body:has(#step-1:not(.hidden)) .privacy-note::after {
-      box-shadow: 46px 0 0 var(--c-border-strong), 68px 0 0 var(--c-border-strong);
+      box-shadow: 46px 0 0 var(--c-border-strong), 68px 0 0 var(--c-border-strong), 90px 0 0 var(--c-border-strong);
     }
     body:has(#step-1:not(.hidden)) .privacy-note::before { left: 0; }
     body:has(#step-2:not(.hidden)) .privacy-note::after {
-      box-shadow: 22px 0 0 var(--c-primary), 68px 0 0 var(--c-border-strong);
+      box-shadow: 22px 0 0 var(--c-primary), 68px 0 0 var(--c-border-strong), 90px 0 0 var(--c-border-strong);
     }
     body:has(#step-2:not(.hidden)) .privacy-note::before { left: 22px; }
     body:has(#step-3:not(.hidden)) .privacy-note::after {
-      box-shadow: 22px 0 0 var(--c-primary), 44px 0 0 var(--c-primary);
+      box-shadow: 22px 0 0 var(--c-primary), 44px 0 0 var(--c-primary), 90px 0 0 var(--c-border-strong);
     }
     body:has(#step-3:not(.hidden)) .privacy-note::before { left: 44px; }
-    /* enviado: trilho inteiro fica verde */
     body:has(#step-4:not(.hidden)) .privacy-note::after {
-      background: var(--c-success);
-      box-shadow: 22px 0 0 var(--c-success), 44px 0 0 var(--c-success);
+      box-shadow: 22px 0 0 var(--c-primary), 44px 0 0 var(--c-primary), 66px 0 0 var(--c-primary);
     }
-    body:has(#step-4:not(.hidden)) .privacy-note::before { left: 44px; background: var(--c-success); }
+    body:has(#step-4:not(.hidden)) .privacy-note::before { left: 66px; }
+    /* enviado: trilho inteiro fica verde */
+    body:has(#step-5:not(.hidden)) .privacy-note::after {
+      background: var(--c-success);
+      box-shadow: 22px 0 0 var(--c-success), 44px 0 0 var(--c-success), 66px 0 0 var(--c-success);
+    }
+    body:has(#step-5:not(.hidden)) .privacy-note::before { left: 66px; background: var(--c-success); }
   }
 
   /* ---------- Cartões e etapas ---------- */
@@ -795,13 +799,49 @@
     <div class="field-error" id="photos-error"></div>
   </div>
 
+  <button class="btn btn-primary" id="step-3-next" data-i18n="continue">Continuar</button>
+  <!-- v6.02: quem já mandou os documentos dele pula direto pros do carro -->
+  <button class="btn btn-secondary" id="skip-to-car" style="display:none;margin-top:10px;" data-i18n="skipToCar">Já enviei meus documentos — enviar só os do carro</button>
+</div>
+
+<!-- ============================================================
+     STEP 4: Documentos do carro (v6.02) — registro + seguro
+     ============================================================ -->
+<div id="step-4" class="card hidden">
+  <button class="btn-back" id="step-4-back" data-i18n="back">← Voltar</button>
+  <div class="step-header">
+    <div class="step-num">4</div>
+    <div>
+      <div class="step-title" data-i18n="step4Title">Documentos do carro</div>
+      <div class="step-sub" id="step-4-driver-info"></div>
+    </div>
+  </div>
+  <div class="field">
+    <label data-i18n="carPhotosLabel">Fotos dos documentos do carro</label>
+    <div class="photo-grid">
+      <label class="photo-slot" data-slot="car-registration" id="slot-car-registration">
+        <span class="photo-slot-icon">📷</span>
+        <span class="photo-slot-label" data-i18n="carRegLabel">Documento do carro (registro)</span>
+        <span class="photo-slot-hint" data-i18n="tapToAdd">Toque para adicionar</span>
+        <input type="file" accept="image/*" data-slot-input="car-registration">
+      </label>
+      <label class="photo-slot" data-slot="car-insurance" id="slot-car-insurance">
+        <span class="photo-slot-icon">📷</span>
+        <span class="photo-slot-label" data-i18n="carInsLabel">Seguro do carro</span>
+        <span class="photo-slot-hint" data-i18n="tapToAdd">Toque para adicionar</span>
+        <input type="file" accept="image/*" data-slot-input="car-insurance">
+      </label>
+    </div>
+    <div class="photos-hint" data-i18n="carPhotosHint">Uma foto do documento de registro do carro e uma do seguro (apólice ou cartão do seguro), com todos os dados legíveis.</div>
+    <div class="field-error" id="car-photos-error"></div>
+  </div>
   <button class="btn btn-primary" id="submit-btn">Enviar documentos</button>
 </div>
 
 <!-- ============================================================
-     STEP 4: Sucesso
+     STEP 5: Sucesso
      ============================================================ -->
-<div id="step-4" class="card hidden">
+<div id="step-5" class="card hidden">
   <div class="success-screen">
     <div class="success-icon">✓</div>
     <div class="success-title" data-i18n="successTitle">Recebido!</div>
@@ -837,6 +877,14 @@ const I18N = {
     step2Title: 'Seu nome',
     step2Sub: 'Selecione seu nome na lista',
     step3Title: 'Seus documentos',
+    step4Title: 'Documentos do carro',
+    carPhotosLabel: 'Fotos dos documentos do carro',
+    carRegLabel: 'Documento do carro (registro)',
+    carInsLabel: 'Seguro do carro',
+    carPhotosHint: 'Uma foto do documento de registro do carro e uma do seguro (apólice ou cartão do seguro), com todos os dados legíveis.',
+    errNeedCarPhotos: 'Envie a foto do documento do carro e a do seguro',
+    skipToCar: 'Já enviei meus documentos — enviar só os do carro',
+    carMissing: 'Falta enviar os documentos do carro (registro e seguro).',
     driverLabel: 'Motorista',
     chooseOption: '-- Selecione --',
     loadingDrivers: 'Carregando lista...',
@@ -892,6 +940,14 @@ const I18N = {
     step2Title: 'Tu nombre',
     step2Sub: 'Elegí tu nombre de la lista',
     step3Title: 'Tus documentos',
+    step4Title: 'Documentos del auto',
+    carPhotosLabel: 'Fotos de los documentos del auto',
+    carRegLabel: 'Documento del auto (registro)',
+    carInsLabel: 'Seguro del auto',
+    carPhotosHint: 'Una foto del documento de registro del auto y una del seguro (póliza o tarjeta del seguro), con todos los datos legibles.',
+    errNeedCarPhotos: 'Subí la foto del documento del auto y la del seguro',
+    skipToCar: 'Ya envié mis documentos — enviar solo los del auto',
+    carMissing: 'Falta enviar los documentos del auto (registro y seguro).',
     driverLabel: 'Conductor',
     chooseOption: '-- Elegí --',
     loadingDrivers: 'Cargando lista...',
@@ -946,6 +1002,14 @@ const I18N = {
     step2Title: 'Your name',
     step2Sub: 'Select your name from the list',
     step3Title: 'Your documents',
+    step4Title: 'Car documents',
+    carPhotosLabel: 'Photos of the car documents',
+    carRegLabel: 'Vehicle registration',
+    carInsLabel: 'Insurance',
+    carPhotosHint: 'One photo of the vehicle registration and one of the insurance (policy or insurance card), with all the data readable.',
+    errNeedCarPhotos: 'Upload the vehicle registration and the insurance photos',
+    skipToCar: 'I already sent my documents — send only the car ones',
+    carMissing: 'The car documents (registration and insurance) are still missing.',
     driverLabel: 'Driver',
     chooseOption: '-- Select --',
     loadingDrivers: 'Loading list...',
@@ -1007,6 +1071,12 @@ const COUNTRY_META = {
   // América do Norte (dez/2026) — NUNCA pedir SSN/SIN (ver #ssn-warn)
   'united states': { flag: '🇺🇸', name: { pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' }, doc: 'State ID or Passport', license: { pt: "Driver's license", es: "Driver's license", en: "Driver's license" } },
   canada:    { flag: '🇨🇦', name: { pt: 'Canadá', es: 'Canadá', en: 'Canada' },       doc: 'Provincial ID or Passport', license: { pt: "Driver's license", es: "Driver's license", en: "Driver's license" } },
+};
+
+// v6.02: como se chama o documento de registro do carro em cada país (aparece no rótulo da foto).
+const CAR_REG_NAME = {
+  brazil: 'CRLV', argentina: 'Cédula verde', chile: 'Padrón', colombia: 'Licencia de tránsito',
+  mexico: 'Tarjeta de circulación', peru: 'Tarjeta de propiedad',
 };
 
 function normCountry(raw) {
@@ -1072,6 +1142,8 @@ const state = {
   selectedCountry: null,
   selectedDriver: null,
   photos: {},             // { 'cnh-frente': { name, base64, sizeKb }, ... }
+  carSubmitted: {},       // v6.02: { 'nome em lowercase': 'ISO timestamp' } — já mandou os documentos do carro
+  carOnly: false,         // v6.02: pulou direto pros documentos do carro (já tinha mandado os dele)
   sending: false,
 };
 
@@ -1115,7 +1187,8 @@ async function loadSubmittedStatus() {
       return;
     }
     data.submissions.forEach(s => {
-      if (s && s.name) state.submitted[String(s.name).toLowerCase()] = s.timestamp || '';
+      if (s && s.name && s.timestamp) state.submitted[String(s.name).toLowerCase()] = s.timestamp;
+      if (s && s.name && s.carTimestamp) state.carSubmitted[String(s.name).toLowerCase()] = s.carTimestamp;
     });
     refreshAlreadySent();
   } catch (err) {
@@ -1196,6 +1269,9 @@ function refreshAlreadySent() {
   const box = document.getElementById('already-sent');
   if (!box) return;
   const d = state.selectedDriver;
+  // v6.02: já mandou os documentos dele → pode pular direto pros do carro
+  const skip = document.getElementById('skip-to-car');
+  if (skip) skip.style.display = d && state.submitted[String(d.name).toLowerCase()] ? '' : 'none';
   if (!d) { box.style.display = 'none'; return; }
   const ts = state.submitted[String(d.name).toLowerCase()];
   if (!ts) { box.style.display = 'none'; return; }
@@ -1208,7 +1284,8 @@ function refreshAlreadySent() {
       );
     }
   } catch (e) { /* deixa o texto cru */ }
-  box.textContent = t('alreadySent').replace('{date}', dateStr);
+  box.textContent = t('alreadySent').replace('{date}', dateStr) +
+    (state.carSubmitted[String(d.name).toLowerCase()] ? '' : ' ' + t('carMissing'));
   box.style.display = '';
 }
 
@@ -1220,6 +1297,8 @@ document.getElementById('step-2-next').addEventListener('click', () => {
   const info = document.getElementById('step-3-driver-info');
   const meta = countryMeta(state.selectedCountry);
   info.textContent = state.selectedDriver.name + ' · ' + (meta.name[currentLang] || state.selectedCountry);
+  document.getElementById('step-4-driver-info').textContent = info.textContent;
+  renderAllPhotoSlots();   // rótulo do registro do carro depende do país
   goToStep(3);
 });
 
@@ -1462,16 +1541,25 @@ function renderPhotoSlot(slot) {
 function slotLabel(slot) {
   if (slot === 'cnh-frente') return t('frontLabel');
   if (slot === 'cnh-verso') return t('backLabel');
+  if (slot === 'car-registration') {
+    const n = CAR_REG_NAME[normCountry(state.selectedCountry)];
+    return t('carRegLabel') + (n ? ' · ' + n : '');
+  }
+  if (slot === 'car-insurance') return t('carInsLabel');
   return t('extraLabel');
 }
 
+const DRIVER_SLOTS = ['cnh-frente', 'cnh-verso', 'extra-1', 'extra-2'];
+const CAR_SLOTS = ['car-registration', 'car-insurance'];   // v6.02
 function renderAllPhotoSlots() {
-  ['cnh-frente', 'cnh-verso', 'extra-1', 'extra-2'].forEach(renderPhotoSlot);
+  DRIVER_SLOTS.concat(CAR_SLOTS).forEach(renderPhotoSlot);
 }
 
 function clearPhotosError() {
-  const err = document.getElementById('photos-error');
-  if (err) err.classList.remove('show');
+  ['photos-error', 'car-photos-error'].forEach(id => {
+    const err = document.getElementById(id);
+    if (err) err.classList.remove('show');
+  });
 }
 
 function updateSubmitBtnLabel() {
@@ -1485,9 +1573,21 @@ function updateSubmitBtnLabel() {
 // ================================================================
 document.getElementById('submit-btn').addEventListener('click', submitDocs);
 
-async function submitDocs() {
-  if (state.sending || !state.selectedDriver) return;
+// v6.02: passo 3 (documentos do motorista) → passo 4 (documentos do carro) → envia tudo junto.
+document.getElementById('step-3-next').addEventListener('click', () => {
+  if (!state.selectedDriver || !validateDriverDocs()) return;
+  state.carOnly = false;
+  goToStep(4);
+});
+document.getElementById('skip-to-car').addEventListener('click', () => {
+  if (!state.selectedDriver) return;
+  state.carOnly = true;
+  goToStep(4);
+});
+document.getElementById('step-4-back').addEventListener('click', () => goToStep(3));
 
+/** Confere os documentos do motorista (passo 3). Mostra o erro no campo e devolve false se faltar algo. */
+function validateDriverDocs() {
   const docNumber = document.getElementById('doc-number-input').value.trim();
   const licenseNumber = document.getElementById('license-number-input').value.trim();
   const licenseExpiry = document.getElementById('license-expiry-input').value;
@@ -1495,29 +1595,46 @@ async function submitDocs() {
   clearFieldError('doc-number');
   clearFieldError('license-number');
 
-  if (!docNumber) { showFieldError('doc-number', t('errFillDoc')); return; }
-  if (isBrazil() && !isValidCpf(docNumber)) { showFieldError('doc-number', t('errInvalidCpf')); return; }
-  if (northAmericaKey() === 'united states' && looksLikeSsn(docNumber)) { showFieldError('doc-number', t('errLooksLikeSsn')); return; }
+  if (!docNumber) { showFieldError('doc-number', t('errFillDoc')); return false; }
+  if (isBrazil() && !isValidCpf(docNumber)) { showFieldError('doc-number', t('errInvalidCpf')); return false; }
+  if (northAmericaKey() === 'united states' && looksLikeSsn(docNumber)) { showFieldError('doc-number', t('errLooksLikeSsn')); return false; }
   if (needsNaIdConfirm(docNumber) && !document.getElementById('na-id-confirm-check').checked) {
     refreshNaIdConfirm();
     showFieldError('doc-number', t(northAmericaKey() === 'canada' ? 'errConfirmNotSin' : 'errConfirmNotSsn'));
     document.getElementById('na-id-confirm').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
+    return false;
   }
-  if (!licenseNumber) { showFieldError('license-number', t('errFillLicense')); return; }
+  if (!licenseNumber) { showFieldError('license-number', t('errFillLicense')); return false; }
   // Habilitação não tem formato de SSN (123-45-6789) — nem nos EUA nem no Canadá.
-  if (northAmericaKey() && looksLikeSsn(licenseNumber)) { showFieldError('license-number', t('errLicenseLooksLikeSsn')); return; }
+  if (northAmericaKey() && looksLikeSsn(licenseNumber)) { showFieldError('license-number', t('errLicenseLooksLikeSsn')); return false; }
   if (!state.photos['cnh-frente'] || !state.photos['cnh-verso']) {
     const err = document.getElementById('photos-error');
     err.textContent = t('errNeedPhotos');
     err.classList.add('show');
     showToast(t('errNeedPhotos'), 'error');
+    return false;
+  }
+  return true;
+}
+
+async function submitDocs() {
+  if (state.sending || !state.selectedDriver) return;
+  const carOnly = state.carOnly;
+  if (!carOnly && !validateDriverDocs()) { goToStep(3); return; }
+  if (!state.photos['car-registration'] || !state.photos['car-insurance']) {
+    const err = document.getElementById('car-photos-error');
+    err.textContent = t('errNeedCarPhotos');
+    err.classList.add('show');
+    showToast(t('errNeedCarPhotos'), 'error');
     return;
   }
 
+  const docNumber = carOnly ? '' : document.getElementById('doc-number-input').value.trim();
+  const licenseNumber = carOnly ? '' : document.getElementById('license-number-input').value.trim();
+  const licenseExpiry = carOnly ? '' : document.getElementById('license-expiry-input').value;
   const meta = countryMeta(state.selectedCountry);
   const files = [];
-  ['cnh-frente', 'cnh-verso', 'extra-1', 'extra-2'].forEach(slot => {
+  (carOnly ? [] : DRIVER_SLOTS).concat(CAR_SLOTS).forEach(slot => {
     const p = state.photos[slot];
     if (p) files.push({ name: p.name, base64: p.base64, slot: slot.indexOf('extra') === 0 ? 'extra' : slot });
   });
@@ -1527,10 +1644,11 @@ async function submitDocs() {
     country: state.selectedCountry,
     driverName: state.selectedDriver.name,
     driverEmail: state.selectedDriver.email || '',
-    docType: meta.doc || t('docNumberLabel'),
+    docType: carOnly ? '' : (meta.doc || t('docNumberLabel')),
     docNumber: docNumber,
     licenseNumber: licenseNumber,
     licenseExpiry: licenseExpiry || '',
+    carOnly: carOnly,   // v6.02: só os documentos do carro (o backend não exige documento/habilitação)
     files: files,
   };
 
@@ -1547,12 +1665,13 @@ async function submitDocs() {
       // CORS não impede LER a resposta do Apps Script — sempre checar success.
       if (data && data.success) {
         console.log('[Driver Docs] enviado. Pasta:', data.folderUrl, '| arquivos:', data.uploaded);
-        state.submitted[String(state.selectedDriver.name).toLowerCase()] = new Date().toISOString();
+        if (!carOnly) state.submitted[String(state.selectedDriver.name).toLowerCase()] = new Date().toISOString();
+        state.carSubmitted[String(state.selectedDriver.name).toLowerCase()] = new Date().toISOString();
         state.sending = false;
         // Reabilita o botão: senão o "enviar de outro motorista" cai num form travado.
         btn.disabled = false;
         btn.textContent = t('sendBtn');
-        goToStep(4);
+        goToStep(5);
         return;
       }
       lastError = (data && data.error) || 'backend';
@@ -1575,11 +1694,12 @@ async function submitDocs() {
 }
 
 // ================================================================
-// STEP 4 — Recomeçar
+// STEP 5 — Recomeçar
 // ================================================================
 document.getElementById('restart-btn').addEventListener('click', () => {
   state.selectedDriver = null;
   state.photos = {};
+  state.carOnly = false;
   document.getElementById('doc-number-input').value = '';
   document.getElementById('license-number-input').value = '';
   document.getElementById('license-expiry-input').value = '';
@@ -1598,7 +1718,7 @@ document.getElementById('restart-btn').addEventListener('click', () => {
 // Navegação
 // ================================================================
 function goToStep(n) {
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= 5; i++) {
     const el = document.getElementById('step-' + i);
     if (el) el.classList.toggle('hidden', i !== n);
   }

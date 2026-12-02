@@ -89,7 +89,9 @@ const CONFIG = {
   rawCtsSheet: 'RAW CTS DATA',
   assetsSheet: 'Assets Management',
   diskLedgerSheet: 'SSD Tracking',           // v5.86: confirmação disco a disco do relatório semanal (auto-criada)
-  diskSwapSheet: 'Disk Swaps',               // v5.88: troca de disco na câmera (botão no app; auto-criada)
+  diskSwapSheet: 'Disk Swaps',               // v5.88: troca de disco na câmera (desligada na v6.02 — só histórico)
+  diskHandoverSheet: 'Disk Handovers',       // v6.02: troca de disco ENTRE motoristas (disk-swap.html; auto-criada)
+  vidSwapSheet: 'VID Swaps',                 // v6.02: carro (VID) muda de mão (vid-swap.html; auto-criada)
   workConfirmSheet: 'Work Confirmations',    // v5.89: motorista confirma dias/horas da quinzena (confirmar-horas.html; auto-criada)
   pausesSheet: 'Driver Pauses',              // v6.01: PAUSE/RESUME do app dos motoristas (auto-criada)
   opsLeadsSheet: 'Ops Leads',                // v6.01: lista do "ops lead de hoje" do check-in (auto-criada; o admin preenche)
@@ -334,14 +336,14 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.01',   // v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.02',   // v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
                     'getCheckinsByPeriod', 'getRampData', 'getDriversList', 'getDriverProfile',
                     'getDriverCalendar', 'getVidCalendar', 'getAvailableMonths',
                     'getDriverSsds', 'getDriverVehicleIssues',
-                    'getLastAssetsForm', 'getDriverDisks', 'getDiskOverview', 'POST diskSwap', 'getPMONotes', 'getArgentinaDrivers',
+                    'getLastAssetsForm', 'getDriverDisks', 'getDiskOverview', 'POST diskSwap', 'POST diskHandover', 'POST vidSwap', 'getPMONotes', 'getArgentinaDrivers',
                     'getCountryScope', 'getDriverDocsStatus',
                     'getScopeAssignments', 'POST saveScopeAssignments', 'POST deleteScopeAssignments',
                     'POST analyzeDriver', 'POST saveVehicleIssue', 'POST assetWeekly',
@@ -790,6 +792,13 @@ function doPost(e) {
     // v5.88: troca de disco na câmera (botão TROCA DE DISCO no app) — fotos + aviso por e-mail
     if (data.type === 'diskSwap') {
       return jsonResponse(saveDiskSwap_(data));
+    }
+    // v6.02: aba "Trocas" do app — troca de disco ENTRE motoristas + VID swap (carro muda de mão)
+    if (data.type === 'diskHandover') {
+      return jsonResponse(saveDiskHandover_(data));
+    }
+    if (data.type === 'vidSwap') {
+      return jsonResponse(saveVidSwap_(data));
     }
 
     // v5.89: motorista confirma os dias/horas da quinzena (confirmar-horas.html)
@@ -7645,8 +7654,10 @@ const DISK_STATUS_LABELS_ = {
   not_received: 'Não recebi',
   unknown: 'Não reconheço',
   none_new: 'Nenhum disco novo',
-  swap_out: 'Cheio — saiu da câmera',      // v5.88: troca de disco (botão no app)
+  swap_out: 'Cheio — saiu da câmera',      // v5.88: troca de disco na câmera (desligada na v6.02; linhas antigas continuam valendo)
   swap_in: 'Colocou na câmera',
+  give: 'Passou pra outro motorista',     // v6.02: troca de disco ENTRE motoristas (disk-swap.html) — quem entregou
+  take: 'Pegou de outro motorista',       // v6.02: idem — quem recebeu
 };
 
 function diskNorm_(s) {
@@ -7672,6 +7683,8 @@ function diskStatusCode_(label) {
   if (/^nenhum/.test(n)) return 'none_new';
   if (/^cheio/.test(n)) return 'swap_out';
   if (/^coloc|^na camera/.test(n)) return 'swap_in';
+  if (/^passou/.test(n)) return 'give';
+  if (/^pegou/.test(n)) return 'take';
   return '';
 }
 
@@ -7757,7 +7770,9 @@ function readDiskLedger_(ss) {
   const state = out.state;
   out.rows.forEach(function(r) {
     const isSwap = r.st === 'swap_in' || r.st === 'swap_out';
-    if (r.email && !isSwap) out.confirmed[r.email] = Math.max(out.confirmed[r.email] || 0, r.ts);
+    const isXfer = r.st === 'give' || r.st === 'take';   // v6.02: troca entre motoristas
+    // Troca (na câmera ou entre motoristas) NÃO conta como confirmação do relatório semanal.
+    if (r.email && !isSwap && !isXfer) out.confirmed[r.email] = Math.max(out.confirmed[r.email] || 0, r.ts);
     if (r.st === 'swap_in' && r.code && r.email) out.camera[r.email] = { code: r.code, at: r.ts };
     if (!r.code || !r.st || r.st === 'none_new') return;
     const s = state[r.code] || (state[r.code] = { code: r.code, holder: '', holderName: '', pendingTo: '', pendingToName: '', pendingFrom: '', pendingFromName: '' });
@@ -7768,6 +7783,12 @@ function readDiskLedger_(ss) {
       // Troca na câmera: o disco continua com o motorista; muda só se está cheio ou na câmera.
       s.holder = r.email; s.holderName = r.name; s.pendingTo = ''; s.pendingToName = '';
       s.fill = r.st === 'swap_out' ? 'full' : 'in_camera'; s.fillAt = r.ts;
+    } else if (isXfer) {
+      // v6.02: troca entre motoristas — o disco vai DIRETO pra quem recebeu (sem esperar a
+      // confirmação do outro). Recebeu alguém de fora da lista (sem e-mail) → sai da conta de todos.
+      const to = r.st === 'take' ? r.email : r.otherEmail;
+      s.holder = to; s.holderName = r.st === 'take' ? r.name : r.otherName;
+      s.pendingTo = ''; s.pendingToName = '';
     } else if (r.st === 'returned' || r.st === 'unknown') {
       s.holder = ''; s.holderName = ''; s.pendingTo = ''; s.pendingToName = '';
     } else if (r.st === 'handed') {
@@ -7789,7 +7810,7 @@ function getDriverDisks_(email) {
   const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
   const ledger = readDiskLedger_(ss);
   const state = ledger.state;
-  // v5.88: troca de disco não conta como "já confirmou" — senão quem só trocou perderia
+  // v5.88/v6.02: troca de disco não conta como "já confirmou" — senão quem só trocou perderia
   // os outros discos do último relatório na lista do formulário semanal.
   const known = !!ledger.confirmed[target];
 
@@ -8539,6 +8560,584 @@ function lastDiskSwapFor_(email) {
     if (!best || r[0].getTime() >= best.at) best = { at: r[0].getTime(), full: diskNorm_(r[6]), empty: diskNorm_(r[8]) };
   });
   return best;
+}
+
+// ================================================================
+// v6.02: ABA "TROCAS" DO APP — troca de disco ENTRE motoristas + VID swap
+// ================================================================
+// As duas páginas (disk-swap.html e vid-swap.html) são preenchidas por QUALQUER um dos
+// dois motoristas: quem está logado escolhe se entregou ou recebeu, e de/para quem.
+// "Outra pessoa" (fora da lista: escritório, oficina…) vai só com o nome.
+
+/** Texto da pessoa do outro lado: { email, name } a partir do payload. */
+function swapOther_(data) {
+  let email = String(data.otherEmail || '').trim().toLowerCase();
+  if (email && !/^[^@\s]+@[^@\s]+$/.test(email)) email = '';
+  return { email: email, name: String(data.otherName || '').trim().slice(0, 120) };
+}
+
+/** "2026-12-02T14:30" (hora do celular) + fuso → "2026-12-02 14:30 (America/New_York)". */
+function swapWhenText_(data) {
+  const w = String(data.when || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w)) return '';
+  const tz = String(data.tz || '').trim().slice(0, 60);
+  return w.slice(0, 16).replace('T', ' ') + (tz ? ' (' + tz + ')' : '');
+}
+
+function swapLoc_(data) {
+  return (data.location && isFinite(data.location.lat) && isFinite(data.location.lng))
+    ? Number(data.location.lat).toFixed(6) + ',' + Number(data.location.lng).toFixed(6) : '';
+}
+
+/** Lista de e-mails sem repetir: junta base + Script Property extra (vírgula/;/espaço). */
+function swapRecipients_(base, propKey) {
+  let extra = '';
+  try { extra = String(PropertiesService.getScriptProperties().getProperty(propKey) || '').trim(); } catch (e) {}
+  const seen = {};
+  return (String(base || '') + ',' + extra).split(/[,;\s]+/).map(function(s) { return s.trim(); })
+    .filter(function(s) { const k = s.toLowerCase(); if (!s || s.indexOf('@') < 0 || seen[k]) return false; seen[k] = 1; return true; })
+    .join(', ');
+}
+
+function getSwapSubfolder_(name) {
+  const parent = getAssetsPhotoFolder_();
+  try {
+    const it = parent.getFoldersByName(name);
+    return it.hasNext() ? it.next() : parent.createFolder(name);
+  } catch (err) {
+    Logger.log('[Swaps] subpasta "' + name + '" falhou, usando a pasta das fotos: ' + err);
+    return parent;
+  }
+}
+
+// ---------------------------------------------------------------
+// TROCA DE DISCO entre motoristas (disk-swap.html)
+// ---------------------------------------------------------------
+/**
+ * Substitui a troca NA CÂMERA da v5.88 (cheio ↔ vazio): agora "troca de disco" = um
+ * motorista ENTREGA um ou mais SSDs pra outro.
+ * Aba "Disk Handovers" (auto-criada), uma linha por registro:
+ *   A Registrado em | B Quando foi | C Quem entregou | D E-mail (entregou) | E Quem recebeu |
+ *   F E-mail (recebeu) | G País | H Discos | I Qtde | J Registrado por | K Observação |
+ *   L Hora no celular | M Localização | N Aviso por e-mail | O ID do envio
+ * SSD Tracking: por disco, "Passou pra outro motorista" (quem entregou) + "Pegou de outro
+ * motorista" (quem recebeu). O disco vai direto pra quem recebeu; não conta como confirmação
+ * do relatório semanal (ver readDiskLedger_).
+ */
+const DISK_HANDOVER_HEADERS_ = ['Registrado em', 'Quando foi', 'Quem entregou', 'E-mail (entregou)', 'Quem recebeu',
+  'E-mail (recebeu)', 'País', 'Discos', 'Qtde', 'Registrado por', 'Observação', 'Hora no celular', 'Localização',
+  'Aviso por e-mail', 'ID do envio'];
+
+function getDiskHandoverSheet_(ss, create) {
+  let sh = ss.getSheetByName(CONFIG.diskHandoverSheet);
+  if (!sh && create) {
+    sh = ss.insertSheet(CONFIG.diskHandoverSheet);
+    sh.getRange(1, 1, 1, DISK_HANDOVER_HEADERS_.length).setValues([DISK_HANDOVER_HEADERS_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    Logger.log('[Disk Handover] aba "' + CONFIG.diskHandoverSheet + '" criada');
+  }
+  return sh;
+}
+
+/** E-mail da troca de disco: quem já recebia a troca na câmera (+ turma NA pros EUA/Canadá) + DISK_SWAP_NOTIFY. */
+function diskHandoverRecipients_(country) {
+  const base = EMAIL_CONFIG.diskSwapRecipients + (isNaCountry_(country) ? ',' + naReportRecipients_() : '');
+  return swapRecipients_(base, 'DISK_SWAP_NOTIFY');
+}
+
+function saveDiskHandover_(data) {
+  const by = String(data.driverEmail || '').trim().toLowerCase();
+  if (!/@/.test(by)) return { success: false, error: 'driverEmail obrigatório' };
+  const dir = data.direction === 'in' ? 'in' : data.direction === 'out' ? 'out' : '';
+  if (!dir) return { success: false, error: 'direction obrigatório (out = entreguei, in = recebi)' };
+  const me = { email: by, name: String(data.driverName || '').trim().slice(0, 120) };
+  const other = swapOther_(data);
+  if (!other.email && !other.name) return { success: false, error: 'Falta quem entregou/recebeu' };
+  if (other.email && other.email === me.email) return { success: false, error: 'Quem entregou e quem recebeu são a mesma pessoa' };
+  const codes = [];
+  (Array.isArray(data.codes) ? data.codes : []).forEach(function(c) {
+    const k = diskNorm_(c);
+    if (diskValid_(k) && codes.indexOf(k) < 0) codes.push(k);
+  });
+  if (!codes.length) return { success: false, error: 'Nenhum código de disco válido' };
+  if (codes.length > 40) return { success: false, error: 'Disco demais num registro só (máx. 40)' };
+
+  // Toque repetido / retry da rede: mesmo ID → devolve o resultado anterior, sem linha nem e-mail novo.
+  const cache = CacheService.getScriptCache();
+  const sid = String(data.submissionId || '').slice(0, 80);
+  if (sid) {
+    const prev = cache.get('diskho_' + sid);
+    if (prev) { const p = JSON.parse(prev); p.duplicate = true; return p; }
+  }
+
+  const giver = dir === 'out' ? me : other;
+  const taker = dir === 'out' ? other : me;
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const tz = ss.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  const now = new Date();
+  const country = String(data.country || '').trim();
+  const notes = String(data.notes || '').trim().slice(0, 1000);
+  const whenText = swapWhenText_(data);
+  const loc = swapLoc_(data);
+  const cell = accessReqCell_;   // texto digitado → sempre texto (sem fórmula)
+
+  const sh = getDiskHandoverSheet_(ss, true);
+  sh.appendRow([now, cell(whenText), cell(giver.name), cell(giver.email), cell(taker.name), cell(taker.email), cell(country),
+                cell(codes.join(' ')), codes.length, cell(by), cell(notes), cell(String(data.clientTime || '').slice(0, 60)),
+                cell(loc), '', cell(sid)]);
+  const rowNum = sh.getLastRow();
+
+  // SSD Tracking: o disco passa pra quem recebeu.
+  try {
+    const led = getDiskLedgerSheet_(ss, true);
+    const ref = 'Troca entre motoristas (' + CONFIG.diskHandoverSheet + ', linha ' + rowNum + ')';
+    const rows = [];
+    codes.forEach(function(code) {
+      if (giver.email) rows.push([now, giver.email, giver.name, country, '', code, DISK_STATUS_LABELS_.give, taker.email, taker.name, ref]);
+      if (taker.email) rows.push([now, taker.email, taker.name, country, '', code, DISK_STATUS_LABELS_.take, giver.email, giver.name, ref]);
+    });
+    if (rows.length) led.getRange(led.getLastRow() + 1, 1, rows.length, 10).setValues(rows.map(function(r) {
+      return r.map(function(v, i) { return i === 0 ? v : cell(v); });
+    }));
+  } catch (err) {
+    Logger.log('[Disk Handover] falha ao gravar na SSD Tracking: ' + err);
+  }
+  // Dropdown de discos do check-in (cache de 30 min por motorista) dos DOIS lados.
+  try { cache.removeAll([giver.email, taker.email].filter(Boolean).map(function(e) { return 'checkin_ssds_' + e; })); } catch (e) {}
+
+  const recipients = diskHandoverRecipients_(country);
+  let mailStatus = '';
+  try {
+    sendDiskHandoverEmail_({
+      to: recipients, en: isNaCountry_(country), when: Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm'), tz: tz,
+      whenText: whenText, by: me, giver: giver, taker: taker, country: country, codes: codes, notes: notes, loc: loc,
+    });
+    mailStatus = 'Enviado ' + Utilities.formatDate(new Date(), tz, 'dd/MM HH:mm') + ' → ' + recipients;
+  } catch (err) {
+    mailStatus = 'FALHOU: ' + err;
+    Logger.log('[Disk Handover] e-mail falhou: ' + err);
+  }
+  try { sh.getRange(rowNum, 14).setValue(cell(mailStatus)); } catch (e) {}
+  Logger.log('[Disk Handover] ' + (giver.email || giver.name) + ' → ' + (taker.email || taker.name) + ': ' + codes.join(' ') + ' · ' + mailStatus);
+
+  const result = { success: true, message: 'Troca de disco registrada', row: rowNum, codes: codes,
+                   giver: giver, taker: taker, emailed: mailStatus.indexOf('FALHOU') !== 0 };
+  if (sid) { try { cache.put('diskho_' + sid, JSON.stringify(result), 600); } catch (e) {} }
+  return result;
+}
+
+function sendDiskHandoverEmail_(x) {
+  const e = escapeHtml_;
+  const L = x.en
+    ? { kicker: 'STREET VIEW · DISKS', title: 'Disk swap', from: 'Handed over by', to: 'Received by', disks: 'Disk(s)',
+        when: 'When', logged: 'Logged', by: 'Logged by', notes: 'Notes', map: 'see on map', where: 'Where',
+        btn: 'See all disks', foot: 'Sent automatically by the drivers app ("Disk swap"). Logged in the "' + CONFIG.diskHandoverSheet + '" tab of the Mastersheet.' }
+    : { kicker: 'STREET VIEW LATAM · DISCOS', title: 'Troca de disco', from: 'Quem entregou', to: 'Quem recebeu', disks: 'Disco(s)',
+        when: 'Quando foi', logged: 'Registrado', by: 'Registrado por', notes: 'Observação', map: 'ver no mapa', where: 'Onde',
+        btn: 'Ver todos os discos', foot: 'Enviado automaticamente pelo app dos motoristas ("Troca de disco"). Registro na aba "' + CONFIG.diskHandoverSheet + '" da Mastersheet.' };
+  const person = function(p) {
+    return '<b>' + e(p.name || p.email || '—') + '</b>' + (p.email && p.name ? '<br><span style="color:#64748B">' + e(p.email) + '</span>' : '');
+  };
+  const label = 'color:#64748B;padding:7px 14px 7px 0;vertical-align:top;white-space:nowrap';
+  const val = 'padding:7px 0;vertical-align:top';
+  const mono = 'font-family:Consolas,Menlo,monospace;font-size:15px;font-weight:bold;letter-spacing:.02em';
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1A202C;max-width:640px;line-height:1.45">' +
+    '<div style="background:#1A365D;color:#fff;border-radius:12px 12px 0 0;padding:16px 20px">' +
+      '<div style="font-size:12px;letter-spacing:.06em;opacity:.8">' + L.kicker + '</div>' +
+      '<div style="font-size:20px;font-weight:bold;margin-top:2px">' + L.title + ' — ' + e(x.giver.name || x.giver.email) + ' → ' + e(x.taker.name || x.taker.email) + '</div></div>' +
+    '<div style="border:1px solid #E2E8F0;border-top:0;border-radius:0 0 12px 12px;padding:16px 20px">' +
+    '<table style="border-collapse:collapse;font-size:14px">' +
+      '<tr><td style="' + label + '">' + L.from + '</td><td style="' + val + '">' + person(x.giver) + '</td></tr>' +
+      '<tr><td style="' + label + '">' + L.to + '</td><td style="' + val + '">' + person(x.taker) + '</td></tr>' +
+      '<tr><td style="' + label + '">' + L.disks + ' (' + x.codes.length + ')</td><td style="' + val + ';' + mono + '">' + x.codes.map(e).join('<br>') + '</td></tr>' +
+      '<tr><td style="' + label + '">' + L.when + '</td><td style="' + val + '">' + e(x.whenText || x.when) + '</td></tr>' +
+      '<tr><td style="' + label + '">' + L.logged + '</td><td style="' + val + '">' + e(x.when) + ' (' + e(x.tz) + ')</td></tr>' +
+      '<tr><td style="' + label + '">' + L.by + '</td><td style="' + val + '">' + e(x.by.name || x.by.email) + '</td></tr>' +
+      (x.loc ? '<tr><td style="' + label + '">' + L.where + '</td><td style="' + val + '"><a href="https://www.google.com/maps/search/?api=1&query=' + e(x.loc) + '" style="color:#2C5282">' + L.map + '</a></td></tr>' : '') +
+      (x.notes ? '<tr><td style="' + label + '">' + L.notes + '</td><td style="' + val + '">' + e(x.notes).replace(/\n/g, '<br>') + '</td></tr>' : '') +
+    '</table>' +
+    '<p style="margin:18px 0 0"><a href="https://latamace.com/disks.html" style="background:#2C5282;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;display:inline-block;font-weight:bold">' + L.btn + '</a></p>' +
+    '<p style="font-size:12px;color:#94A3B8;margin:14px 0 0">' + e(L.foot) + '</p>' +
+    '</div></div>';
+  const text = L.title + ': ' + (x.giver.name || x.giver.email) + ' → ' + (x.taker.name || x.taker.email) + '\n' +
+    L.disks + ': ' + x.codes.join(', ') + '\n' + L.when + ': ' + (x.whenText || x.when) + '\n' +
+    L.by + ': ' + (x.by.name || x.by.email) + '\n' + (x.notes ? L.notes + ': ' + x.notes + '\n' : '') + '\nhttps://latamace.com/disks.html';
+  MailApp.sendEmail({
+    to: x.to,
+    subject: L.title + ' · ' + (x.giver.name || x.giver.email) + ' → ' + (x.taker.name || x.taker.email) + ' · ' + x.codes.length + (x.en ? ' disk(s)' : ' disco(s)'),
+    body: text,
+    htmlBody: html,
+    name: x.en ? 'SV · Disks' : 'SV LATAM · Discos',
+  });
+}
+
+// ---------------------------------------------------------------
+// VID SWAP (vid-swap.html) — carro muda de mão
+// ---------------------------------------------------------------
+/**
+ * Um motorista entrega o carro (VID) pra outro, recebe um carro, ou os dois trocam de carro.
+ * Aba "VID Swaps" (auto-criada), UMA LINHA POR CARRO que mudou de mão (troca = 2 linhas, mesmo ID):
+ *   A Registrado em | B Quando foi | C Tipo | D VID | E Placa | F Odômetro | G Unidade | H Combustível |
+ *   I Avarias | J Descrição das avarias | K Foi junto com o carro | L Quem entregou | M E-mail (entregou) |
+ *   N Quem recebeu | O E-mail (recebeu) | P País | Q Foto frente | R Foto lateral direita |
+ *   S Foto lateral esquerda | T Foto traseira | U Observação | V Registrado por | W Hora no celular |
+ *   X Localização | Y Aviso por e-mail | Z ID do envio
+ * Placa: EUA/Canadá não informam (fica vazio). Odômetro: milhas nos EUA, km no resto.
+ */
+const VID_SWAP_HEADERS_ = ['Registrado em', 'Quando foi', 'Tipo', 'VID', 'Placa', 'Odômetro', 'Unidade', 'Combustível',
+  'Avarias', 'Descrição das avarias', 'Foi junto com o carro', 'Quem entregou', 'E-mail (entregou)', 'Quem recebeu',
+  'E-mail (recebeu)', 'País', 'Foto frente', 'Foto lateral direita', 'Foto lateral esquerda', 'Foto traseira',
+  'Observação', 'Registrado por', 'Hora no celular', 'Localização', 'Aviso por e-mail', 'ID do envio'];
+const VID_SWAP_SIDES_ = ['front', 'right', 'left', 'back'];
+const VID_SWAP_FUEL_ = { empty: 'Reserva', q1: '1/4', half: '1/2', q3: '3/4', full: 'Cheio' };
+const VID_SWAP_ITEMS_ = { keys: 'Chave(s)', docs: 'Documentos do carro', camera: 'Câmera / equipamento', phone: 'Celular do projeto', breath: 'Bafômetro' };
+
+function getVidSwapSheet_(ss, create) {
+  let sh = ss.getSheetByName(CONFIG.vidSwapSheet);
+  if (!sh && create) {
+    sh = ss.insertSheet(CONFIG.vidSwapSheet);
+    sh.getRange(1, 1, 1, VID_SWAP_HEADERS_.length).setValues([VID_SWAP_HEADERS_]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    Logger.log('[VID Swap] aba "' + CONFIG.vidSwapSheet + '" criada');
+  }
+  return sh;
+}
+
+/** E-mail do VID swap: mesma turma da pausa (EUA/Canadá → NA; resto → recipients) + VID_SWAP_NOTIFY. */
+function vidSwapRecipients_(country) {
+  return swapRecipients_(isNaCountry_(country) ? naReportRecipients_() : EMAIL_CONFIG.recipients, 'VID_SWAP_NOTIFY');
+}
+
+function saveVidSwap_(data) {
+  const by = String(data.driverEmail || '').trim().toLowerCase();
+  if (!/@/.test(by)) return { success: false, error: 'driverEmail obrigatório' };
+  const mode = ({ give: 1, take: 1, swap: 1 })[data.mode] ? data.mode : '';
+  if (!mode) return { success: false, error: 'mode obrigatório (give | take | swap)' };
+  const me = { email: by, name: String(data.driverName || '').trim().slice(0, 120) };
+  const other = swapOther_(data);
+  if (!other.email && !other.name) return { success: false, error: 'Falta com quem foi a troca' };
+  if (other.email && other.email === me.email) return { success: false, error: 'Quem entregou e quem recebeu são a mesma pessoa' };
+  const country = String(data.country || '').trim();
+  const na = isNaCountry_(country);
+
+  const want = mode === 'swap' ? ['out', 'in'] : [mode === 'give' ? 'out' : 'in'];
+  const cars = [];
+  for (let i = 0; i < want.length; i++) {
+    const c = (Array.isArray(data.cars) ? data.cars : []).filter(function(x) { return x && x.role === want[i]; })[0];
+    if (!c) return { success: false, error: 'Faltam os dados do carro (' + want[i] + ')' };
+    const vid = String(c.vid || '').replace(/\D/g, '');
+    if (!/^\d{4,6}$/.test(vid)) return { success: false, error: 'VID inválido: ' + c.vid };
+    const odo = swapOdometer_(c.odometer);
+    if (odo == null) return { success: false, error: 'Falta o odômetro do VID ' + vid };
+    const photos = c.photos || {};
+    const missing = VID_SWAP_SIDES_.filter(function(s) { return !(photos[s] && photos[s].base64); });
+    if (missing.length) return { success: false, error: 'Faltam fotos do VID ' + vid + ': ' + missing.join(', ') };
+    cars.push({
+      role: want[i], vid: vid, odometer: odo, photos: photos,
+      plate: na ? '' : String(c.plate || '').toUpperCase().replace(/\s+/g, ' ').trim().slice(0, 20),
+      fuel: VID_SWAP_FUEL_[c.fuel] || '',
+      damage: c.damage === 'yes' ? 'yes' : c.damage === 'no' ? 'no' : '',
+      damageNotes: String(c.damageNotes || '').trim().slice(0, 1000),
+      items: (Array.isArray(c.items) ? c.items : []).filter(function(k) { return VID_SWAP_ITEMS_[k]; }),
+    });
+  }
+  if (cars.length === 2 && cars[0].vid === cars[1].vid) return { success: false, error: 'Os dois carros têm o mesmo VID' };
+
+  const cache = CacheService.getScriptCache();
+  const sid = String(data.submissionId || '').slice(0, 80);
+  if (sid) {
+    const prev = cache.get('vidswap_' + sid);
+    if (prev) { const p = JSON.parse(prev); p.duplicate = true; return p; }
+  }
+
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const tz = ss.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  const now = new Date();
+  const whenText = swapWhenText_(data);
+  const loc = swapLoc_(data);
+  const notes = String(data.notes || '').trim().slice(0, 1000);
+  const unit = countryKeyIsUs_(country) ? 'mi' : 'km';
+  const cell = accessReqCell_;
+  const typeLabel = { give: 'Entrega', take: 'Entrega', swap: 'Troca (os dois trocaram de carro)' }[mode];
+
+  // Fotos → Drive (falhou? seguem só no e-mail, o registro não pode se perder).
+  const stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd_HH-mm');
+  const safe = (me.name || me.email).replace(/[^\w\s-]/g, '').replace(/\s+/g, '_').slice(0, 40) || 'motorista';
+  let folder = null;
+  try { folder = getSwapSubfolder_('Trocas de VID'); } catch (err) { Logger.log('[VID Swap] pasta falhou: ' + err); }
+  const blobs = {};
+  cars.forEach(function(c, ci) {
+    c.urls = {};
+    VID_SWAP_SIDES_.forEach(function(side) {
+      const p = c.photos[side];
+      const mime = p.mimeType || 'image/jpeg';
+      const ext = (mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+      const blob = Utilities.newBlob(Utilities.base64Decode(String(p.base64).replace(/^data:[^;]+;base64,/, '')), mime,
+        safe + '_' + stamp + '_VID' + c.vid + '_' + side + '.' + ext);
+      blobs['c' + ci + side] = blob;
+      if (!folder) return;
+      try { c.urls[side] = 'https://drive.google.com/open?id=' + folder.createFile(blob.copyBlob()).getId(); }
+      catch (err) { Logger.log('[VID Swap] upload ' + side + ' falhou: ' + err); }
+    });
+  });
+
+  const sh = getVidSwapSheet_(ss, true);
+  const firstRow = sh.getLastRow() + 1;
+  const rows = cars.map(function(c) {
+    const giver = c.role === 'out' ? me : other;
+    const taker = c.role === 'out' ? other : me;
+    c.giver = giver; c.taker = taker;
+    return [now, cell(whenText), cell(typeLabel), cell(c.vid), cell(c.plate), c.odometer, unit, cell(c.fuel),
+      c.damage === 'yes' ? 'Sim' : c.damage === 'no' ? 'Não' : '', cell(c.damageNotes),
+      cell(c.items.map(function(k) { return VID_SWAP_ITEMS_[k]; }).join(', ')),
+      cell(giver.name), cell(giver.email), cell(taker.name), cell(taker.email), cell(country),
+      c.urls.front || '', c.urls.right || '', c.urls.left || '', c.urls.back || '',
+      cell(notes), cell(by), cell(String(data.clientTime || '').slice(0, 60)), cell(loc), '', cell(sid)];
+  });
+  sh.getRange(firstRow, 1, rows.length, VID_SWAP_HEADERS_.length).setValues(rows);
+
+  const recipients = vidSwapRecipients_(country);
+  let mailStatus = '';
+  try {
+    sendVidSwapEmail_({ to: recipients, en: na, mode: mode, when: Utilities.formatDate(now, tz, 'dd/MM/yyyy HH:mm'), tz: tz,
+      whenText: whenText, by: me, cars: cars, unit: unit, country: country, notes: notes, loc: loc }, blobs);
+    mailStatus = 'Enviado ' + Utilities.formatDate(new Date(), tz, 'dd/MM HH:mm') + ' → ' + recipients;
+  } catch (err) {
+    mailStatus = 'FALHOU: ' + err;
+    Logger.log('[VID Swap] e-mail falhou: ' + err);
+  }
+  try { sh.getRange(firstRow, 25, rows.length, 1).setValues(rows.map(function() { return [cell(mailStatus)]; })); } catch (e) {}
+  Logger.log('[VID Swap] ' + mode + ' · ' + cars.map(function(c) { return 'VID ' + c.vid + ': ' + (c.giver.email || c.giver.name) + ' → ' + (c.taker.email || c.taker.name); }).join(' | ') + ' · ' + mailStatus);
+
+  const result = { success: true, message: 'VID swap registrado', rows: rows.length, firstRow: firstRow,
+    cars: cars.map(function(c) { return { role: c.role, vid: c.vid, giver: c.giver, taker: c.taker, photoUrls: c.urls }; }),
+    emailed: mailStatus.indexOf('FALHOU') !== 0 };
+  if (sid) { try { cache.put('vidswap_' + sid, JSON.stringify(result), 600); } catch (e) {} }
+  return result;
+}
+
+/** Odômetro digitado → inteiro ("12.345" / "12,345" = milhar; "12345,6" → 12346). null se vazio/inválido. */
+function swapOdometer_(v) {
+  const s = String(v == null ? '' : v).trim().replace(/\s+/g, '');
+  if (!s) return null;
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, ''));
+  const n = Number(s.replace(',', '.'));
+  return isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
+/** EUA (milhas) × resto. Canadá marca km. */
+function countryKeyIsUs_(country) {
+  return isNaCountry_(country) && normCountry_(country) !== 'canada';
+}
+
+function sendVidSwapEmail_(x, blobs) {
+  const e = escapeHtml_;
+  const L = x.en
+    ? { kicker: 'STREET VIEW · FLEET', give: 'Car handed over', swap: 'Car swap', from: 'Handed over by', to: 'Received by',
+        plate: 'Plate', odo: 'Odometer', fuel: 'Fuel', dmg: 'Damage', dmgYes: 'YES', dmgNo: 'None', items: 'Went with the car',
+        when: 'When', logged: 'Logged', by: 'Logged by', notes: 'Notes', map: 'see on map', where: 'Where', drive: 'open in Drive',
+        sides: { front: 'Front', right: 'Right side', left: 'Left side', back: 'Back' },
+        fuelL: { Reserva: 'Empty', '1/4': '1/4', '1/2': '1/2', '3/4': '3/4', Cheio: 'Full' },
+        itemsL: { 'Chave(s)': 'Key(s)', 'Documentos do carro': 'Car documents', 'Câmera / equipamento': 'Camera / equipment', 'Celular do projeto': 'Project phone', 'Bafômetro': 'Breathalyzer' },
+        foot: 'Sent automatically by the drivers app ("VID swap"). Logged in the "' + CONFIG.vidSwapSheet + '" tab of the Mastersheet.' }
+    : { kicker: 'STREET VIEW LATAM · FROTA', give: 'Entrega de carro', swap: 'Troca de carro', from: 'Quem entregou', to: 'Quem recebeu',
+        plate: 'Placa', odo: 'Odômetro', fuel: 'Combustível', dmg: 'Avarias', dmgYes: 'SIM', dmgNo: 'Nenhuma', items: 'Foi junto com o carro',
+        when: 'Quando foi', logged: 'Registrado', by: 'Registrado por', notes: 'Observação', map: 'ver no mapa', where: 'Onde', drive: 'abrir no Drive',
+        sides: { front: 'Frente', right: 'Lateral direita', left: 'Lateral esquerda', back: 'Traseira' },
+        fuelL: {}, itemsL: {},
+        foot: 'Enviado automaticamente pelo app dos motoristas ("VID swap"). Registro na aba "' + CONFIG.vidSwapSheet + '" da Mastersheet.' };
+  const title = x.mode === 'swap' ? L.swap : L.give;
+  const label = 'color:#64748B;padding:6px 14px 6px 0;vertical-align:top;white-space:nowrap';
+  const val = 'padding:6px 0;vertical-align:top';
+  const who = function(p) { return '<b>' + e(p.name || p.email || '—') + '</b>' + (p.email && p.name ? ' <span style="color:#64748B">' + e(p.email) + '</span>' : ''); };
+  const inline = {};
+  let carsHtml = '';
+  x.cars.forEach(function(c, ci) {
+    const odo = (x.en ? naNum_(c.odometer) : String(c.odometer)) + ' ' + x.unit;
+    carsHtml += '<div style="border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px;margin-top:14px">' +
+      '<div style="font-size:16px;font-weight:bold;margin-bottom:6px">VID ' + e(c.vid) + ' — ' + e(c.giver.name || c.giver.email) + ' → ' + e(c.taker.name || c.taker.email) + '</div>' +
+      '<table style="border-collapse:collapse;font-size:14px">' +
+        '<tr><td style="' + label + '">' + L.from + '</td><td style="' + val + '">' + who(c.giver) + '</td></tr>' +
+        '<tr><td style="' + label + '">' + L.to + '</td><td style="' + val + '">' + who(c.taker) + '</td></tr>' +
+        (c.plate ? '<tr><td style="' + label + '">' + L.plate + '</td><td style="' + val + '">' + e(c.plate) + '</td></tr>' : '') +
+        '<tr><td style="' + label + '">' + L.odo + '</td><td style="' + val + '">' + e(odo) + '</td></tr>' +
+        (c.fuel ? '<tr><td style="' + label + '">' + L.fuel + '</td><td style="' + val + '">' + e(L.fuelL[c.fuel] || c.fuel) + '</td></tr>' : '') +
+        '<tr><td style="' + label + '">' + L.dmg + '</td><td style="' + val + '">' + (c.damage === 'yes'
+          ? '<b style="color:#B91C1C">' + L.dmgYes + '</b>' + (c.damageNotes ? ' — ' + e(c.damageNotes).replace(/\n/g, '<br>') : '')
+          : L.dmgNo) + '</td></tr>' +
+        (c.items.length ? '<tr><td style="' + label + '">' + L.items + '</td><td style="' + val + '">' + e(c.items.map(function(k) { const pt = VID_SWAP_ITEMS_[k]; return L.itemsL[pt] || pt; }).join(', ')) + '</td></tr>' : '') +
+      '</table><table style="border-collapse:collapse;width:100%;margin-top:8px"><tr>' +
+      VID_SWAP_SIDES_.map(function(side) {
+        const cid = 'c' + ci + side;
+        if (blobs[cid]) inline[cid] = blobs[cid];
+        return '<td style="padding:0 6px 0 0;vertical-align:top;width:25%">' +
+          '<div style="font-size:12px;color:#64748B;margin-bottom:4px">' + L.sides[side] + '</div>' +
+          (blobs[cid] ? '<img src="cid:' + cid + '" alt="" style="width:100%;max-width:150px;border-radius:8px;border:1px solid #E2E8F0;display:block">' : '') +
+          (c.urls[side] ? '<a href="' + e(c.urls[side]) + '" style="font-size:11px;color:#2C5282">' + L.drive + '</a>' : '') + '</td>';
+      }).join('') + '</tr></table></div>';
+  });
+  const html =
+    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1A202C;max-width:680px;line-height:1.45">' +
+    '<div style="background:#1A365D;color:#fff;border-radius:12px 12px 0 0;padding:16px 20px">' +
+      '<div style="font-size:12px;letter-spacing:.06em;opacity:.8">' + L.kicker + '</div>' +
+      '<div style="font-size:20px;font-weight:bold;margin-top:2px">' + title + ' · ' + x.cars.map(function(c) { return 'VID ' + e(c.vid); }).join(' ⇄ ') + '</div></div>' +
+    '<div style="border:1px solid #E2E8F0;border-top:0;border-radius:0 0 12px 12px;padding:16px 20px">' +
+    '<table style="border-collapse:collapse;font-size:14px">' +
+      '<tr><td style="' + label + '">' + L.when + '</td><td style="' + val + '">' + e(x.whenText || x.when) + '</td></tr>' +
+      '<tr><td style="' + label + '">' + L.logged + '</td><td style="' + val + '">' + e(x.when) + ' (' + e(x.tz) + ')</td></tr>' +
+      '<tr><td style="' + label + '">' + L.by + '</td><td style="' + val + '">' + e(x.by.name || x.by.email) + '</td></tr>' +
+      (x.loc ? '<tr><td style="' + label + '">' + L.where + '</td><td style="' + val + '"><a href="https://www.google.com/maps/search/?api=1&query=' + e(x.loc) + '" style="color:#2C5282">' + L.map + '</a></td></tr>' : '') +
+      (x.notes ? '<tr><td style="' + label + '">' + L.notes + '</td><td style="' + val + '">' + e(x.notes).replace(/\n/g, '<br>') + '</td></tr>' : '') +
+    '</table>' + carsHtml +
+    '<p style="font-size:12px;color:#94A3B8;margin:14px 0 0">' + e(L.foot) + '</p>' +
+    '</div></div>';
+  const text = title + ' — ' + x.cars.map(function(c) {
+    return 'VID ' + c.vid + ': ' + (c.giver.name || c.giver.email) + ' → ' + (c.taker.name || c.taker.email) +
+      (c.plate ? ' · ' + L.plate + ' ' + c.plate : '') + ' · ' + L.odo + ' ' + c.odometer + ' ' + x.unit +
+      (c.damage === 'yes' ? ' · ' + L.dmg + ': ' + L.dmgYes + (c.damageNotes ? ' (' + c.damageNotes + ')' : '') : '');
+  }).join('\n') + '\n' + L.when + ': ' + (x.whenText || x.when) + '\n' + L.by + ': ' + (x.by.name || x.by.email) +
+    (x.notes ? '\n' + L.notes + ': ' + x.notes : '');
+  MailApp.sendEmail({
+    to: x.to,
+    subject: title + ' · ' + x.cars.map(function(c) { return 'VID ' + c.vid + ' ' + (c.giver.name || c.giver.email) + ' → ' + (c.taker.name || c.taker.email); }).join(' | '),
+    body: text,
+    htmlBody: html,
+    inlineImages: inline,
+    name: x.en ? 'SV · Fleet' : 'SV LATAM · Frota',
+  });
+}
+
+// ================================================================
+// v6.02: LIMPEZA — check-ins de TESTE da América do Norte (pedido de 2026-12-02)
+// ================================================================
+/**
+ * Tudo que os motoristas dos EUA/Canadá registraram na aba "Driver Daily Check-in" até
+ * NA_TEST_PURGE_BEFORE_ foi teste. Rodar NO EDITOR, nesta ordem:
+ *   1) previewNaTestCheckins() — só LISTA o que vai sair (Registros de execução). Não mexe em nada.
+ *   2) purgeNaTestCheckins()   — copia as linhas pra aba NA_TEST_PURGE_BACKUP_ e tira elas da
+ *                                Driver Daily Check-in. A cópia fica: dá pra devolver se precisar.
+ * Linha NA = país da linha (col E) é EUA/Canadá, OU a col E está vazia e o e-mail (col D) é de
+ * motorista EUA/Canadá na RH. Linha com país da LATAM nunca sai (mesmo de quem foi pra NA depois).
+ * Check-in a partir de NA_TEST_PURGE_BEFORE_ (operação de verdade) não é tocado.
+ * Melhor rodar fora do horário de checkout da LATAM (ex.: de manhã): o checkout grava na linha
+ * achada por número, e apagar linhas no meio do caminho mudaria esse número.
+ */
+const NA_TEST_PURGE_BEFORE_ = new Date('2026-12-03T05:00:00Z');   // 03/12/2026 00:00 em Nova York
+const NA_TEST_PURGE_BACKUP_ = 'Check-ins NA (teste) apagados';
+
+function naTestCheckinRows_() {
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const sheet = ss.getSheetByName(CONFIG.checkinSheet);
+  const out = { ss: ss, sheet: sheet, header: [], rows: [] };
+  if (!sheet || sheet.getLastRow() < 2) return out;
+  const naEmails = {};
+  try {
+    const hr = getHrValues_();
+    const h = hr[0] || [];
+    const iE = h.indexOf('Corporate E-mail'), iC = h.indexOf('Country');
+    if (iE >= 0 && iC >= 0) {
+      for (let i = 1; i < hr.length; i++) {
+        const em = String(hr[i][iE] || '').trim().toLowerCase();
+        if (em && isNaCountry_(hr[i][iC])) naEmails[em] = 1;
+      }
+    }
+  } catch (err) {
+    Logger.log('[NA purge] RH indisponível — só o país da linha vale: ' + err);
+  }
+  const values = sheet.getRange(1, 1, sheet.getLastRow(), sheet.getLastColumn()).getValues();
+  out.header = values[0];
+  const limit = NA_TEST_PURGE_BEFORE_.getTime();
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    if (!(r[0] instanceof Date) || r[0].getTime() >= limit) continue;
+    const em = String(r[3] || '').trim().toLowerCase();
+    const c = String(r[4] || '').trim();
+    if (!(isNaCountry_(c) || (!c && naEmails[em]))) continue;
+    out.rows.push({ rowNum: i + 1, values: r, ts: r[0], email: em, name: String(r[2] || ''), country: c });
+  }
+  return out;
+}
+
+function naTestCheckinsSummary_(rows, tz) {
+  const by = {};
+  rows.forEach(function(x) {
+    const k = x.email || x.name;
+    const b = by[k] || (by[k] = { name: x.name, email: x.email, country: x.country, n: 0, first: x.ts, last: x.ts });
+    b.n++;
+    if (x.ts < b.first) b.first = x.ts;
+    if (x.ts > b.last) b.last = x.ts;
+  });
+  return Object.keys(by).map(function(k) {
+    const b = by[k];
+    return b.n + '× ' + (b.name || '?') + ' <' + b.email + '> ' + b.country + ' · ' +
+      Utilities.formatDate(b.first, tz, 'dd/MM HH:mm') + ' → ' + Utilities.formatDate(b.last, tz, 'dd/MM HH:mm');
+  });
+}
+
+/** PASSO 1 — só lista. */
+function previewNaTestCheckins() {
+  const x = naTestCheckinRows_();
+  const tz = x.ss.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  Logger.log('[NA purge] PRÉVIA — ' + x.rows.length + ' linha(s) de teste da América do Norte antes de ' +
+    Utilities.formatDate(NA_TEST_PURGE_BEFORE_, tz, 'dd/MM/yyyy HH:mm') + ' (' + tz + '). Nada foi apagado.');
+  naTestCheckinsSummary_(x.rows, tz).forEach(function(l) { Logger.log('  ' + l); });
+  x.rows.slice(0, 300).forEach(function(r) {
+    Logger.log('  linha ' + r.rowNum + ' · ' + Utilities.formatDate(r.ts, tz, 'dd/MM/yyyy HH:mm') + ' · ' + r.name + ' · ' + r.country +
+      ' · mapear=' + (r.values[32] || '') + (r.values[20] instanceof Date ? ' · checkout ' + Utilities.formatDate(r.values[20], tz, 'dd/MM HH:mm') : ''));
+  });
+  if (x.rows.length > 300) Logger.log('  … e mais ' + (x.rows.length - 300));
+  Logger.log('[NA purge] Pra apagar de verdade: rode purgeNaTestCheckins().');
+  return { count: x.rows.length };
+}
+
+/** PASSO 2 — copia pra aba de backup e apaga da Driver Daily Check-in. */
+function purgeNaTestCheckins() {
+  const x = naTestCheckinRows_();
+  const tz = x.ss.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  if (!x.rows.length) { Logger.log('[NA purge] nada pra apagar.'); return { deleted: 0 }; }
+
+  // 1) Backup (mesmas colunas + quando apagou + linha original).
+  let bk = x.ss.getSheetByName(NA_TEST_PURGE_BACKUP_);
+  const width = x.header.length + 2;
+  if (!bk) {
+    bk = x.ss.insertSheet(NA_TEST_PURGE_BACKUP_);
+    bk.getRange(1, 1, 1, width).setValues([x.header.concat(['Apagada em', 'Linha original'])]).setFontWeight('bold');
+    bk.setFrozenRows(1);
+  }
+  const now = new Date();
+  bk.getRange(bk.getLastRow() + 1, 1, x.rows.length, width)
+    .setValues(x.rows.map(function(r) { return r.values.concat([now, r.rowNum]); }));
+  SpreadsheetApp.flush();
+
+  // 2) Apaga de baixo pra cima, em blocos de linhas seguidas. Antes de cada bloco confere
+  //    que a linha ainda é a mesma (hora + e-mail) — se a aba mexeu, para sem apagar errado.
+  const nums = x.rows.map(function(r) { return r.rowNum; }).sort(function(a, b) { return b - a; });
+  const byNum = {};
+  x.rows.forEach(function(r) { byNum[r.rowNum] = r; });
+  let deleted = 0;
+  let i = 0;
+  while (i < nums.length) {
+    let start = nums[i], count = 1;
+    while (i + count < nums.length && nums[i + count] === start - 1) { start--; count++; }
+    const check = x.sheet.getRange(start, 1, count, 4).getValues();
+    const same = check.every(function(v, k) {
+      const r = byNum[start + k];
+      return r && v[0] instanceof Date && v[0].getTime() === r.ts.getTime() && String(v[3] || '').trim().toLowerCase() === r.email;
+    });
+    if (!same) {
+      Logger.log('[NA purge] ⚠ a aba mudou durante a limpeza (linha ' + start + ') — parei. Apagadas: ' + deleted +
+        '. Rode purgeNaTestCheckins() de novo (o backup pode repetir linhas já copiadas).');
+      return { deleted: deleted, stopped: true };
+    }
+    x.sheet.deleteRows(start, count);
+    deleted += count;
+    i += count;
+  }
+  Logger.log('[NA purge] ✓ ' + deleted + ' check-in(s) de teste da América do Norte apagados da "' + CONFIG.checkinSheet +
+    '". Cópia na aba "' + NA_TEST_PURGE_BACKUP_ + '".');
+  naTestCheckinsSummary_(x.rows, tz).forEach(function(l) { Logger.log('  ' + l); });
+  return { deleted: deleted };
 }
 
 function uploadAssetPhotoToDrive_(photo, safeDriverName, timestamp, label, folder) {
@@ -14862,6 +15461,25 @@ function getDriverDocsFolder_(country, driverName) {
   return dIt.hasNext() ? dIt.next() : countryFolder.createFolder(driverFolderName);
 }
 
+// v6.02: documentos do CARRO (registration + insurance), depois dos do motorista. Colunas N/O,
+// acrescentadas no fim da aba que já existe (driverDocsCarCols_).
+const DRIVER_DOCS_CAR_HEADERS_ = ['Registration URL', 'Insurance URL'];
+
+/** Colunas (1-based) de Registration/Insurance na aba; cria no fim se ainda não existem. */
+function driverDocsCarCols_(sheet) {
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const head = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h || '').trim(); });
+  return DRIVER_DOCS_CAR_HEADERS_.map(function(name) {
+    let i = head.indexOf(name);
+    if (i < 0) {
+      head.push(name);
+      i = head.length - 1;
+      sheet.getRange(1, i + 1).setValue(name).setFontWeight('bold').setBackground('#f0f0f0');
+    }
+    return i + 1;
+  });
+}
+
 /** Garante a aba 'Driver Documents' com cabeçalho. */
 function ensureDriverDocsSheet_() {
   const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
@@ -14873,7 +15491,7 @@ function ensureDriverDocsSheet_() {
     'Timestamp', 'Session ID', 'Country', 'Driver Name', 'Driver Email',
     'Doc Type', 'Doc Number', 'License Number', 'License Expiry',
     'Folder URL', 'Front URL', 'Back URL', 'Extra URLs'
-  ];
+  ].concat(DRIVER_DOCS_CAR_HEADERS_);
   sheet.appendRow(headers);
   sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#f0f0f0');
   sheet.setFrozenRows(1);
@@ -14930,15 +15548,21 @@ function submitDriverDocs_(data) {
   if (!String(data.country || '').trim()) {
     return { success: false, error: 'country obrigatório' };
   }
-  if (!String(data.docNumber || '').trim()) {
+  // v6.02: carOnly = motorista que já tinha mandado os documentos dele manda só os do carro.
+  const carOnly = data.carOnly === true;
+  if (!carOnly && !String(data.docNumber || '').trim()) {
     return { success: false, error: 'número do documento obrigatório' };
   }
-  if (!String(data.licenseNumber || '').trim()) {
+  if (!carOnly && !String(data.licenseNumber || '').trim()) {
     return { success: false, error: 'número da habilitação obrigatório' };
   }
-  const files = Array.isArray(data.files) ? data.files.slice(0, 6) : [];
+  const files = Array.isArray(data.files) ? data.files.slice(0, 8) : [];
   if (files.length === 0) {
     return { success: false, error: 'nenhuma foto enviada' };
+  }
+  const hasSlot = function(slot) { return files.some(function(f) { return f && f.slot === slot && f.base64; }); };
+  if (carOnly && !hasSlot('car-registration') && !hasSlot('car-insurance')) {
+    return { success: false, error: 'faltam as fotos dos documentos do carro' };
   }
 
   const driverName = String(data.driverName).trim();
@@ -14952,7 +15576,7 @@ function submitDriverDocs_(data) {
     return { success: false, error: 'não foi possível criar a pasta no Drive: ' + err };
   }
 
-  let frontUrl = '', backUrl = '';
+  let frontUrl = '', backUrl = '', regUrl = '', insUrl = '';
   const extras = [];
   let failed = 0;
   for (let i = 0; i < files.length; i++) {
@@ -14962,6 +15586,8 @@ function submitDriverDocs_(data) {
       const slot = String(files[i].slot || '');
       if (slot === 'cnh-frente' && !frontUrl) frontUrl = url;
       else if (slot === 'cnh-verso' && !backUrl) backUrl = url;
+      else if (slot === 'car-registration' && !regUrl) regUrl = url;
+      else if (slot === 'car-insurance' && !insUrl) insUrl = url;
       else extras.push(url);
     } catch (err) {
       failed++;
@@ -14969,7 +15595,7 @@ function submitDriverDocs_(data) {
     }
   }
 
-  const uploaded = (frontUrl ? 1 : 0) + (backUrl ? 1 : 0) + extras.length;
+  const uploaded = (frontUrl ? 1 : 0) + (backUrl ? 1 : 0) + (regUrl ? 1 : 0) + (insUrl ? 1 : 0) + extras.length;
   if (uploaded === 0) {
     return { success: false, error: 'falha ao subir as fotos pro Drive' };
   }
@@ -14996,12 +15622,19 @@ function submitDriverDocs_(data) {
   let gotLock = false;
   try { gotLock = lock.tryLock(20000); } catch (e) { gotLock = false; }
   try {
+    // v6.02: Registration/Insurance nas colunas achadas pelo nome (aba antiga ganha as 2 no fim).
+    if (regUrl || insUrl) {
+      const carCols = driverDocsCarCols_(sheet);
+      while (row.length < Math.max(carCols[0], carCols[1])) row.push('');
+      row[carCols[0] - 1] = regUrl;
+      row[carCols[1] - 1] = insUrl;
+    }
     sheet.appendRow(row);
   } finally {
     if (gotLock) { try { lock.releaseLock(); } catch (e) {} }
   }
 
-  Logger.log('[Driver Docs] ' + country + ' / ' + driverName + ' — ' + uploaded +
+  Logger.log('[Driver Docs] ' + (carOnly ? '[só carro] ' : '') + country + ' / ' + driverName + ' — ' + uploaded +
              ' arquivo(s), ' + failed + ' falha(s), pasta ' + folder.getUrl());
 
   return {
@@ -15010,6 +15643,7 @@ function submitDriverDocs_(data) {
     folderUrl: folder.getUrl(),
     uploaded: uploaded,
     failed: failed,
+    car: { registration: !!regUrl, insurance: !!insUrl },
     message: 'Documentos recebidos'
   };
 }
@@ -15025,7 +15659,11 @@ function getDriverDocsStatus_() {
   if (!sheet || sheet.getLastRow() < 2) return [];
 
   const data = sheet.getDataRange().getValues();
-  // Headers: Timestamp | Session ID | Country | Driver Name | ...
+  // Headers: Timestamp | Session ID | Country | Driver Name | ... | Doc Number (G) | ... | Registration URL | Insurance URL
+  // v6.02: timestamp = último envio dos documentos DO MOTORISTA (linha com número do documento);
+  // carTimestamp = último envio com registration E insurance do carro.
+  const head = (data[0] || []).map(function(h) { return String(h || '').trim(); });
+  const iReg = head.indexOf(DRIVER_DOCS_CAR_HEADERS_[0]), iIns = head.indexOf(DRIVER_DOCS_CAR_HEADERS_[1]);
   const byName = {};
   for (let i = 1; i < data.length; i++) {
     const row = data[i];
@@ -15035,10 +15673,11 @@ function getDriverDocsStatus_() {
     const tsRaw = row[0];
     const ts = (tsRaw instanceof Date) ? tsRaw.toISOString() : String(tsRaw || '');
     const key = name.toLowerCase();
-    if (!byName[key] || ts > byName[key].timestamp) {
-      byName[key] = { name: name, country: String(row[2] || '').trim(), timestamp: ts };
-    }
+    const b = byName[key] || (byName[key] = { name: name, country: String(row[2] || '').trim(), timestamp: '', carTimestamp: '' });
+    if (String(row[6] || '').trim() && ts > b.timestamp) { b.timestamp = ts; b.country = String(row[2] || '').trim() || b.country; }
+    if (iReg >= 0 && iIns >= 0 && String(row[iReg] || '').trim() && String(row[iIns] || '').trim() && ts > b.carTimestamp) b.carTimestamp = ts;
   }
+  Object.keys(byName).forEach(function(k) { if (!byName[k].timestamp) delete byName[k]; });
   return Object.keys(byName).map(function (k) { return byName[k]; });
 }
 
@@ -16145,7 +16784,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.01';
+const P27_V_ = 'v6.02';
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',

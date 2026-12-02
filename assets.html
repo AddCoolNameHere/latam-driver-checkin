@@ -7,7 +7,7 @@
 <meta name="google" content="notranslate">
 <title>Relatório Semanal de Equipamentos · Aceolution LATAM</title>
 <!-- Integração com o app do motorista (/app/). Só age com ?app=1. -->
-<script src="driver-embed.js?v=20261201p"></script>
+<script src="driver-embed.js?v=20261202a"></script>
 <link rel="icon" type="image/png" href="aceolution-globe.png">
 <link rel="stylesheet" href="theme.css?v=20261201v600">
 <!-- Kit de UI do portal: emoji de ícone → SVG (📷 ✓ ✗ ←) e bandeiras SVG nos chips de país. -->
@@ -1254,7 +1254,7 @@ const I18N = {
     newDiskHintFirst: 'Não achamos nenhum disco no seu nome. Adicione o código de cada disco que está com você.',
     newDiskNoFirst: 'Não tenho nenhum',
     newDiskYesFirst: 'Sim, tenho',
-    diskInvalid: 'Código do disco inválido: tem 14 caracteres, letras e números (ex: S6EPNN0X803192)',
+    diskInvalid: 'Código do disco inválido: tem de 14 a 16 caracteres, letras e números (ex: S6EPNN0X803192)',
     diskInMyList: 'Esse disco já está na sua lista acima',
     diskInUseLabel: 'Qual disco está usando AGORA?',
     inUseChoose: '-- Escolha --',
@@ -1372,7 +1372,7 @@ const I18N = {
     newDiskHintFirst: 'No encontramos ningún disco a tu nombre. Agrega el código de cada disco que tienes.',
     newDiskNoFirst: 'No tengo ninguno',
     newDiskYesFirst: 'Sí, tengo',
-    diskInvalid: 'Código de disco inválido: tiene 14 caracteres, letras y números (ej: S6EPNN0X803192)',
+    diskInvalid: 'Código de disco inválido: tiene de 14 a 16 caracteres, letras y números (ej: S6EPNN0X803192)',
     diskInMyList: 'Ese disco ya está en tu lista de arriba',
     diskInUseLabel: '¿Qué disco estás usando AHORA?',
     inUseChoose: '-- Elige --',
@@ -1487,7 +1487,7 @@ const I18N = {
     newDiskHintFirst: 'We found no drives registered to you. Add the code of each drive you have.',
     newDiskNoFirst: "I don't have any",
     newDiskYesFirst: 'Yes, I do',
-    diskInvalid: 'Invalid drive code: it has 14 characters, letters and numbers (e.g. S6EPNN0X803192)',
+    diskInvalid: 'Invalid drive code: it has 14 to 16 characters, letters and numbers (e.g. S6EPNN0X803192)',
     diskInMyList: 'That drive is already in your list above',
     diskInUseLabel: 'Which drive are you using RIGHT NOW?',
     inUseChoose: '-- Choose --',
@@ -1560,7 +1560,22 @@ function isUSDriver() { return !!state.selectedDriver && countryKey(state.select
  * número vai como digitado). Cidade de exemplo do país do motorista.
  * Canadá e LATAM: km, como sempre.
  */
+/**
+ * v6.02 (dez/2026): EUA/Canadá NÃO pedem placa — nem pro motorista de lá, nem pro carro marcado
+ * EUA/Canadá no país. O campo some, sai da validação e vai vazio no envio.
+ */
+function noPlate() {
+  const ks = [state.selectedDriver ? countryKey(state.selectedDriver.country) : '', countryKey(state.selections && state.selections.country)];
+  return ks.some(k => k === 'united states' || k === 'canada');
+}
+function applyPlateVisibility() {
+  const input = document.getElementById('plate-input');
+  const field = input && input.closest('.field');
+  if (field) field.style.display = noPlate() ? 'none' : '';
+}
+
 function applyDriverUnits() {
+  applyPlateVisibility();
   const lbl = document.getElementById('odometer-label');
   if (lbl) {
     lbl.dataset.i18n = isUSDriver() ? 'odometerLabelMi' : 'odometerLabel';
@@ -1930,10 +1945,10 @@ function diskNorm(s) {
     .replace(/^S\/?N\s*[:#-]\s*/, '')
     .replace(/[\s.]/g, '');
 }
-// dez/2026: código do SSD = 14 caracteres, letras e números (ex: S6EPNN0X803192) — formato de 246
-// dos 263 discos cadastrados; os 10 PHYF… do México têm 18 e continuam valendo.
+// dez/2026: código do SSD = de 14 a 16 caracteres, letras e números (ex: S6EPNN0X803192 — o time
+// confirmou 14–16 em 02/12); os 10 PHYF… do México têm 18 e continuam valendo.
 function diskValid(code) {
-  return /^[A-Z0-9]{14}$/.test(code) || /^[A-Z0-9]{18}$/.test(code);
+  return /^[A-Z0-9]{14,16}$/.test(code) || /^[A-Z0-9]{18}$/.test(code);
 }
 
 function dateLocale() {
@@ -2308,6 +2323,7 @@ function applyPrefill(assets) {
         state.selections.country = c.dataset.value;
       }
     });
+    applyPlateVisibility();
   }
 
   // Placa (col N)
@@ -2421,6 +2437,7 @@ document.addEventListener('click', (e) => {
       chip.classList.add('selected');
       const target = parent.id.replace('-group', '');
       state.selections[target] = chip.dataset.value;
+      if (target === 'country') applyPlateVisibility();   // EUA/Canadá: sem placa
     } else if (parent.classList.contains('multi-select')) {
       chip.classList.toggle('selected');
       const target = parent.dataset.target;
@@ -2532,9 +2549,9 @@ async function submitForm() {
 
   // Validação mínima — só campos críticos
   const required = {
-    'plate-input': t('reqPlate'),
     'odometer-input': t('reqOdometer'),
   };
+  if (!noPlate()) required['plate-input'] = t('reqPlate');   // EUA/Canadá não pedem placa
   const missing = [];
   for (const id of Object.keys(required)) {
     if (!document.getElementById(id).value.trim()) missing.push(required[id]);
@@ -2569,7 +2586,7 @@ async function submitForm() {
     workingWeekend: state.selections.weekend || '',
     odometer: getVal('odometer-input'),
     targets: getVal('targets-input'),
-    licensePlate: getVal('plate-input').toUpperCase(),
+    licensePlate: noPlate() ? '' : getVal('plate-input').toUpperCase(),
     vehicleReceivedDate: formatVehicleDate(getVal('vehicle-date-input')),
     // P/Q/R calculados das confirmações (o check-in e o app leem daqui)
     diskCount: String(kept.length),
