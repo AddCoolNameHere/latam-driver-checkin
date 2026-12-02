@@ -425,6 +425,10 @@
     font-weight: 600;
     padding: 3px 8px 3px 6px;
     border-radius: 6px;
+    max-width: calc(100% - 52px);   /* não passa por baixo do × */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .photo-slot-badge::before {
     content: "";
@@ -489,6 +493,17 @@
     background-color: #CA8A04;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  /* Nota informativa (azul) — passo 4 quando o motorista veio direto pros documentos do carro */
+  .info-note {
+    background: var(--c-bg-tint);
+    border: 1px solid var(--c-border);
+    color: var(--c-text);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    margin-bottom: 14px;
   }
   .field-error { color: var(--c-danger); font-size: 12.5px; margin-top: 6px; line-height: 1.4; display: none; }
   .field-error.show { display: block; }
@@ -689,7 +704,7 @@
 <a href="checkin/" class="nav-back" data-i18n="navBack">← Voltar ao check-in</a>
 
 <h1 data-i18n="title">Documentos do motorista</h1>
-<div class="subtitle" data-i18n="subtitle">Cadastre seu documento e envie as fotos da sua habilitação.</div>
+<div class="subtitle" data-i18n="subtitle">Cadastre seu documento e envie as fotos da sua habilitação e dos documentos do carro.</div>
 <div class="privacy-note" data-i18n="privacy">Uso interno da Aceolution para gestão da frota. As fotos vão para uma pasta restrita no Drive da empresa — não ficam públicas.</div>
 
 <!-- ============================================================
@@ -741,6 +756,11 @@
       <div class="step-sub" id="step-3-driver-info"></div>
     </div>
   </div>
+
+  <!-- Quem já mandou os documentos dele: aviso + atalho pros do carro NO TOPO (no app o passo 2 é
+       pulado, então o aviso do passo 2 nunca aparece; e o botão lá embaixo ficava escondido). -->
+  <div id="step-3-already" class="alert" style="display:none;"></div>
+  <button class="btn btn-primary" id="skip-to-car" style="display:none;margin:0 0 18px;" data-i18n="skipToCar">Já enviei meus documentos — enviar só os do carro</button>
 
   <!-- EUA/Canadá: nunca pedir SSN/SIN aqui (texto vem de refreshDocLabels) -->
   <div id="ssn-warn" class="alert" role="note" style="display:none;"></div>
@@ -800,8 +820,6 @@
   </div>
 
   <button class="btn btn-primary" id="step-3-next" data-i18n="continue">Continuar</button>
-  <!-- v6.02: quem já mandou os documentos dele pula direto pros do carro -->
-  <button class="btn btn-secondary" id="skip-to-car" style="display:none;margin-top:10px;" data-i18n="skipToCar">Já enviei meus documentos — enviar só os do carro</button>
 </div>
 
 <!-- ============================================================
@@ -816,6 +834,8 @@
       <div class="step-sub" id="step-4-driver-info"></div>
     </div>
   </div>
+  <!-- Só quando veio direto (documentos dele já recebidos): explica por que pulou o passo 3 -->
+  <div id="car-only-note" class="info-note" style="display:none;"></div>
   <div class="field">
     <label data-i18n="carPhotosLabel">Fotos dos documentos do carro</label>
     <div class="photo-grid">
@@ -870,7 +890,7 @@ const I18N = {
     brandSub: 'Documentos',
     navBack: '← Voltar ao check-in',
     title: 'Documentos do motorista',
-    subtitle: 'Cadastre seu documento e envie as fotos da sua habilitação.',
+    subtitle: 'Cadastre seu documento e envie as fotos da sua habilitação e dos documentos do carro.',
     privacy: 'Uso interno da Aceolution para gestão da frota. As fotos vão para uma pasta restrita no Drive da empresa — não ficam públicas.',
     step1Title: 'País',
     step1Sub: 'Selecione o país onde você trabalha',
@@ -880,11 +900,13 @@ const I18N = {
     step4Title: 'Documentos do carro',
     carPhotosLabel: 'Fotos dos documentos do carro',
     carRegLabel: 'Documento do carro (registro)',
+    carRegShort: 'Registro',
     carInsLabel: 'Seguro do carro',
     carPhotosHint: 'Uma foto do documento de registro do carro e uma do seguro (apólice ou cartão do seguro), com todos os dados legíveis.',
     errNeedCarPhotos: 'Envie a foto do documento do carro e a do seguro',
     skipToCar: 'Já enviei meus documentos — enviar só os do carro',
     carMissing: 'Falta enviar os documentos do carro (registro e seguro).',
+    carOnlyNote: 'Seu documento e sua habilitação já foram recebidos em {date} — agora falta só o registro e o seguro do carro. Se quiser reenviar os seus também, toque em "← Voltar".',
     driverLabel: 'Motorista',
     chooseOption: '-- Selecione --',
     loadingDrivers: 'Carregando lista...',
@@ -933,7 +955,7 @@ const I18N = {
     brandSub: 'Documentos',
     navBack: '← Volver al check-in',
     title: 'Documentos del conductor',
-    subtitle: 'Registrá tu documento y subí las fotos de tu licencia de conducir.',
+    subtitle: 'Registrá tu documento y subí las fotos de tu licencia de conducir y de los documentos del auto.',
     privacy: 'Uso interno de Aceolution para la gestión de la flota. Las fotos van a una carpeta restringida en el Drive de la empresa — no quedan públicas.',
     step1Title: 'País',
     step1Sub: 'Elegí el país donde trabajás',
@@ -943,11 +965,13 @@ const I18N = {
     step4Title: 'Documentos del auto',
     carPhotosLabel: 'Fotos de los documentos del auto',
     carRegLabel: 'Documento del auto (registro)',
+    carRegShort: 'Registro',
     carInsLabel: 'Seguro del auto',
     carPhotosHint: 'Una foto del documento de registro del auto y una del seguro (póliza o tarjeta del seguro), con todos los datos legibles.',
     errNeedCarPhotos: 'Subí la foto del documento del auto y la del seguro',
     skipToCar: 'Ya envié mis documentos — enviar solo los del auto',
     carMissing: 'Falta enviar los documentos del auto (registro y seguro).',
+    carOnlyNote: 'Tu documento y tu licencia ya los recibimos el {date} — ahora falta solo el registro y el seguro del auto. Si querés reenviar los tuyos también, tocá "← Volver".',
     driverLabel: 'Conductor',
     chooseOption: '-- Elegí --',
     loadingDrivers: 'Cargando lista...',
@@ -995,7 +1019,7 @@ const I18N = {
     brandSub: 'Documents',
     navBack: '← Back to check-in',
     title: 'Driver documents',
-    subtitle: 'Register your ID document and upload photos of your driver’s license.',
+    subtitle: 'Register your ID document and upload photos of your driver’s license and the car documents.',
     privacy: 'Internal Aceolution use for fleet management. Photos go to a restricted folder in the company Drive — they are not public.',
     step1Title: 'Country',
     step1Sub: 'Select the country where you work',
@@ -1005,11 +1029,13 @@ const I18N = {
     step4Title: 'Car documents',
     carPhotosLabel: 'Photos of the car documents',
     carRegLabel: 'Vehicle registration',
+    carRegShort: 'Registration',
     carInsLabel: 'Insurance',
     carPhotosHint: 'One photo of the vehicle registration and one of the insurance (policy or insurance card), with all the data readable.',
     errNeedCarPhotos: 'Upload the vehicle registration and the insurance photos',
     skipToCar: 'I already sent my documents — send only the car ones',
     carMissing: 'The car documents (registration and insurance) are still missing.',
+    carOnlyNote: 'We already received your ID and driver’s license on {date} — now only the car registration and insurance are missing. To resend yours too, tap "← Back".',
     driverLabel: 'Driver',
     chooseOption: '-- Select --',
     loadingDrivers: 'Loading list...',
@@ -1265,33 +1291,58 @@ document.getElementById('driver-select').addEventListener('change', (e) => {
   refreshAlreadySent();
 });
 
-function refreshAlreadySent() {
-  const box = document.getElementById('already-sent');
-  if (!box) return;
-  const d = state.selectedDriver;
-  // v6.02: já mandou os documentos dele → pode pular direto pros do carro
-  const skip = document.getElementById('skip-to-car');
-  if (skip) skip.style.display = d && state.submitted[String(d.name).toLowerCase()] ? '' : 'none';
-  if (!d) { box.style.display = 'none'; return; }
-  const ts = state.submitted[String(d.name).toLowerCase()];
-  if (!ts) { box.style.display = 'none'; return; }
-  let dateStr = ts;
+/** Data local (dd/mm/aaaa etc.) de um ISO; se não der pra ler, devolve o texto cru. */
+function fmtSentDate(ts) {
   try {
     const dt = new Date(ts);
     if (!isNaN(dt.getTime())) {
-      dateStr = dt.toLocaleDateString(
-        currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es-AR' : 'en-US')
-      );
+      return dt.toLocaleDateString(currentLang === 'pt' ? 'pt-BR' : (currentLang === 'es' ? 'es-AR' : 'en-US'));
     }
   } catch (e) { /* deixa o texto cru */ }
-  box.textContent = t('alreadySent').replace('{date}', dateStr) +
-    (state.carSubmitted[String(d.name).toLowerCase()] ? '' : ' ' + t('carMissing'));
-  box.style.display = '';
+  return String(ts || '');
+}
+function driverKey(d) { return d ? String(d.name).toLowerCase() : ''; }
+
+function refreshAlreadySent() {
+  const box = document.getElementById('already-sent');
+  const box3 = document.getElementById('step-3-already');   // mesmo aviso no topo do passo 3 (o app pula o passo 2)
+  const d = state.selectedDriver;
+  const ts = d ? state.submitted[driverKey(d)] : '';
+  // v6.02: já mandou os documentos dele → pode pular direto pros do carro (botão no topo do passo 3)
+  const skip = document.getElementById('skip-to-car');
+  if (skip) skip.style.display = ts ? '' : 'none';
+  const msg = ts
+    ? t('alreadySent').replace('{date}', fmtSentDate(ts)) + (state.carSubmitted[driverKey(d)] ? '' : ' ' + t('carMissing'))
+    : '';
+  [box, box3].forEach(el => {
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = msg ? '' : 'none';
+  });
+  refreshCarOnlyNote();
+}
+
+/** Passo 4 aberto direto (documentos do motorista já recebidos): explica por que o passo 3 ficou pra trás. */
+function refreshCarOnlyNote() {
+  const note = document.getElementById('car-only-note');
+  if (!note) return;
+  const ts = state.carOnly && state.selectedDriver ? state.submitted[driverKey(state.selectedDriver)] : '';
+  note.textContent = ts ? t('carOnlyNote').replace('{date}', fmtSentDate(ts)) : '';
+  note.style.display = ts ? '' : 'none';
 }
 
 document.getElementById('step-2-back').addEventListener('click', () => goToStep(1));
 
-document.getElementById('step-2-next').addEventListener('click', () => {
+document.getElementById('step-2-next').addEventListener('click', async () => {
+  if (!state.selectedDriver || state.advancing) return;
+  state.advancing = true;
+  try {
+    // No app o "Continuar" é clicado sozinho logo que o nome aparece — espera (até 4s) a lista de
+    // quem já enviou, pra decidir entre o passo 3 e direto o 4.
+    await Promise.race([statusReady, new Promise(r => setTimeout(r, 4000))]);
+  } finally {
+    state.advancing = false;
+  }
   if (!state.selectedDriver) return;
   refreshDocLabels();
   const info = document.getElementById('step-3-driver-info');
@@ -1299,6 +1350,17 @@ document.getElementById('step-2-next').addEventListener('click', () => {
   info.textContent = state.selectedDriver.name + ' · ' + (meta.name[currentLang] || state.selectedCountry);
   document.getElementById('step-4-driver-info').textContent = info.textContent;
   renderAllPhotoSlots();   // rótulo do registro do carro depende do país
+  // v6.02: documentos dele já recebidos e falta o carro → vai direto pro passo 4 (só os do carro).
+  // "← Voltar" no passo 4 leva pro 3, se ele quiser reenviar os dele.
+  const k = driverKey(state.selectedDriver);
+  if (state.submitted[k] && !state.carSubmitted[k]) {
+    state.carOnly = true;
+    refreshCarOnlyNote();
+    goToStep(4);
+    return;
+  }
+  state.carOnly = false;
+  refreshCarOnlyNote();
   goToStep(3);
 });
 
@@ -1513,7 +1575,10 @@ function renderPhotoSlot(slot) {
 
   const badge = document.createElement('span');
   badge.className = 'photo-slot-badge';
-  badge.textContent = slotLabel(slot);
+  // Selo curto (o rótulo inteiro do registro do carro passava por baixo do ×)
+  badge.textContent = slot === 'car-registration'
+    ? (CAR_REG_NAME[normCountry(state.selectedCountry)] || t('carRegShort'))
+    : slotLabel(slot);
 
   const size = document.createElement('span');
   size.className = 'photo-slot-size';
@@ -1577,11 +1642,13 @@ document.getElementById('submit-btn').addEventListener('click', submitDocs);
 document.getElementById('step-3-next').addEventListener('click', () => {
   if (!state.selectedDriver || !validateDriverDocs()) return;
   state.carOnly = false;
+  refreshCarOnlyNote();
   goToStep(4);
 });
 document.getElementById('skip-to-car').addEventListener('click', () => {
   if (!state.selectedDriver) return;
   state.carOnly = true;
+  refreshCarOnlyNote();
   goToStep(4);
 });
 document.getElementById('step-4-back').addEventListener('click', () => goToStep(3));
@@ -1748,7 +1815,8 @@ window.addEventListener('beforeunload', (e) => {
 // ================================================================
 applyI18n();
 loadDrivers();
-loadSubmittedStatus();
+// O "Continuar" do passo 2 espera isso (no máx. 4s) pra saber se o motorista vai direto pros documentos do carro.
+const statusReady = loadSubmittedStatus();
 
 // Dentro do app (/app/): país e nome já são conhecidos pelo login, então os
 // passos 1 e 2 se resolvem sozinhos e a página abre direto no formulário.
