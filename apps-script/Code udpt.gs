@@ -336,7 +336,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.03',   // v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.05',   // v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -9023,7 +9023,9 @@ function sendVidSwapEmail_(x, blobs) {
  * Melhor rodar fora do horário de checkout da LATAM (ex.: de manhã): o checkout grava na linha
  * achada por número, e apagar linhas no meio do caminho mudaria esse número.
  */
-const NA_TEST_PURGE_BEFORE_ = new Date('2026-12-03T05:00:00Z');   // 03/12/2026 00:00 em Nova York
+// v6.05: era 03/12 00:00 NY, mas um checkout de verdade (sem check-in) entrou às 19h22 NY de 02/12.
+// Agora corta logo depois do último teste (02/12 17h15 NY) — nada da operação real sai.
+const NA_TEST_PURGE_BEFORE_ = new Date('2026-12-02T22:16:00Z');   // 02/12/2026 17:16 em Nova York
 const NA_TEST_PURGE_BACKUP_ = 'Check-ins NA (teste) apagados';
 
 function naTestCheckinRows_() {
