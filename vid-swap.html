@@ -18,6 +18,9 @@
   o que foi junto e as 4 fotos (frente, laterais, traseira — igual ao relatório semanal).
   POST type 'vidSwap' → Code udpt.gs v6.02: aba "VID Swaps" (1 linha por carro) + fotos no Drive
   ("Trocas de VID") + e-mail (EUA/Canadá → turma NA em inglês; resto → recipients).
+  v6.08 (2026-12-03): "Com quem foi?" — outro motorista (SÓ do mesmo país) ou warehouse (GET getSwapPlaces,
+  direto no Web App: warehouses do país + nomes já aprovados). Nas duas listas, "Outro" = nome digitado
+  (isOther: vai pra revisão no swap-review.html). Backend antigo / lista vazia → só o campo de texto.
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -152,10 +155,19 @@
     </div>
   </div>
 
+  <div class="card hidden" id="card-ctype">
+    <div class="card-h"><div class="card-ic">👥</div><div><div class="card-t" data-i18n="ctypeT">Com quem foi?</div></div></div>
+    <div class="modes">
+      <button type="button" data-ctype="driver"><span class="m-ic">🧑</span><span><span data-i18n="ctDriver">Outro motorista</span><small id="ct-driver-s"></small></span></button>
+      <button type="button" data-ctype="warehouse"><span class="m-ic">🏢</span><span><span data-i18n="ctWh">Warehouse</span><small id="ct-wh-s"></small></span></button>
+    </div>
+  </div>
+
   <div class="card hidden" id="card-other">
     <label class="lbl" for="other-select" id="other-label">Pra quem você entregou?</label>
     <select id="other-select"></select>
-    <input type="text" id="other-name" class="hidden" maxlength="120" autocomplete="off" data-i18n-ph="otherNamePh" placeholder="Nome da pessoa / lugar" style="margin-top:8px">
+    <input type="text" id="other-name" class="hidden" maxlength="120" autocomplete="off" placeholder="Nome da pessoa / lugar" style="margin-top:8px">
+    <div class="hint hidden" id="other-note"></div>
   </div>
 
   <div class="card hidden" id="card-when">
@@ -206,6 +218,7 @@ function countryKey(c) {
   const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
   if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  if (n === 'brasil') return 'brazil';
   return n;
 }
 function countryLabel(c) {
@@ -216,13 +229,23 @@ function countryLabel(c) {
 
 const I18N = {
   pt: {
-    title: 'Troca de VID', subtitle: 'Registre quando um carro passar de um motorista pra outro.', loading: 'Carregando…',
-    intro: 'Entregou seu carro, recebeu um carro ou trocou de carro com outro motorista? Registre aqui, com as fotos do carro. Basta um dos dois registrar.',
+    title: 'Troca de VID', subtitle: 'Registre quando um carro mudar de mão — entre motoristas ou numa warehouse.', loading: 'Carregando…',
+    intro: 'Entregou seu carro, recebeu um carro ou trocou de carro — com outro motorista ou numa warehouse? Registre aqui, com as fotos do carro. Entre motoristas, basta um dos dois registrar.',
     driverLabel: 'Seu nome', driverPh: 'Selecione seu nome…',
-    modeT: 'O que aconteceu?', modeGive: 'Entreguei meu carro', modeGiveS: 'passei o carro pra outra pessoa',
-    modeTake: 'Recebi um carro', modeTakeS: 'peguei o carro de outra pessoa', modeSwap: 'Trocamos de carro', modeSwapS: 'eu e outro motorista trocamos de carro',
+    modeT: 'O que aconteceu?', modeGive: 'Entreguei meu carro', modeGiveS: 'deixei o carro com outra pessoa ou numa warehouse',
+    modeTake: 'Recebi um carro', modeTakeS: 'peguei o carro de outra pessoa ou numa warehouse', modeSwap: 'Trocamos de carro', modeSwapS: 'entreguei o meu e peguei outro',
+    ctypeT: 'Com quem foi?', ctDriver: 'Outro motorista', ctWh: 'Warehouse',
+    ctDriverS_give: 'entreguei pra outro motorista', ctDriverS_take: 'recebi de outro motorista', ctDriverS_swap: 'troquei com outro motorista',
+    ctWhS_give: 'deixei o carro numa warehouse', ctWhS_take: 'peguei o carro numa warehouse', ctWhS_swap: 'deixei o meu e peguei outro numa warehouse',
     otherGive: 'Pra quem você entregou?', otherTake: 'De quem você recebeu?', otherSwap: 'Com quem você trocou?', otherPh: 'Escolha o motorista…',
-    otherOpt: '➕ Outra pessoa / lugar (não está na lista)', otherNamePh: 'Nome da pessoa ou lugar (ex: oficina, escritório)',
+    otherOpt: '➕ Outro (não está na lista)', otherNamePh: 'Nome da pessoa (ex: mecânico, alguém do escritório)',
+    otherPickMe: 'Primeiro selecione seu nome lá em cima', extrasGroup: 'Adicionados pelo time',
+    otherNote: 'O time vai conferir esse nome e, se for o caso, colocar na lista.',
+    whGive: 'Em qual warehouse você deixou o carro?', whTake: 'De qual warehouse você pegou o carro?', whSwap: 'Em qual warehouse você trocou de carro?',
+    whPh: 'Escolha a warehouse…', whLoading: 'Carregando as warehouses…', whOtherOpt: '➕ Outra warehouse (não está na lista)',
+    whNamePh: 'Nome ou endereço da warehouse',
+    whNone: 'A lista de warehouses não carregou agora. Digite o nome ou o endereço da warehouse.',
+    whEmpty: 'Ainda não há warehouses cadastradas pro seu país. Digite o nome ou o endereço da warehouse.',
     whenLabel: 'Quando foi?', whenHint: 'Já vem com agora. Se foi antes, ajuste a data e a hora.',
     carOutT: 'Carro que você entregou', carInT: 'Carro que você recebeu', carSub: 'Dados e fotos do carro na hora da entrega.',
     vid: 'VID do carro', vidPh: 'Ex: 40623', vidUsed: 'usou {d}', plate: 'Placa', platePh: 'ABC-1234',
@@ -235,7 +258,8 @@ const I18N = {
     side_front: 'Frente', side_right: 'Lateral direita', side_left: 'Lateral esquerda', side_back: 'Traseira',
     notesLabel: 'Observação (opcional)', notesPh: 'Algo que o time precisa saber?',
     submit: 'Registrar', sending: 'Enviando…',
-    eDriver: 'Selecione seu nome.', eMode: 'Diga o que aconteceu.', eOther: 'Escolha com quem foi.', eOtherName: 'Digite o nome da pessoa ou do lugar.',
+    eDriver: 'Selecione seu nome.', eMode: 'Diga o que aconteceu.', eOther: 'Escolha com quem foi.', eOtherName: 'Digite o nome da pessoa.',
+    eCtype: 'Diga com quem foi: outro motorista ou warehouse.', eWh: 'Escolha a warehouse.', eWhName: 'Digite o nome ou o endereço da warehouse.',
     eSelf: 'Escolha outra pessoa.', eWhen: 'Informe quando foi.', eFuture: 'A data não pode ser no futuro.',
     eVid: 'Informe o VID do carro (4 a 6 números).', eSameVid: 'Os dois carros têm o mesmo VID — confira.', ePlate: 'Informe a placa do carro.',
     eOdo: 'Informe o odômetro.', eFuel: 'Marque o nível de combustível.', eDamage: 'Diga se o carro tem avaria.', eDamageNotes: 'Descreva a avaria.',
@@ -245,13 +269,23 @@ const I18N = {
     doneHome: 'Voltar ao início', doneAgain: 'Registrar outra',
   },
   es: {
-    title: 'Cambio de VID', subtitle: 'Registrá cuando un auto pase de un conductor a otro.', loading: 'Cargando…',
-    intro: '¿Entregaste tu auto, recibiste un auto o cambiaste de auto con otro conductor? Registralo acá, con las fotos del auto. Alcanza con que lo registre uno de los dos.',
+    title: 'Cambio de VID', subtitle: 'Registrá cuando un auto cambie de manos — entre conductores o en un warehouse.', loading: 'Cargando…',
+    intro: '¿Entregaste tu auto, recibiste un auto o cambiaste de auto — con otro conductor o en un warehouse? Registralo acá, con las fotos del auto. Entre conductores, alcanza con que lo registre uno de los dos.',
     driverLabel: 'Tu nombre', driverPh: 'Elegí tu nombre…',
-    modeT: '¿Qué pasó?', modeGive: 'Entregué mi auto', modeGiveS: 'le pasé el auto a otra persona',
-    modeTake: 'Recibí un auto', modeTakeS: 'recibí el auto de otra persona', modeSwap: 'Cambiamos de auto', modeSwapS: 'otro conductor y yo cambiamos de auto',
+    modeT: '¿Qué pasó?', modeGive: 'Entregué mi auto', modeGiveS: 'dejé el auto con otra persona o en un warehouse',
+    modeTake: 'Recibí un auto', modeTakeS: 'recibí el auto de otra persona o en un warehouse', modeSwap: 'Cambiamos de auto', modeSwapS: 'entregué el mío y recibí otro',
+    ctypeT: '¿Con quién fue?', ctDriver: 'Otro conductor', ctWh: 'Warehouse (depósito)',
+    ctDriverS_give: 'se lo entregué a otro conductor', ctDriverS_take: 'lo recibí de otro conductor', ctDriverS_swap: 'cambié con otro conductor',
+    ctWhS_give: 'dejé el auto en un warehouse', ctWhS_take: 'retiré el auto de un warehouse', ctWhS_swap: 'dejé el mío y retiré otro en un warehouse',
     otherGive: '¿A quién se lo entregaste?', otherTake: '¿De quién lo recibiste?', otherSwap: '¿Con quién cambiaste?', otherPh: 'Elegí el conductor…',
-    otherOpt: '➕ Otra persona / lugar (no está en la lista)', otherNamePh: 'Nombre de la persona o lugar (ej: taller, oficina)',
+    otherOpt: '➕ Otro (no está en la lista)', otherNamePh: 'Nombre de la persona (ej: mecánico, alguien de la oficina)',
+    otherPickMe: 'Primero elegí tu nombre arriba', extrasGroup: 'Agregados por el equipo',
+    otherNote: 'El equipo va a revisar ese nombre y, si corresponde, agregarlo a la lista.',
+    whGive: '¿En qué warehouse dejaste el auto?', whTake: '¿De qué warehouse retiraste el auto?', whSwap: '¿En qué warehouse cambiaste de auto?',
+    whPh: 'Elegí el warehouse…', whLoading: 'Cargando los warehouses…', whOtherOpt: '➕ Otro warehouse (no está en la lista)',
+    whNamePh: 'Nombre o dirección del warehouse',
+    whNone: 'La lista de warehouses no cargó ahora. Escribí el nombre o la dirección del warehouse.',
+    whEmpty: 'Todavía no hay warehouses registrados para tu país. Escribí el nombre o la dirección del warehouse.',
     whenLabel: '¿Cuándo fue?', whenHint: 'Viene con la hora actual. Si fue antes, ajustá la fecha y la hora.',
     carOutT: 'Auto que entregaste', carInT: 'Auto que recibiste', carSub: 'Datos y fotos del auto en el momento de la entrega.',
     vid: 'VID del auto', vidPh: 'Ej: 40623', vidUsed: 'usado {d}', plate: 'Patente', platePh: 'AB 123 CD',
@@ -264,7 +298,8 @@ const I18N = {
     side_front: 'Frente', side_right: 'Lateral derecho', side_left: 'Lateral izquierdo', side_back: 'Trasera',
     notesLabel: 'Observación (opcional)', notesPh: '¿Algo que el equipo tenga que saber?',
     submit: 'Registrar', sending: 'Enviando…',
-    eDriver: 'Elegí tu nombre.', eMode: 'Indicá qué pasó.', eOther: 'Elegí con quién fue.', eOtherName: 'Escribí el nombre de la persona o del lugar.',
+    eDriver: 'Elegí tu nombre.', eMode: 'Indicá qué pasó.', eOther: 'Elegí con quién fue.', eOtherName: 'Escribí el nombre de la persona.',
+    eCtype: 'Indicá con quién fue: otro conductor o warehouse.', eWh: 'Elegí el warehouse.', eWhName: 'Escribí el nombre o la dirección del warehouse.',
     eSelf: 'Elegí otra persona.', eWhen: 'Indicá cuándo fue.', eFuture: 'La fecha no puede ser en el futuro.',
     eVid: 'Indicá el VID del auto (4 a 6 números).', eSameVid: 'Los dos autos tienen el mismo VID — revisá.', ePlate: 'Indicá la patente del auto.',
     eOdo: 'Indicá el odómetro.', eFuel: 'Marcá el nivel de combustible.', eDamage: 'Indicá si el auto tiene daño.', eDamageNotes: 'Describí el daño.',
@@ -274,13 +309,23 @@ const I18N = {
     doneHome: 'Volver al inicio', doneAgain: 'Registrar otro',
   },
   en: {
-    title: 'VID swap', subtitle: 'Log it when a car goes from one driver to another.', loading: 'Loading…',
-    intro: 'Handed over your car, received a car or swapped cars with another driver? Log it here, with photos of the car. Only one of you needs to log it.',
+    title: 'VID swap', subtitle: 'Log it when a car changes hands — between drivers or at a warehouse.', loading: 'Loading…',
+    intro: 'Handed over your car, received a car or swapped cars — with another driver or at a warehouse? Log it here, with photos of the car. Between drivers, only one of you needs to log it.',
     driverLabel: 'Your name', driverPh: 'Select your name…',
-    modeT: 'What happened?', modeGive: 'I handed over my car', modeGiveS: 'gave the car to someone else',
-    modeTake: 'I received a car', modeTakeS: 'got the car from someone else', modeSwap: 'We swapped cars', modeSwapS: 'another driver and I swapped cars',
+    modeT: 'What happened?', modeGive: 'I handed over my car', modeGiveS: 'left the car with someone else or at a warehouse',
+    modeTake: 'I received a car', modeTakeS: 'got the car from someone else or at a warehouse', modeSwap: 'We swapped cars', modeSwapS: 'handed over mine and got another one',
+    ctypeT: 'Who was it with?', ctDriver: 'Another driver', ctWh: 'Warehouse',
+    ctDriverS_give: 'I handed it to another driver', ctDriverS_take: 'I got it from another driver', ctDriverS_swap: 'I swapped with another driver',
+    ctWhS_give: 'I dropped the car off at a warehouse', ctWhS_take: 'I picked the car up at a warehouse', ctWhS_swap: 'I dropped mine off and picked up another at a warehouse',
     otherGive: 'Who did you hand it to?', otherTake: 'Who did you get it from?', otherSwap: 'Who did you swap with?', otherPh: 'Pick the driver…',
-    otherOpt: '➕ Someone / somewhere else (not in the list)', otherNamePh: 'Name of the person or place (e.g. shop, office)',
+    otherOpt: '➕ Other (not in the list)', otherNamePh: 'Name of the person (e.g. mechanic, someone from the office)',
+    otherPickMe: 'Select your name above first', extrasGroup: 'Added by the team',
+    otherNote: 'The team will check this name and add it to the list if needed.',
+    whGive: 'Which warehouse did you drop the car off at?', whTake: 'Which warehouse did you pick the car up from?', whSwap: 'Which warehouse did you swap cars at?',
+    whPh: 'Pick the warehouse…', whLoading: 'Loading warehouses…', whOtherOpt: '➕ Other warehouse (not in the list)',
+    whNamePh: 'Warehouse name or address',
+    whNone: 'The warehouse list did not load right now. Type the warehouse name or address.',
+    whEmpty: 'There are no warehouses listed for your country yet. Type the warehouse name or address.',
     whenLabel: 'When did it happen?', whenHint: 'Set to now. If it was earlier, change the date and time.',
     carOutT: 'Car you handed over', carInT: 'Car you received', carSub: 'Car details and photos at the moment of the handover.',
     vid: 'Car VID', vidPh: 'E.g. 40623', vidUsed: 'used {d}', plate: 'License plate', platePh: 'ABC-1234',
@@ -293,7 +338,8 @@ const I18N = {
     side_front: 'Front', side_right: 'Right side', side_left: 'Left side', side_back: 'Back',
     notesLabel: 'Notes (optional)', notesPh: 'Anything the team should know?',
     submit: 'Log it', sending: 'Sending…',
-    eDriver: 'Select your name.', eMode: 'Tell us what happened.', eOther: 'Pick who it was with.', eOtherName: 'Type the name of the person or place.',
+    eDriver: 'Select your name.', eMode: 'Tell us what happened.', eOther: 'Pick who it was with.', eOtherName: 'Type the name of the person.',
+    eCtype: 'Tell us who it was with: another driver or a warehouse.', eWh: 'Pick the warehouse.', eWhName: 'Type the warehouse name or address.',
     eSelf: 'Pick someone else.', eWhen: 'Tell us when it happened.', eFuture: 'The date cannot be in the future.',
     eVid: 'Enter the car VID (4 to 6 digits).', eSameVid: 'Both cars have the same VID — please check.', ePlate: 'Enter the license plate.',
     eOdo: 'Enter the odometer.', eFuel: 'Pick the fuel level.', eDamage: 'Tell us if the car has damage.', eDamageNotes: 'Describe the damage.',
@@ -316,6 +362,8 @@ const emailOf = (d) => String((d && d.email) || '').trim().toLowerCase();
 const newCar = () => ({ fuel: '', damage: '', items: [], photos: {} });
 const state = {
   drivers: [], driver: null, mode: '', other: null, otherIsOutside: false,
+  ctype: '',     // v6.08: 'driver' | 'warehouse' (com quem foi)
+  pick: null,    // v6.08: warehouse da lista ou nome já aprovado → { kind: 'warehouse'|'extra', id, name }
   cars: { out: newCar(), in: newCar() }, fleet: null, submissionId: '', sending: false, done: null,
 };
 
@@ -401,33 +449,127 @@ function fillDriverSelect() {
   sel.innerHTML = '<option value="">' + esc(t('driverPh')) + '</option>' + groupedOptions(state.drivers, '');
   if (prev) sel.value = prev;
 }
+// ---------------- warehouses + nomes já aprovados (v6.08: GET getSwapPlaces, por país) ----------------
+// Direto no Web App (o /api do Worker guarda GET por 30 min — aqui o "adicionar à lista" tem que aparecer logo).
+// Backend antigo responde "Unknown action" → status 'err' → warehouse vira só texto livre (nunca trava).
+const places = {};   // chave do país → { status: 'loading' | 'ok' | 'err', warehouses, people, xWarehouses }
+function placesFor() { const k = countryKey(state.driver && state.driver.country); return (k && places[k]) || {}; }
+async function loadPlaces() {
+  const d = state.driver;
+  const k = countryKey(d && d.country);
+  if (!k || (places[k] && places[k].status !== 'err')) return;
+  places[k] = { status: 'loading' };
+  fillOtherSelect();
+  const ctrl = window.AbortController ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 12000);
+  try {
+    const res = await fetch(CONFIG.scriptUrl + '?action=getSwapPlaces&country=' + encodeURIComponent(d.country),
+      ctrl ? { signal: ctrl.signal } : {}).then(r => r.json());
+    if (!res || res.success !== true || !Array.isArray(res.warehouses)) throw new Error((res && res.error) || 'resposta inesperada');
+    const x = res.extras || {};
+    places[k] = { status: 'ok', warehouses: res.warehouses, people: x.people || [], xWarehouses: x.warehouses || [] };
+    console.log('[VID Swap] getSwapPlaces', k, '· fonte:', res.source, '·', res.warehouses.length, 'warehouse(s)');
+  } catch (e) {
+    console.warn('[VID Swap] getSwapPlaces falhou — warehouse fica só no texto livre', e);
+    places[k] = { status: 'err' };
+  } finally {
+    clearTimeout(timer);
+  }
+  fillOtherSelect();
+}
+
+function otherLabelKey() {
+  const m = state.mode || 'give';
+  return state.ctype === 'warehouse' ? { give: 'whGive', take: 'whTake', swap: 'whSwap' }[m] : { give: 'otherGive', take: 'otherTake', swap: 'otherSwap' }[m];
+}
+const extraOptions = (list) => list.length
+  ? '<optgroup label="' + esc(t('extrasGroup')) + '">' + list.map(x => '<option value="x:' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</optgroup>'
+  : '';
+
+/**
+ * Lista do "com quem": motorista → SÓ motoristas do mesmo país (sem eu) + nomes aprovados + Outro;
+ * warehouse → warehouses do país + aprovadas + Outra. Sem lista de warehouse (falhou/vazia) → só o texto.
+ */
 function fillOtherSelect() {
   const sel = $('other-select');
   const prev = sel.value;
   const me = emailOf(state.driver);
-  sel.innerHTML = '<option value="">' + esc(t('otherPh')) + '</option>' +
-    groupedOptions(state.drivers.filter(d => emailOf(d) !== me), state.driver && state.driver.country) +
-    '<option value="' + OTHER + '">' + esc(t('otherOpt')) + '</option>';
-  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
-  $('other-label').textContent = t({ give: 'otherGive', take: 'otherTake', swap: 'otherSwap' }[state.mode] || 'otherGive');
+  const k = countryKey(state.driver && state.driver.country);
+  const pl = placesFor();
+  const ok = pl.status === 'ok';
+  const wh = state.ctype === 'warehouse';
+  let html, note = '';
+  if (!state.driver) {
+    html = '<option value="">' + esc(t('otherPickMe')) + '</option>';
+  } else if (wh) {
+    const list = ok ? pl.warehouses : [], extras = ok ? pl.xWarehouses : [];
+    html = '<option value="">' + esc(t(pl.status === 'loading' ? 'whLoading' : 'whPh')) + '</option>' +
+      (list.length ? '<optgroup label="' + esc(countryLabel(state.driver.country)) + '">' +
+        list.map(w => '<option value="w:' + esc(w.id) + '">' + esc(w.name) + '</option>').join('') + '</optgroup>' : '') +
+      extraOptions(extras) +
+      '<option value="' + OTHER + '">' + esc(t('whOtherOpt')) + '</option>';
+    if (pl.status === 'err') note = t('whNone');
+    else if (ok && !list.length && !extras.length) note = t('whEmpty');
+  } else {
+    // País vazio na HR: cai pra lista inteira (melhor do que lista vazia).
+    const list = state.drivers.filter(d => emailOf(d) !== me && (!k || countryKey(d.country) === k));
+    html = '<option value="">' + esc(t('otherPh')) + '</option>' + groupedOptions(list, state.driver.country) +
+      extraOptions(ok ? pl.people : []) +
+      '<option value="' + OTHER + '">' + esc(t('otherOpt')) + '</option>';
+  }
+  sel.innerHTML = html;
+  const freeOnly = !!note;   // só o campo de texto, com o aviso
+  sel.classList.toggle('hidden', freeOnly);
+  if (freeOnly) sel.value = OTHER;
+  else if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  else sel.value = '';
+  syncOther(note);
+  $('other-label').textContent = t(otherLabelKey());
+}
+
+/** Estado a partir do select: motorista (e-mail) | 'w:ID' warehouse | 'x:ID' nome aprovado | Outro (texto). */
+function syncOther(note) {
+  const v = $('other-select').value;
+  const pl = placesFor();
+  state.otherIsOutside = v === OTHER;
+  state.other = null; state.pick = null;
+  if (v.indexOf('w:') === 0) {
+    const w = (pl.warehouses || []).find(x => 'w:' + x.id === v);
+    if (w) state.pick = { kind: 'warehouse', id: w.id, name: w.name };
+  } else if (v.indexOf('x:') === 0) {
+    const x = ((state.ctype === 'warehouse' ? pl.xWarehouses : pl.people) || []).find(z => 'x:' + z.id === v);
+    if (x) state.pick = { kind: 'extra', id: x.id, name: x.name };
+  } else if (v && v !== OTHER) {
+    state.other = state.drivers.find(d => emailOf(d) === v) || null;
+  }
+  const inp = $('other-name');
+  inp.classList.toggle('hidden', !state.otherIsOutside);
+  inp.placeholder = t(state.ctype === 'warehouse' ? 'whNamePh' : 'otherNamePh');
+  const n = $('other-note');
+  n.textContent = note || (state.otherIsOutside ? t('otherNote') : '');
+  n.classList.toggle('hidden', !n.textContent);
 }
 
 $('driver-select').addEventListener('change', () => {
   const em = $('driver-select').value;
   state.driver = state.drivers.find(d => emailOf(d) === em) || null;
   clearFlag('card-driver');
-  if (state.other && emailOf(state.other) === em) { state.other = null; $('other-select').value = ''; }
-  fillOtherSelect(); renderUnits(); renderSugg(); loadFleet();
+  fillOtherSelect(); renderUnits(); renderSugg(); loadFleet(); loadPlaces();
 });
 
 // ---------------- o que aconteceu ----------------
 function renderMode() {
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  document.querySelectorAll('[data-ctype]').forEach(b => b.classList.toggle('active', b.dataset.ctype === state.ctype));
   const show = !!state.mode;
-  ['card-other', 'card-when', 'card-notes', 'submit-btn'].forEach(id => $(id).classList.toggle('hidden', !show));
+  ['card-ctype', 'card-when', 'card-notes', 'submit-btn'].forEach(id => $(id).classList.toggle('hidden', !show));
+  $('card-other').classList.toggle('hidden', !show || !state.ctype);
+  const m = state.mode || 'give';
+  $('ct-driver-s').textContent = t('ctDriverS_' + m);
+  $('ct-wh-s').textContent = t('ctWhS_' + m);
   const roles = rolesFor(state.mode);
   ['out', 'in'].forEach(r => $('c-' + r + '-card').classList.toggle('hidden', !roles.includes(r)));
-  $('other-label').textContent = t({ give: 'otherGive', take: 'otherTake', swap: 'otherSwap' }[state.mode] || 'otherGive');
+  $('other-label').textContent = t(otherLabelKey());
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
   state.mode = b.dataset.mode;
@@ -435,12 +577,17 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
   if (!$('when').value) $('when').value = localNow();
   renderMode(); renderSugg();
 }));
+document.querySelectorAll('[data-ctype]').forEach(b => b.addEventListener('click', () => {
+  if (state.ctype !== b.dataset.ctype) {
+    state.ctype = b.dataset.ctype;
+    $('other-select').value = ''; $('other-name').value = '';
+  }
+  clearFlag('card-ctype');
+  renderMode(); fillOtherSelect(); renderSugg(); loadPlaces();
+}));
 
 $('other-select').addEventListener('change', () => {
-  const v = $('other-select').value;
-  state.otherIsOutside = v === OTHER;
-  state.other = state.otherIsOutside ? null : (state.drivers.find(d => emailOf(d) === v) || null);
-  $('other-name').classList.toggle('hidden', !state.otherIsOutside);
+  syncOther('');
   if (state.otherIsOutside) $('other-name').focus();
   clearFlag('card-other');
   renderSugg();
@@ -579,8 +726,10 @@ function flag(id, msg) {
 function validate() {
   if (!state.driver) return flag('card-driver', t('eDriver'));
   if (!state.mode) return flag('card-mode', t('eMode'));
-  if (!state.other && !state.otherIsOutside) return flag('card-other', t('eOther'));
-  if (state.otherIsOutside && $('other-name').value.trim().length < 2) return flag('card-other', t('eOtherName'));
+  if (!state.ctype) return flag('card-ctype', t('eCtype'));
+  const wh = state.ctype === 'warehouse';
+  if (!state.other && !state.pick && !state.otherIsOutside) return flag('card-other', t(wh ? 'eWh' : 'eOther'));
+  if (state.otherIsOutside && $('other-name').value.trim().length < 2) return flag('card-other', t(wh ? 'eWhName' : 'eOtherName'));
   if (state.other && emailOf(state.other) === emailOf(state.driver)) return flag('card-other', t('eSelf'));
   const w = $('when').value;
   if (!w) return flag('card-when', t('eWhen'));
@@ -620,7 +769,10 @@ $('form').addEventListener('submit', async (ev) => {
   btn.disabled = true; btn.textContent = t('sending');
   if (!state.submissionId) state.submissionId = 'vid-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const d = state.driver;
-  const other = state.otherIsOutside ? { email: '', name: $('other-name').value.trim() } : { email: emailOf(state.other), name: state.other.name };
+  // v6.08: motorista da lista (e-mail) | warehouse / nome aprovado (sem e-mail) | Outro digitado (isOther → revisão)
+  const other = state.otherIsOutside ? { email: '', name: $('other-name').value.trim() }
+    : state.other ? { email: emailOf(state.other), name: state.other.name }
+    : { email: '', name: state.pick.name };
   const cars = rolesFor(state.mode).map(role => {
     const p = 'c-' + role + '-', car = state.cars[role];
     const photos = {};
@@ -635,6 +787,8 @@ $('form').addEventListener('submit', async (ev) => {
     type: 'vidSwap', submissionId: state.submissionId,
     driverEmail: emailOf(d), driverName: d.name, country: d.country || '', city: d.city || '',
     mode: state.mode, otherEmail: other.email, otherName: other.name, cars,
+    counterpartType: state.ctype, warehouseId: state.ctype === 'warehouse' && state.pick ? state.pick.id : '',
+    isOther: state.otherIsOutside,
     when: $('when').value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
     notes: $('notes').value.trim(),
     clientTime: new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
@@ -677,6 +831,7 @@ $('done-again').addEventListener('click', reset);
 
 function reset() {
   state.done = null; state.submissionId = ''; state.mode = ''; state.other = null; state.otherIsOutside = false;
+  state.ctype = ''; state.pick = null;
   state.cars = { out: newCar(), in: newCar() };
   $('other-select').value = ''; $('other-name').value = ''; $('other-name').classList.add('hidden');
   $('when').value = ''; $('notes').value = '';
@@ -691,7 +846,7 @@ function reset() {
   $('form').classList.remove('hidden');
   document.querySelectorAll('.needs-answer').forEach(el => el.classList.remove('needs-answer'));
   $('form-msg').classList.add('hidden');
-  renderMode(); renderSugg();
+  renderMode(); fillOtherSelect(); renderSugg();
 }
 
 let startLang = 'pt';

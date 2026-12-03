@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revisão de trocas · LATAM · Aceolution</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/aceolution-globe.png">
+<script src="/auth.js?v=20261202v604"></script>
+<script src="/theme.js?v=20261015ui"></script>
+<script src="/common.js?v=20261202v604"></script>
+<link rel="stylesheet" href="/theme.css?v=20261201v600">
+<!--
+  Revisão de trocas (v6.08, 2026-12-03) — nomes digitados como "Outro" no app (vid-swap.html / disk-swap.html).
+  Cada um vira uma linha "pending" na aba "Swap Others" + e-mail com link pra cá (?id=SO-…).
+  Ações: "Adicionar à lista" → aba "Swap Extras" (aparece na lista do país, nas duas trocas);
+         "Trocar por…"       → reescreve o nome (e e-mail) na linha original da VID Swaps / Disk Handovers
+                                (troca de disco: corrige a SSD Tracking quando dá pra achar as linhas com segurança).
+  Backend: POST getSwapOthers / resolveSwapOther (só super admin) + GET getDrivers / getSwapPlaces.
+  Só o super admin (injectLogin superAdminGate, igual ao backend). Sempre checa data.success (CORS não bloqueia ler a resposta).
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--c-bg); color: var(--c-text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+
+  .report-header { padding: 26px 28px 2px; }
+  .report-header-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+  .report-eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .05em; color: var(--c-text-muted); text-transform: uppercase; margin-bottom: 6px; }
+  .report-title { font-size: 24px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+  .report-subtitle { font-size: 14px; color: var(--c-text-muted); margin-top: 4px; max-width: 760px; }
+  .report-date { font-size: 13px; font-weight: 500; color: var(--c-text-muted); white-space: nowrap; }
+
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 28px 40px; }
+
+  .sec-h { font-size: 15px; font-weight: 600; margin: 22px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .sec-h:first-child { margin-top: 0; }
+  .sec-h .n { font-size: 12px; font-weight: 500; background: var(--c-bg-tint); color: var(--c-text-muted); border-radius: 999px; padding: 1px 8px; font-variant-numeric: tabular-nums; }
+  .list { display: grid; gap: 10px; }
+
+  .item {
+    background: var(--c-surface); border: 1px solid var(--sv-line, var(--c-border)); border-radius: 14px;
+    box-shadow: var(--shadow-xs); padding: 14px 16px; transition: box-shadow .2s, border-color .2s;
+  }
+  .item.is-target { border-color: var(--c-accent, #4A9FE0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent, #4A9FE0) 28%, transparent); }
+  .item.is-done { opacity: .62; background: color-mix(in srgb, var(--c-bg) 55%, var(--c-surface)); box-shadow: none; }
+  .item.is-done.is-target { opacity: 1; }
+  .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
+  .typed { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; word-break: break-word; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .meta { font-size: 13.5px; margin-top: 6px; }
+  .muted { color: var(--c-text-muted); }
+  .small { font-size: 12.5px; }
+  .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 500; border-radius: 999px; padding: 2px 8px; white-space: nowrap; border: 1px solid transparent; }
+  .b-ok { background: color-mix(in srgb, var(--c-success) 12%, transparent); color: var(--c-success); }
+  .b-warn { background: color-mix(in srgb, var(--c-warn) 14%, transparent); color: var(--c-warn); }
+  .b-info { background: var(--c-bg-tint); color: var(--c-primary); }
+  .b-muted { border-color: var(--c-border); color: var(--c-text-muted); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn {
+    font: inherit; font-size: 13.5px; font-weight: 600; border-radius: 9px; padding: 8px 14px; cursor: pointer;
+    border: 1px solid var(--c-border-strong, var(--c-border)); background: var(--c-surface); color: var(--c-text);
+  }
+  .btn:hover { border-color: var(--c-primary); }
+  .btn-primary { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .sub-panel { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--c-bg-tint); }
+  .sub-panel label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+  .inp {
+    width: 100%; max-width: 520px; font: inherit; font-size: 14px; color: var(--c-text); background: var(--c-surface);
+    border: 1px solid var(--c-border); border-radius: 9px; padding: 8px 10px;
+  }
+  .hint { font-size: 12.5px; color: var(--c-text-muted); margin-top: 6px; max-width: 720px; }
+
+  .flash { margin-top: 10px; font-size: 13.5px; border-radius: 10px; padding: 9px 12px; }
+  .flash.ok { background: color-mix(in srgb, var(--c-success) 11%, transparent); color: var(--c-success); }
+  .flash.warn { background: color-mix(in srgb, var(--c-warn) 13%, transparent); color: var(--c-warn); }
+  .flash.err { background: #FEF2F2; color: #991B1B; border: 1px solid #FECACA; }
+  [data-theme="dark"] .flash.err { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.28); color: #F87171; }
+  #top-flash:empty { display: none; }
+  #top-flash { margin-bottom: 14px; }
+
+  .panel { background: var(--c-surface); border: 1px solid var(--sv-line, var(--c-border)); border-radius: 14px; box-shadow: var(--shadow-xs); }
+  .empty { padding: 28px 20px; text-align: center; color: var(--c-text-muted); font-size: 14px; }
+  .loading { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 20px; color: var(--c-text-muted); font-size: 13px; }
+  .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--c-border); border-top-color: var(--c-primary); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .error-box { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; border: 1px solid #FECACA; background: #FEF2F2; color: #991B1B; font-size: 14px; }
+  [data-theme="dark"] .error-box { background: rgba(239,68,68,.1); border-color: rgba(239,68,68,.28); color: #F87171; }
+  .warn-box { padding: 10px 14px; border-radius: 12px; margin-bottom: 14px; font-size: 13.5px; background: color-mix(in srgb, var(--c-warn) 12%, transparent); color: var(--c-warn); }
+
+  @media (max-width: 680px) {
+    .report-header { padding: 20px 16px 2px; }
+    main { padding: 16px 16px 32px; }
+    .item { padding: 12px 13px; }
+    .inp { max-width: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app" style="display:none;">
+  <section class="report-header">
+    <div class="report-header-inner">
+      <div>
+        <div class="report-eyebrow">Aceolution · Street View LATAM</div>
+        <h1 class="report-title" id="page-title">Revisão de trocas</h1>
+        <div class="report-subtitle" id="page-sub"></div>
+      </div>
+      <div class="report-date" id="page-date">—</div>
+    </div>
+  </section>
+
+  <main>
+    <div id="top-flash"></div>
+    <div id="content"><div class="loading"><div class="spinner"></div><div id="loading-text"></div></div></div>
+  </main>
+</div>
+
+<script>
+'use strict';
+const CONFIG = {
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbzNgMr7RXi4d1rhF3xBJVUk0EvAgYgRXGNgW_QBEAp-eI2jqahRynmQPwd6Q4m5EsSv/exec',
+  driversTtl: 300,
+  resolvedDays: 60,   // igual ao SWAP_PLACES.listDays do backend
+};
+
+const I18N = {
+  pt: {
+    title: 'Revisão de trocas',
+    sub: 'Nomes digitados como "Outro" nas trocas de VID e de disco. Adicione à lista (passa a aparecer pra todo mundo do país) ou troque por um motorista/warehouse que já existe — aí a troca é corrigida na planilha.',
+    loginSub: 'Acesso restrito ao administrador.', loading: 'Carregando…',
+    pendingT: 'Pendentes', resolvedT: 'Resolvidos (últimos {d} dias)', pendingN: '{n} pendente(s)',
+    nonePending: 'Nada pendente.', noneResolved: 'Nada resolvido nos últimos {d} dias.',
+    kWh: 'Warehouse', kPerson: 'Pessoa', srcVid: 'Troca de VID', srcDisk: 'Troca de disco',
+    m_vid_give: 'entregou o carro pra', m_vid_take: 'recebeu o carro de', m_vid_swap: 'trocou de carro com',
+    m_disk_out: 'entregou disco(s) pra', m_disk_in: 'recebeu disco(s) de', m_other: 'registrou uma troca com',
+    loggedBy: 'Registrado por', when: 'Quando foi', mail: 'Aviso',
+    stPending: 'Pendente', stAdded: 'Adicionado à lista', stReplaced: 'Trocado por {name}', resolvedBy: 'por {by} · {date}', note: 'Obs.',
+    addBtn: 'Adicionar à lista', replaceBtn: 'Trocar por…', confirm: 'Confirmar', confirmReplace: 'Confirmar troca', cancel: 'Cancelar', working: 'Salvando…',
+    addLabel: 'Nome que vai aparecer na lista (dá pra corrigir a grafia)',
+    addHintPerson: 'Passa a aparecer na lista de pessoas de {c} nas trocas de VID e de disco.',
+    addHintWh: 'Passa a aparecer na lista de warehouses de {c}.',
+    replaceLabelPerson: 'Por qual motorista trocar?', replaceLabelWh: 'Por qual warehouse trocar?',
+    pickDriver: 'Escolha o motorista…', pickWh: 'Escolha a warehouse…',
+    noOptionsWh: 'Nenhuma warehouse carregada pra esse país', noOptionsDriver: 'Nenhum motorista desse país na lista',
+    replaceHint: 'O nome digitado é trocado na linha original da planilha.',
+    replaceHintDisk: 'O nome digitado é trocado na linha original e, quando dá pra achar as linhas com segurança, a SSD Tracking também é corrigida (o disco vai pro motorista certo).',
+    pickFirst: 'Escolha primeiro por quem trocar.', nameShort: 'O nome precisa ter pelo menos 2 letras.',
+    extrasGroup: 'Adicionados pelo time', allCountries: 'Todos os países',
+    addedOk: '"{name}" adicionado à lista.', addedAlready: '"{name}" já estava na lista — marcado como resolvido.',
+    replacedOk: '"{typed}" trocado por {name} ({n} linha(s) corrigida(s)).',
+    ledgerFixed: 'SSD Tracking corrigida: {rows} linha(s){added}.', ledgerAdded: ' + {n} nova(s)',
+    ledgerNotFixed: 'SSD Tracking NÃO foi corrigida — confira à mão:',
+    needDeploy: 'O backend publicado ainda não tem a revisão de trocas (v6.08). Publique uma "Nova versão" do Apps Script.',
+    unknownError: 'Erro desconhecido', invalidResponse: 'Resposta inválida do servidor',
+    loadErr: 'Não deu pra carregar a lista:', retry: 'Tentar de novo',
+    listsWarn: 'A lista de warehouses / nomes aprovados não carregou — "Trocar por…" pode ficar sem opções de warehouse.',
+    idNotFound: 'O item {id} (do link do e-mail) não foi encontrado.',
+  },
+  es: {
+    title: 'Revisión de cambios',
+    sub: 'Nombres escritos como "Otro" en los cambios de VID y de disco. Agregalo a la lista (aparece para todos los del país) o reemplazalo por un conductor/warehouse que ya existe — así el cambio se corrige en la planilla.',
+    loginSub: 'Acceso restringido al administrador.', loading: 'Cargando…',
+    pendingT: 'Pendientes', resolvedT: 'Resueltos (últimos {d} días)', pendingN: '{n} pendiente(s)',
+    nonePending: 'Nada pendiente.', noneResolved: 'Nada resuelto en los últimos {d} días.',
+    kWh: 'Warehouse', kPerson: 'Persona', srcVid: 'Cambio de VID', srcDisk: 'Cambio de disco',
+    m_vid_give: 'le entregó el auto a', m_vid_take: 'recibió el auto de', m_vid_swap: 'cambió de auto con',
+    m_disk_out: 'le entregó disco(s) a', m_disk_in: 'recibió disco(s) de', m_other: 'registró un cambio con',
+    loggedBy: 'Registrado por', when: 'Cuándo fue', mail: 'Aviso',
+    stPending: 'Pendiente', stAdded: 'Agregado a la lista', stReplaced: 'Reemplazado por {name}', resolvedBy: 'por {by} · {date}', note: 'Obs.',
+    addBtn: 'Agregar a la lista', replaceBtn: 'Reemplazar por…', confirm: 'Confirmar', confirmReplace: 'Confirmar reemplazo', cancel: 'Cancelar', working: 'Guardando…',
+    addLabel: 'Nombre que va a aparecer en la lista (podés corregir cómo se escribe)',
+    addHintPerson: 'Va a aparecer en la lista de personas de {c} en los cambios de VID y de disco.',
+    addHintWh: 'Va a aparecer en la lista de warehouses de {c}.',
+    replaceLabelPerson: '¿Por qué conductor reemplazar?', replaceLabelWh: '¿Por qué warehouse reemplazar?',
+    pickDriver: 'Elegí el conductor…', pickWh: 'Elegí el warehouse…',
+    noOptionsWh: 'No hay warehouses cargados para ese país', noOptionsDriver: 'No hay conductores de ese país en la lista',
+    replaceHint: 'El nombre escrito se reemplaza en la fila original de la planilla.',
+    replaceHintDisk: 'El nombre escrito se reemplaza en la fila original y, cuando se pueden encontrar las filas con seguridad, también se corrige el SSD Tracking (el disco pasa al conductor correcto).',
+    pickFirst: 'Primero elegí por quién reemplazar.', nameShort: 'El nombre tiene que tener al menos 2 letras.',
+    extrasGroup: 'Agregados por el equipo', allCountries: 'Todos los países',
+    addedOk: '"{name}" agregado a la lista.', addedAlready: '"{name}" ya estaba en la lista — marcado como resuelto.',
+    replacedOk: '"{typed}" reemplazado por {name} ({n} fila(s) corregida(s)).',
+    ledgerFixed: 'SSD Tracking corregido: {rows} fila(s){added}.', ledgerAdded: ' + {n} nueva(s)',
+    ledgerNotFixed: 'El SSD Tracking NO se corrigió — revisalo a mano:',
+    needDeploy: 'El backend publicado todavía no tiene la revisión de cambios (v6.08). Publicá una "Nueva versión" del Apps Script.',
+    unknownError: 'Error desconocido', invalidResponse: 'Respuesta inválida del servidor',
+    loadErr: 'No se pudo cargar la lista:', retry: 'Reintentar',
+    listsWarn: 'La lista de warehouses / nombres aprobados no cargó — "Reemplazar por…" puede quedar sin opciones de warehouse.',
+    idNotFound: 'No se encontró el ítem {id} (del link del e-mail).',
+  },
+  en: {
+    title: 'Swap review',
+    sub: 'Names typed as "Other" in VID and disk swaps. Add them to the list (they show up for everyone in that country) or replace them with a driver/warehouse that already exists — the swap is then fixed in the sheet.',
+    loginSub: 'Admin access only.', loading: 'Loading…',
+    pendingT: 'Pending', resolvedT: 'Resolved (last {d} days)', pendingN: '{n} pending',
+    nonePending: 'Nothing pending.', noneResolved: 'Nothing resolved in the last {d} days.',
+    kWh: 'Warehouse', kPerson: 'Person', srcVid: 'VID swap', srcDisk: 'Disk swap',
+    m_vid_give: 'handed the car to', m_vid_take: 'got the car from', m_vid_swap: 'swapped cars with',
+    m_disk_out: 'handed disk(s) to', m_disk_in: 'got disk(s) from', m_other: 'logged a swap with',
+    loggedBy: 'Logged by', when: 'When', mail: 'Notice',
+    stPending: 'Pending', stAdded: 'Added to the list', stReplaced: 'Replaced with {name}', resolvedBy: 'by {by} · {date}', note: 'Note',
+    addBtn: 'Add to the list', replaceBtn: 'Replace with…', confirm: 'Confirm', confirmReplace: 'Confirm replacement', cancel: 'Cancel', working: 'Saving…',
+    addLabel: 'Name shown in the list (you can fix the spelling)',
+    addHintPerson: 'It will show up in the people list for {c} in VID and disk swaps.',
+    addHintWh: 'It will show up in the warehouse list for {c}.',
+    replaceLabelPerson: 'Which driver should replace it?', replaceLabelWh: 'Which warehouse should replace it?',
+    pickDriver: 'Pick the driver…', pickWh: 'Pick the warehouse…',
+    noOptionsWh: 'No warehouses loaded for that country', noOptionsDriver: 'No drivers from that country in the list',
+    replaceHint: 'The typed name is replaced in the original row of the sheet.',
+    replaceHintDisk: 'The typed name is replaced in the original row and, when the rows can be matched safely, SSD Tracking is fixed too (the disk goes to the right driver).',
+    pickFirst: 'Pick a replacement first.', nameShort: 'The name needs at least 2 letters.',
+    extrasGroup: 'Added by the team', allCountries: 'All countries',
+    addedOk: '"{name}" added to the list.', addedAlready: '"{name}" was already in the list — marked as resolved.',
+    replacedOk: '"{typed}" replaced with {name} ({n} row(s) fixed).',
+    ledgerFixed: 'SSD Tracking fixed: {rows} row(s){added}.', ledgerAdded: ' + {n} new',
+    ledgerNotFixed: 'SSD Tracking was NOT fixed — check it by hand:',
+    needDeploy: 'The published backend does not have swap review yet (v6.08). Deploy a "New version" of the Apps Script.',
+    unknownError: 'Unknown error', invalidResponse: 'Invalid response from the server',
+    loadErr: 'Could not load the list:', retry: 'Try again',
+    listsWarn: 'The warehouse / approved names list did not load — "Replace with…" may have no warehouse options.',
+    idNotFound: 'Item {id} (from the e-mail link) was not found.',
+  },
+};
+let currentLang = 'pt';
+try { const l = localStorage.getItem('latam.lang'); if (I18N[l]) currentLang = l; } catch (e) {}
+function t(k, v) {
+  let s = (I18N[currentLang] && I18N[currentLang][k]) || I18N.pt[k] || k;
+  if (v) Object.keys(v).forEach(x => { s = s.split('{' + x + '}').join(v[x]); });
+  return s;
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const emailOf = (d) => String((d && d.email) || '').trim().toLowerCase();
+
+// País (mesma normalização do vid-swap/disk-swap): bandeira + nome; EUA/Canadá traduzidos.
+const FLAGS = { argentina: '🇦🇷', brazil: '🇧🇷', brasil: '🇧🇷', chile: '🇨🇱', colombia: '🇨🇴', mexico: '🇲🇽', peru: '🇵🇪' };
+const NA_COUNTRIES = {
+  'united states': { flag: '🇺🇸', pt: 'Estados Unidos', es: 'Estados Unidos', en: 'United States' },
+  canada: { flag: '🇨🇦', pt: 'Canadá', es: 'Canadá', en: 'Canada' },
+};
+function countryKey(c) {
+  const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
+  if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  if (n === 'brasil') return 'brazil';
+  return n;
+}
+function countryLabel(c) {
+  if (!c) return t('allCountries');
+  const na = NA_COUNTRIES[countryKey(c)];
+  if (na) return na.flag + ' ' + (na[currentLang] || na.en);
+  return ((FLAGS[countryKey(c)] || '') + ' ' + c).trim();
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleString(currentLang === 'pt' ? 'pt-BR' : currentLang === 'es' ? 'es-AR' : 'en-US',
+    { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+// ---------------- estado ----------------
+let currentUser = null;
+let ITEMS = null;        // getSwapOthers → items (null = não carregou)
+let LOAD_ERR = '';
+let DRIVERS = [];        // getDrivers
+let PLACES = null;       // getSwapPlaces (todos os países)
+const OPEN = {};         // id → 'add' | 'replace'
+const BUSY = {};         // id → true
+const FLASH = {};        // id → { kind: 'ok'|'warn'|'err', text }
+const DRAFT = {};        // id → nome editado (add) / valor escolhido (replace)
+const WANT_ID = (new URLSearchParams(location.search).get('id') || '').trim();
+let scrolledToWant = false;
+
+// POST pro Apps Script lendo a resposta (CORS não bloqueia a leitura) — sempre checar success.
+async function postJson(payload) {
+  const r = await fetch(CONFIG.scriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(payload) });
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { throw new Error(t('invalidResponse') + (r.ok ? '' : ' (HTTP ' + r.status + ')')); }
+}
+/** Erro da resposta; "Unknown type/action" = backend publicado é anterior à v6.08. */
+function errText(res) {
+  const raw = String((res && res.error) || t('unknownError'));
+  return /unknown (type|action)/i.test(raw) ? t('needDeploy') + ' (' + raw + ')' : raw;
+}
+
+// ---------------- carga ----------------
+async function loadAll(force) {
+  if (ITEMS === null) document.getElementById('content').innerHTML = '<div class="loading"><div class="spinner"></div><div>' + esc(t('loading')) + '</div></div>';
+  await Promise.all([loadOthers(), loadLists(force)]);
+  render();
+}
+async function loadOthers() {
+  try {
+    const res = await postJson({ type: 'getSwapOthers', actorUsername: currentUser.username, id: WANT_ID });
+    if (!res || res.success !== true || !Array.isArray(res.items)) throw new Error(errText(res));
+    ITEMS = res.items; LOAD_ERR = '';
+    console.log('[Swap Review] ' + ITEMS.length + ' item(s), ' + res.pending + ' pendente(s)');
+  } catch (e) {
+    console.error('[Swap Review] getSwapOthers falhou', e);
+    ITEMS = null; LOAD_ERR = e.message || String(e);
+  }
+}
+async function loadLists(force) {
+  try {
+    const url = CONFIG.scriptUrl + '?action=getDrivers';
+    const res = (typeof cachedFetch === 'function')
+      ? await cachedFetch(url, CONFIG.driversTtl, { forceRefresh: !!force })
+      : await fetch(url).then(r => r.json());
+    DRIVERS = ((res && res.drivers) || []).filter(d => d && d.name && d.email);
+  } catch (e) { console.warn('[Swap Review] getDrivers falhou', e); }
+  try {
+    // Direto no Web App (sem cache): o que acabou de ser adicionado tem que aparecer.
+    const res = await fetch(CONFIG.scriptUrl + '?action=getSwapPlaces').then(r => r.json());
+    if (!res || res.success !== true || !Array.isArray(res.warehouses)) throw new Error(errText(res));
+    PLACES = { warehouses: res.warehouses, people: (res.extras && res.extras.people) || [], xWarehouses: (res.extras && res.extras.warehouses) || [] };
+    console.log('[Swap Review] getSwapPlaces · fonte: ' + res.source + ' · ' + res.warehouses.length + ' warehouse(s)');
+  } catch (e) {
+    console.warn('[Swap Review] getSwapPlaces falhou', e);
+    PLACES = null;
+  }
+}
+
+// ---------------- render ----------------
+function modeText(it) {
+  const k = it.source === 'vidSwap' ? 'm_vid_' + it.mode : it.source === 'diskHandover' ? 'm_disk_' + it.mode : '';
+  return I18N.pt[k] ? t(k) : t('m_other');
+}
+function optionsFor(it) {
+  const ck = countryKey(it.country);
+  const inC = (c) => !ck || countryKey(c) === ck;
+  const opt = (v, label) => '<option value="' + esc(v) + '">' + esc(label) + '</option>';
+  const group = (label, html) => html ? '<optgroup label="' + esc(label) + '">' + html + '</optgroup>' : '';
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+  if (it.kind === 'warehouse') {
+    const ws = PLACES ? PLACES.warehouses.filter(w => inC(w.country)) : [];
+    const xs = PLACES ? PLACES.xWarehouses.filter(x => !x.country || inC(x.country)) : [];
+    if (!ws.length && !xs.length) return { html: opt('', t('noOptionsWh')), any: false };
+    return { any: true, html: opt('', t('pickWh')) +
+      group(countryLabel(it.country), ws.map(w => opt(w.id, w.name)).join('')) +
+      group(t('extrasGroup'), xs.slice().sort(byName).map(x => opt(x.id, x.name)).join('')) };
+  }
+  // Motoristas agrupados por país (padrão do projeto), sem quem registrou a troca.
+  const ds = DRIVERS.filter(d => inC(d.country) && emailOf(d) !== it.byEmail)
+    .sort((a, b) => String(a.country || '').localeCompare(String(b.country || '')) || byName(a, b));
+  const xs = PLACES ? PLACES.people.filter(x => !x.country || inC(x.country)) : [];
+  if (!ds.length && !xs.length) return { html: opt('', t('noOptionsDriver')), any: false };
+  let html = opt('', t('pickDriver')), last = null, buf = '';
+  ds.forEach(d => {
+    if (d.country !== last) { html += group(countryLabel(last), buf); buf = ''; last = d.country; }
+    buf += opt(emailOf(d), d.name);
+  });
+  html += group(countryLabel(last), buf) + group(t('extrasGroup'), xs.slice().sort(byName).map(x => opt(x.id, x.name)).join(''));
+  return { html, any: true };
+}
+
+function statusBadge(it) {
+  if (it.status === 'pending') return '<span class="badge b-warn">' + esc(t('stPending')) + '</span>';
+  if (it.status === 'added') return '<span class="badge b-ok">' + esc(t('stAdded')) + '</span>';
+  if (it.status === 'replaced') return '<span class="badge b-ok">' + esc(t('stReplaced', { name: it.replacedWith || '—' })) + '</span>';
+  return '<span class="badge b-muted">' + esc(it.status) + '</span>';
+}
+function flashHtml(id) {
+  const f = FLASH[id];
+  return f ? '<div class="flash ' + f.kind + '">' + esc(f.text) + '</div>' : '';
+}
+function actionsHtml(it) {
+  const id = it.id, open = OPEN[id], busy = !!BUSY[id];
+  let h = `<div class="actions">
+      <button type="button" class="btn${open === 'add' ? ' btn-primary' : ''}" data-act="open-add"${busy ? ' disabled' : ''}>${esc(t('addBtn'))}</button>
+      <button type="button" class="btn${open === 'replace' ? ' btn-primary' : ''}" data-act="open-replace"${busy ? ' disabled' : ''}>${esc(t('replaceBtn'))}</button>
+    </div>`;
+  if (open === 'add') {
+    const v = DRAFT['add:' + id] != null ? DRAFT['add:' + id] : it.typed;
+    h += `<div class="sub-panel">
+        <label for="add-${esc(id)}">${esc(t('addLabel'))}</label>
+        <input type="text" class="inp" id="add-${esc(id)}" data-draft="add:${esc(id)}" maxlength="120" value="${esc(v)}">
+        <div class="hint">${esc(t(it.kind === 'warehouse' ? 'addHintWh' : 'addHintPerson', { c: countryLabel(it.country) }))}</div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" data-act="do-add"${busy ? ' disabled' : ''}>${esc(busy ? t('working') : t('confirm'))}</button>
+          <button type="button" class="btn" data-act="cancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
+        </div>
+      </div>`;
+  } else if (open === 'replace') {
+    const o = optionsFor(it);
+    h += `<div class="sub-panel">
+        <label for="rep-${esc(id)}">${esc(t(it.kind === 'warehouse' ? 'replaceLabelWh' : 'replaceLabelPerson'))}</label>
+        <select class="inp" id="rep-${esc(id)}" data-draft="rep:${esc(id)}">${o.html}</select>
+        <div class="hint">${esc(t(it.source === 'diskHandover' && it.kind === 'person' ? 'replaceHintDisk' : 'replaceHint'))}</div>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" data-act="do-replace"${busy || !o.any ? ' disabled' : ''}>${esc(busy ? t('working') : t('confirmReplace'))}</button>
+          <button type="button" class="btn" data-act="cancel"${busy ? ' disabled' : ''}>${esc(t('cancel'))}</button>
+        </div>
+      </div>`;
+  }
+  return h;
+}
+function cardHtml(it) {
+  const pending = it.status === 'pending';
+  const target = !!WANT_ID && it.id.toUpperCase() === WANT_ID.toUpperCase();
+  const kind = it.kind === 'warehouse' ? '🏢 ' + t('kWh') : '🧑 ' + t('kPerson');
+  const who = it.byName || it.byEmail || '—';
+  const resolved = pending ? '' : `<div class="meta small muted">${esc(t('resolvedBy', { by: it.resolvedBy || '—', date: fmtDate(it.resolvedAt) }))}${
+    it.note ? ' · ' + esc(t('note')) + ' ' + esc(it.note) : ''}</div>`;
+  return `<article class="item${pending ? '' : ' is-done'}${target ? ' is-target' : ''}" data-id="${esc(it.id)}">
+      <div class="item-top">
+        <div class="typed">“${esc(it.typed)}”</div>
+        <div class="badges"><span class="badge b-info">${esc(kind)}</span>${statusBadge(it)}</div>
+      </div>
+      <div class="meta">${esc(countryLabel(it.country))} · ${esc(it.source === 'vidSwap' ? t('srcVid') : t('srcDisk'))} · <b>${esc(who)}</b> ${esc(modeText(it))} “${esc(it.typed)}”</div>
+      ${it.summary ? '<div class="meta small">' + esc(it.summary) + '</div>' : ''}
+      <div class="meta small muted">${esc(t('loggedBy'))}: ${esc(who)}${it.byEmail ? ' (' + esc(it.byEmail) + ')' : ''} · ${esc(t('when'))}: ${esc(it.whenText || fmtDate(it.createdAt))}${
+        it.mail ? ' · ' + esc(t('mail')) + ': ' + esc(it.mail) : ''} · <span class="code">${esc(it.id)}</span></div>
+      ${resolved}
+      ${pending ? actionsHtml(it) : ''}
+      ${flashHtml(it.id)}
+    </article>`;
+}
+
+function render() {
+  const c = document.getElementById('content');
+  if (ITEMS === null) {
+    c.innerHTML = `<div class="error-box"><div><b>${esc(t('loadErr'))}</b> ${esc(LOAD_ERR)}</div>
+      <button type="button" class="btn" data-act="retry">${esc(t('retry'))}</button></div>`;
+    document.getElementById('page-date').textContent = '—';
+    return;
+  }
+  const pending = ITEMS.filter(i => i.status === 'pending');
+  const done = ITEMS.filter(i => i.status !== 'pending');
+  document.getElementById('page-date').textContent = t('pendingN', { n: pending.length });
+  let html = '';
+  if (!PLACES) html += '<div class="warn-box">' + esc(t('listsWarn')) + '</div>';
+  if (WANT_ID && !ITEMS.some(i => i.id.toUpperCase() === WANT_ID.toUpperCase())) {
+    html += '<div class="warn-box">' + esc(t('idNotFound', { id: WANT_ID })) + '</div>';
+  }
+  html += '<h2 class="sec-h">' + esc(t('pendingT')) + ' <span class="n">' + pending.length + '</span></h2>';
+  html += pending.length ? '<div class="list">' + pending.map(cardHtml).join('') + '</div>'
+    : '<div class="panel empty">' + esc(t('nonePending')) + '</div>';
+  html += '<h2 class="sec-h">' + esc(t('resolvedT', { d: CONFIG.resolvedDays })) + ' <span class="n">' + done.length + '</span></h2>';
+  html += done.length ? '<div class="list">' + done.map(cardHtml).join('') + '</div>'
+    : '<div class="panel empty">' + esc(t('noneResolved', { d: CONFIG.resolvedDays })) + '</div>';
+  c.innerHTML = html;
+  // devolve o que estava escolhido no "Trocar por…" (render recria o select)
+  c.querySelectorAll('select[data-draft]').forEach(s => {
+    const v = DRAFT[s.dataset.draft];
+    if (v && [...s.options].some(o => o.value === v)) s.value = v;
+  });
+  if (WANT_ID && !scrolledToWant) {
+    const el = [...c.querySelectorAll('[data-id]')].find(x => x.dataset.id.toUpperCase() === WANT_ID.toUpperCase());
+    if (el) { scrolledToWant = true; setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); }
+  }
+}
+
+// ---------------- ações ----------------
+function resultFlash(res, it, action, name) {
+  if (action === 'add') return { kind: 'ok', text: t(res.alreadyListed ? 'addedAlready' : 'addedOk', { name }) };
+  const target = (res.replacedWith && res.replacedWith.name) || '—';
+  let text = t('replacedOk', { typed: it.typed, name: target, n: res.rowsUpdated || 0 });
+  let kind = 'ok';
+  if (res.ledger) {
+    if (res.ledger.fixed) text += ' ' + t('ledgerFixed', { rows: res.ledger.rows, added: res.ledger.added ? t('ledgerAdded', { n: res.ledger.added }) : '' });
+    else {
+      // o motivo vem do backend como "SSD Tracking não corrigida: … — confira à mão" → fica só o meio
+      const why = String(res.ledger.reason || '').replace(/^SSD Tracking n[aã]o corrigida\s*:?\s*/i, '').replace(/\s*—\s*confira à mão\s*$/i, '');
+      kind = 'warn'; text += ' ' + t('ledgerNotFixed') + ' ' + why;
+    }
+  }
+  return { kind, text };
+}
+async function resolveItem(id, action, extra) {
+  if (BUSY[id]) return;
+  const it = (ITEMS || []).find(x => x.id === id);
+  if (!it) return;
+  BUSY[id] = true; delete FLASH[id];
+  render();
+  try {
+    const res = await postJson(Object.assign({ type: 'resolveSwapOther', id, action, actorUsername: currentUser.username }, extra));
+    if (!res || res.success !== true) throw new Error(errText(res));
+    console.log('[Swap Review] resolvido', id, action, res);
+    const f = resultFlash(res, it, action, extra.name || it.typed);
+    FLASH[id] = f;
+    document.getElementById('top-flash').innerHTML = '<div class="flash ' + f.kind + '">' + esc(f.text) + '</div>';
+    delete OPEN[id];
+    await loadOthers();
+    if (ITEMS === null) ITEMS = [];   // recarga falhou: não esconde a tela (o resultado já está no aviso)
+  } catch (e) {
+    console.error('[Swap Review] resolveSwapOther falhou', id, e);
+    FLASH[id] = { kind: 'err', text: e.message || String(e) };
+  } finally {
+    delete BUSY[id];
+    render();
+  }
+}
+
+function onClick(e) {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (act === 'retry') { loadAll(true); return; }
+  const card = b.closest('[data-id]');
+  if (!card) return;
+  const id = card.dataset.id;
+  if (act === 'open-add' || act === 'open-replace') {
+    OPEN[id] = act === 'open-add' ? 'add' : 'replace';
+    delete FLASH[id];
+    render();
+    const f = document.getElementById((OPEN[id] === 'add' ? 'add-' : 'rep-') + id);
+    if (f) f.focus();
+  } else if (act === 'cancel') {
+    delete OPEN[id]; delete FLASH[id];
+    render();
+  } else if (act === 'do-add') {
+    const inp = document.getElementById('add-' + id);
+    const name = (inp ? inp.value : '').trim();
+    if (name.length < 2) { FLASH[id] = { kind: 'err', text: t('nameShort') }; render(); return; }
+    resolveItem(id, 'add', { name });
+  } else if (act === 'do-replace') {
+    const sel = document.getElementById('rep-' + id);
+    const v = sel ? sel.value : '';
+    if (!v) { FLASH[id] = { kind: 'err', text: t('pickFirst') }; render(); return; }
+    resolveItem(id, 'replace', { replaceWith: v });
+  }
+}
+function onDraft(e) {
+  const k = e.target && e.target.dataset && e.target.dataset.draft;
+  if (k) DRAFT[k] = e.target.value;
+}
+
+// ---------------- idioma + início ----------------
+function applyI18n() {
+  document.documentElement.lang = currentLang === 'pt' ? 'pt-BR' : currentLang;
+  document.getElementById('page-title').textContent = t('title');
+  document.getElementById('page-sub').textContent = t('sub');
+  const lt = document.getElementById('loading-text'); if (lt) lt.textContent = t('loading');
+  document.title = t('title') + ' · LATAM · Aceolution';
+}
+function setLang(lang) {
+  currentLang = I18N[lang] ? lang : 'pt';
+  try { localStorage.setItem('latam.lang', currentLang); } catch (e) {}
+  document.querySelectorAll('.ac-lang-switch button, .lang-switch button').forEach(b => b.classList.toggle('active', b.dataset.lang === currentLang));
+  applyI18n();
+  if (ITEMS !== null || LOAD_ERR) render();
+}
+
+function startApp(user) {
+  currentUser = user;
+  injectTopbar({
+    region: 'LATAM · SWAPS',
+    user: user,
+    showBack: true,
+    showLangSwitch: true,
+    lang: currentLang,
+    onLangChange: (l) => setLang(l),
+    onRefresh: () => loadAll(true),
+  });
+  document.getElementById('app').style.display = '';
+  if (typeof setupThemeToggle === 'function') setupThemeToggle(user);
+  const c = document.getElementById('content');
+  c.addEventListener('click', onClick);
+  c.addEventListener('input', onDraft);
+  c.addEventListener('change', onDraft);
+  loadAll(false);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  applyI18n();
+  injectLogin({
+    title: t('title'),
+    sub: t('loginSub'),
+    lang: currentLang,
+    superAdminGate: 'fuss',   // o backend (getSwapOthers/resolveSwapOther) só aceita o super admin
+    onSuccess: startApp,
+  });
+});
+</script>
+
+<script src="/sv-shell.js?v=20261203v608"></script>
+</body>
+</html>

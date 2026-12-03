@@ -92,6 +92,9 @@ const CONFIG = {
   diskSwapSheet: 'Disk Swaps',               // v5.88: troca de disco na câmera (desligada na v6.02 — só histórico)
   diskHandoverSheet: 'Disk Handovers',       // v6.02: troca de disco ENTRE motoristas (disk-swap.html; auto-criada)
   vidSwapSheet: 'VID Swaps',                 // v6.02: carro (VID) muda de mão (vid-swap.html; auto-criada)
+  swapExtrasSheet: 'Swap Extras',            // v6.08: nomes "fora da lista" aprovados (pessoas/warehouses extras por país; auto-criada)
+  swapOthersSheet: 'Swap Others',            // v6.08: nomes digitados nas trocas esperando revisão (swap-review.html; auto-criada)
+  swapWarehouseCopySheet: 'Warehouses (cópia)', // v6.08: última cópia boa da lista de warehouses (só colunas públicas; auto-criada)
   workConfirmSheet: 'Work Confirmations',    // v5.89: motorista confirma dias/horas da quinzena (confirmar-horas.html; auto-criada)
   pausesSheet: 'Driver Pauses',              // v6.01: PAUSE/RESUME do app dos motoristas (auto-criada)
   opsLeadsSheet: 'Ops Leads',                // v6.01: lista do "ops lead de hoje" do check-in (auto-criada; o admin preenche)
@@ -338,7 +341,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.07',   // v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.08',   // v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -352,6 +355,7 @@ function doGet(e) {
                     'POST savePMONote', 'POST editPMONote', 'POST deletePMONote',
                     'POST submitArgentinaCash', 'POST submitDriverDocs', 'POST updateAuthUsers',
                     'POST requestAccess', 'POST getAccessRequests', 'POST resolveAccessRequest',
+                    'getSwapPlaces', 'POST getSwapOthers', 'POST resolveSwapOther',
                     'getOpsLeads', 'getShiftState', 'POST pauseShift', 'POST resumeShift',
                     'previewDailyReport', 'previewNaDailyReport', 'previewNaWeeklyReport',
                     'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'writeAceHours', 'POST writeAceHoursManual',
@@ -364,7 +368,8 @@ function doGet(e) {
                     'getClientMetrics', 'getClientMetricsBatch', 'getClientWeeks', 'getVidCounts', 'previewWeeklyReport',
                     'POST saveGlobalDriver', 'getHrGlobalStatus', 'POST getHrGlobal',
                     'POST getPlan2027', 'POST importPlan2027', 'POST geocodePlan2027', 'POST savePlan2027Geo',
-                    'POST savePlan2027Decision', 'POST savePlan2027Map', 'POST getPlan2027Map', 'POST deletePlan2027Map', 'POST updatePlan2027Map'],
+                    'POST savePlan2027Decision', 'POST savePlan2027Map', 'POST getPlan2027Map', 'POST deletePlan2027Map', 'POST updatePlan2027Map',
+                    'POST assignPlan2027Area', 'POST unassignPlan2027Area'],
         timestamp: new Date().toISOString(),
         diagnostic: stats,
       });
@@ -587,6 +592,10 @@ function doGet(e) {
     if (action === 'getShiftState') {
       return jsonResponse(getShiftState_(e.parameter.email));
     }
+    // v6.08: trocas (vid-swap/disk-swap) — warehouses do país + extras aprovados. PÚBLICO: sem contato da planilha.
+    if (action === 'getSwapPlaces') {
+      return jsonResponse(getSwapPlaces_(e.parameter.country || ''));
+    }
 
     // v5.14: lista de SSDs do driver (pro dropdown no check-in)
     if (action === 'getDriverSsds') {
@@ -746,6 +755,13 @@ function doPost(e) {
         return jsonResponse({ success: false, error: 'Permissão negada. Apenas o super admin pode ver/resolver solicitações de acesso.' });
       }
       return jsonResponse(data.type === 'getAccessRequests' ? getAccessRequests_(data) : resolveAccessRequest_(data));
+    }
+    // v6.08: nomes "fora da lista" das trocas (swap-review.html) — listar / adicionar à lista / trocar. Só super admin.
+    if (data.type === 'getSwapOthers' || data.type === 'resolveSwapOther') {
+      if (!isSuperAdminBackend_(data.actorUsername)) {
+        return jsonResponse({ success: false, error: 'Permissão negada. Apenas o super admin pode revisar os nomes das trocas.' });
+      }
+      return jsonResponse(data.type === 'getSwapOthers' ? getSwapOthers_(data) : resolveSwapOther_(data));
     }
 
     // v6.01: PAUSE / RESUME do app (aba própria "Driver Pauses" + e-mail pra turma dos relatórios)
@@ -8743,12 +8759,19 @@ function saveDiskHandover_(data) {
   const whenText = swapWhenText_(data);
   const loc = swapLoc_(data);
   const cell = accessReqCell_;   // texto digitado → sempre texto (sem fórmula)
+  // v6.08: nome digitado ("Outra pessoa", fora da lista) vira pendente pra revisão. Payload antigo (sem isOther) = igual a antes.
+  const isOther = swapIsOther_(data, other, 'person', country);
 
   const sh = getDiskHandoverSheet_(ss, true);
   sh.appendRow([now, cell(whenText), cell(giver.name), cell(giver.email), cell(taker.name), cell(taker.email), cell(country),
                 cell(codes.join(' ')), codes.length, cell(by), cell(notes), cell(String(data.clientTime || '').slice(0, 60)),
                 cell(loc), '', cell(sid)]);
   const rowNum = sh.getLastRow();
+  if (isOther) {
+    // colunas novas SÓ no fim (achadas pelo cabeçalho) — as 15 de sempre não mudam de lugar
+    try { swapWriteExtraCols_(sh, rowNum, 1, DISK_HANDOVER_HEADERS_, DISK_HANDOVER_EXTRA_HEADERS_, { 'Fora da lista': 'Sim' }); }
+    catch (err) { Logger.log('[Disk Handover] colunas novas falharam: ' + err); }
+  }
 
   // SSD Tracking: o disco passa pra quem recebeu.
   try {
@@ -8785,6 +8808,13 @@ function saveDiskHandover_(data) {
 
   const result = { success: true, message: 'Troca de disco registrada', row: rowNum, codes: codes,
                    giver: giver, taker: taker, emailed: mailStatus.indexOf('FALHOU') !== 0 };
+  // v6.08: nome fora da lista → pendente na "Swap Others" + e-mail pro admin. NUNCA derruba a troca (já gravada).
+  if (isOther) {
+    result.other = swapOtherAfterSave_(ss, {
+      kind: 'person', typed: other.name, country: country, source: 'diskHandover', mode: dir,
+      summary: codes.length + ' disco(s): ' + codes.join(', '), whenText: whenText, by: me, sid: sid, row: rowNum, at: now,
+    }, sh, rowNum, 1, DISK_HANDOVER_HEADERS_, DISK_HANDOVER_EXTRA_HEADERS_);
+  }
   if (sid) { try { cache.put('diskho_' + sid, JSON.stringify(result), 600); } catch (e) {} }
   return result;
 }
@@ -8923,6 +8953,11 @@ function saveVidSwap_(data) {
   const unit = countryKeyIsUs_(country) ? 'mi' : 'km';
   const cell = accessReqCell_;
   const typeLabel = { give: 'Entrega', take: 'Entrega', swap: 'Troca (os dois trocaram de carro)' }[mode];
+  // v6.08: com quem foi (motorista | warehouse) + nome digitado fora da lista. Payload antigo (sem esses
+  // campos) não escreve nada a mais — a linha fica exatamente igual a antes.
+  const ctype = data.counterpartType === 'warehouse' ? 'warehouse' : data.counterpartType === 'driver' ? 'driver' : '';
+  const whId = ctype === 'warehouse' ? accessReqLine_(data.warehouseId).slice(0, 60) : '';
+  const isOther = swapIsOther_(data, other, ctype === 'warehouse' ? 'warehouse' : 'person', country);
 
   // Fotos → Drive (falhou? seguem só no e-mail, o registro não pode se perder).
   const stamp = Utilities.formatDate(now, tz, 'yyyy-MM-dd_HH-mm');
@@ -8959,6 +8994,16 @@ function saveVidSwap_(data) {
       cell(notes), cell(by), cell(String(data.clientTime || '').slice(0, 60)), cell(loc), '', cell(sid)];
   });
   sh.getRange(firstRow, 1, rows.length, VID_SWAP_HEADERS_.length).setValues(rows);
+  if (ctype || whId || isOther) {
+    // colunas novas SÓ no fim (achadas pelo cabeçalho) — as 26 de sempre não mudam de lugar
+    try {
+      swapWriteExtraCols_(sh, firstRow, rows.length, VID_SWAP_HEADERS_, VID_SWAP_EXTRA_HEADERS_, {
+        'Com quem (tipo)': ctype === 'warehouse' ? 'Warehouse'
+          : ctype === 'driver' ? (!isOther && !String(other.email || '').trim() ? 'Pessoa (lista do time)' : 'Motorista') : '',
+        'ID da warehouse': cell(whId), 'Fora da lista': isOther ? 'Sim' : '',
+      });
+    } catch (err) { Logger.log('[VID Swap] colunas novas falharam: ' + err); }
+  }
 
   const recipients = vidSwapRecipients_(country);
   let mailStatus = '';
@@ -8976,6 +9021,14 @@ function saveVidSwap_(data) {
   const result = { success: true, message: 'VID swap registrado', rows: rows.length, firstRow: firstRow,
     cars: cars.map(function(c) { return { role: c.role, vid: c.vid, giver: c.giver, taker: c.taker, photoUrls: c.urls }; }),
     emailed: mailStatus.indexOf('FALHOU') !== 0 };
+  // v6.08: nome fora da lista → pendente na "Swap Others" + e-mail pro admin. NUNCA derruba a troca (já gravada).
+  if (isOther) {
+    result.other = swapOtherAfterSave_(ss, {
+      kind: ctype === 'warehouse' ? 'warehouse' : 'person', typed: other.name, country: country, source: 'vidSwap', mode: mode,
+      summary: cars.map(function(c) { return 'VID ' + c.vid + (c.role === 'out' ? ' (entregue)' : ' (recebido)'); }).join(' · '),
+      whenText: whenText, by: me, sid: sid, row: firstRow, at: now,
+    }, sh, firstRow, rows.length, VID_SWAP_HEADERS_, VID_SWAP_EXTRA_HEADERS_);
+  }
   if (sid) { try { cache.put('vidswap_' + sid, JSON.stringify(result), 600); } catch (e) {} }
   return result;
 }
@@ -9069,6 +9122,782 @@ function sendVidSwapEmail_(x, blobs) {
     inlineImages: inline,
     name: x.en ? 'SV · Fleet' : 'SV LATAM · Frota',
   });
+}
+
+// ================================================================
+// v6.08: TROCAS — "com quem foi" (motorista | warehouse) + "Outro" (fora da lista) com revisão
+// ================================================================
+/**
+ * vid-swap.html pergunta "Com quem foi?" (outro motorista | warehouse) antes da lista; disk-swap.html só
+ * lista motoristas. As listas mostram SÓ o país do motorista + os extras aprovados + "Outro" (nome digitado).
+ *
+ *  • GET getSwapPlaces&country=X (PÚBLICO) → warehouses do país + extras aprovados (aba "Swap Extras").
+ *    Warehouses vêm da "ACERTUS WH List" — planilha de TERCEIROS, só compartilhada pra leitura: aqui só
+ *    LEMOS, e só id/nome/cidade/estado/país/lat/lng saem (contato, telefone, e-mail e comentário NUNCA
+ *    saem daqui nem vão pro log). Cache de 6h + última cópia boa na aba "Warehouses (cópia)": se a
+ *    planilha deixar de abrir (mudou o compartilhamento), o app segue com a cópia.
+ *    Script Property WAREHOUSE_SHEET_ID troca a planilha sem reimplantar.
+ *  • vidSwap/diskHandover com isOther (nome digitado) → linha "pending" na aba "Swap Others" + e-mail
+ *    (EMAIL_CONFIG.recipients + Script Property SWAP_OTHER_NOTIFY, vírgulas) com link pro swap-review.html.
+ *    Falha aqui NUNCA derruba a troca (ela já está gravada). Payload antigo (sem isOther) grava igual a antes.
+ *  • swap-review.html (super admin) → POST getSwapOthers / resolveSwapOther {id, action, replaceWith}:
+ *      add     → entra na "Swap Extras" (sem repetir tipo+país+nome) e passa a aparecer na lista do país;
+ *      replace → reescreve o nome (e o e-mail, se for motorista) na linha original da VID Swaps / Disk
+ *                Handovers; na troca de disco corrige também a SSD Tracking QUANDO dá pra achar as linhas
+ *                com segurança (mesma hora + quem registrou + nome digitado + cada disco exatamente 1 vez).
+ *    NUNCA escreve na planilha da ACERTUS nem na HR. Linha manual na "Swap Extras" também vale
+ *    (Tipo = person | warehouse, País, Nome; ID pode ficar vazio; País vazio = aparece em todos).
+ * ▶ Depois de implantar: criar a Script Property WAREHOUSE_SHEET_ID (ID da "ACERTUS WH List") e rodar
+ *   testSwapWarehouses() no editor (confere se a conta consegue ler a lista).
+ */
+const SWAP_PLACES = {
+  whSheetId: '',             // ⚠ o ID da "ACERTUS WH List" fica SÓ na Script Property WAREHOUSE_SHEET_ID: o repo é público
+                             //   e a planilha (de terceiros, com contatos) abre pra qualquer um com o link
+  whSheetProp: 'WAREHOUSE_SHEET_ID',
+  whTab: 'Sheet1',
+  whCacheKey: 'swap_wh_v1',
+  whCacheSec: 21600,         // 6h (máximo do CacheService)
+  whFailCacheSec: 1800,      // planilha não abriu: segue com a cópia e só tenta de novo em 30 min
+  whDigestProp: 'SWAP_WH_DIGEST',
+  extrasCacheKey: 'swap_extras_v1',
+  extrasCacheSec: 600,
+  notifyProp: 'SWAP_OTHER_NOTIFY',
+  mailCountProp: 'SWAP_OTHER_MAIL_COUNT',
+  maxMailsPerDay: 60,
+  reviewUrl: 'https://latamace.com/swap-review.html',
+  listDays: 60,              // getSwapOthers: resolvidos dos últimos N dias (pendentes vêm todos)
+};
+const SWAP_EXTRAS_HEADERS_ = ['ID', 'Tipo', 'País', 'Nome', 'Adicionado em', 'Adicionado por', 'Origem'];
+const SWAP_OTHERS_HEADERS_ = ['ID', 'Criado em', 'Status', 'Tipo', 'Nome digitado', 'País', 'Origem', 'Modo', 'Resumo',
+  'Quando foi', 'Quem registrou', 'E-mail de quem registrou', 'ID do envio', 'Linha', 'Registrado em (troca)',
+  'Aviso por e-mail', 'Resolvido em', 'Resolvido por', 'Trocado por', 'Trocado por (e-mail/ID)', 'Observação'];
+const SWAP_WH_COPY_HEADERS_ = ['ID', 'Nome', 'Cidade', 'Estado', 'País', 'Lat', 'Lng'];
+// Colunas que a v6.08 acrescenta NO FIM das abas (achadas pelo cabeçalho; as de sempre não mudam de lugar).
+const VID_SWAP_EXTRA_HEADERS_ = ['Com quem (tipo)', 'ID da warehouse', 'Fora da lista', 'Revisão (Swap Others)'];
+const DISK_HANDOVER_EXTRA_HEADERS_ = ['Fora da lista', 'Revisão (Swap Others)'];
+const SWAP_OTHER_ID_RE_ = /^SO-\d{8}-[a-z0-9]{4,12}$/i;
+// O que aconteceu, pro e-mail: [verbo, preposição]
+const SWAP_MODE_PT_ = {
+  vidSwap: { give: ['entregou o carro', 'pra'], take: ['recebeu o carro', 'de'], swap: ['trocou de carro', 'com'] },
+  diskHandover: { out: ['entregou disco(s)', 'pra'], in: ['recebeu disco(s)', 'de'] },
+};
+
+// ---------- chaves ----------
+
+/** Cabeçalho → chave sem acento/caixa/pontuação ('País' → 'pais'). */
+function swapHeaderKey_(h) {
+  let s = String(h == null ? '' : h).toLowerCase();
+  try { s = s.normalize('NFD'); } catch (e) {}
+  return s.replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+/** País → chave ('Brasil' → 'brazil', 'USA'/'EUA' → 'united states', 'Canadá' → 'canada'). */
+function swapCountryKey_(c) {
+  const k = accessReqCountryKey_(c);
+  if (k && k !== 'canada' && isNaCountry_(c)) return 'united states';
+  return k;
+}
+
+/** Nome → chave de comparação (sem acento, caixa, espaços extras). */
+function swapNameKey_(s) {
+  let v = accessReqLine_(s).toLowerCase();
+  try { v = v.normalize('NFD'); } catch (e) {}
+  return v.replace(/[̀-ͯ]/g, '');
+}
+
+function swapNewId_(prefix, now) {
+  const day = Utilities.formatDate(now || new Date(), Session.getScriptTimeZone(), 'yyyyMMdd');
+  return prefix + '-' + day + '-' + Utilities.getUuid().replace(/[^a-f0-9]/gi, '').slice(0, 6).toLowerCase();
+}
+
+// ---------- abas próprias (Mastersheet), lidas pelo NOME das colunas ----------
+
+/** → { sheet, headers, col } (col = chave → índice 0-based) | null. write=true cria aba/cabeçalho que faltar. */
+function swapTab_(ss, name, headers, write) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    if (!write) return null;
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    Logger.log('[Swaps] aba "' + name + '" criada');
+  }
+  const lastCol = sheet.getLastColumn();
+  let head = lastCol ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h == null ? '' : h).trim(); }) : [];
+  if (write) {
+    const have = {};
+    head.forEach(function (h) { if (h) have[swapHeaderKey_(h)] = true; });
+    const add = headers.filter(function (h) { return !have[swapHeaderKey_(h)]; });
+    if (add.length) {
+      const need = head.length + add.length;
+      if (sheet.getMaxColumns() < need) sheet.insertColumnsAfter(sheet.getMaxColumns(), need - sheet.getMaxColumns());
+      sheet.getRange(1, head.length + 1, 1, add.length).setValues([add]).setFontWeight('bold');
+      head = head.concat(add);
+    }
+  }
+  const col = {};
+  head.forEach(function (h, i) { const k = swapHeaderKey_(h); if (k && col[k] == null) col[k] = i; });
+  return { sheet: sheet, headers: head, col: col };
+}
+
+/** Linhas da aba → [{ row, get(cabeçalho) }]. */
+function swapTabRows_(ctx) {
+  const last = ctx.sheet.getLastRow();
+  if (last < 2 || !ctx.headers.length) return [];
+  return ctx.sheet.getRange(2, 1, last - 1, ctx.headers.length).getValues().map(function (r, i) {
+    return { row: i + 2, get: function (h) { const c = ctx.col[swapHeaderKey_(h)]; return c == null ? '' : r[c]; } };
+  });
+}
+
+/** Acrescenta uma linha ({ 'Cabeçalho': valor }); cabeçalho que a aba não tem é ignorado. */
+function swapTabAppend_(ctx, values) {
+  const byKey = {};
+  Object.keys(values).forEach(function (h) { byKey[swapHeaderKey_(h)] = values[h]; });
+  ctx.sheet.appendRow(ctx.headers.map(function (h) {
+    const k = swapHeaderKey_(h);
+    return Object.prototype.hasOwnProperty.call(byKey, k) ? byKey[k] : '';
+  }));
+}
+
+/** Grava células da linha `row` ({ 'Cabeçalho': valor }). */
+function swapTabSet_(ctx, row, values) {
+  Object.keys(values).forEach(function (h) {
+    const c = ctx.col[swapHeaderKey_(h)];
+    if (c != null) ctx.sheet.getRange(row, c + 1).setValue(values[h]);
+  });
+}
+
+// ---------- colunas novas no fim da VID Swaps / Disk Handovers ----------
+
+/** chave do cabeçalho → nº da coluna (1-based). Cria no FIM da aba as colunas extras que faltam. */
+function swapExtraCols_(sh, base, extra) {
+  const lastCol = Math.max(sh.getLastColumn(), base.length);
+  const head = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  const col = {};
+  head.forEach(function (h, i) { const k = swapHeaderKey_(h); if (k && !col[k]) col[k] = i + 1; });
+  const add = extra.filter(function (h) { return !col[swapHeaderKey_(h)]; });
+  if (add.length) {
+    const start = lastCol + 1;   // depois de tudo (coluna manual de alguém fica antes das novas, nunca por cima)
+    const need = lastCol + add.length;
+    if (sh.getMaxColumns() < need) sh.insertColumnsAfter(sh.getMaxColumns(), need - sh.getMaxColumns());
+    sh.getRange(1, start, 1, add.length).setValues([add]).setFontWeight('bold');
+    add.forEach(function (h, i) { col[swapHeaderKey_(h)] = start + i; });
+    Logger.log('[Swaps] colunas novas no fim de "' + sh.getName() + '": ' + add.join(', '));
+  }
+  return col;
+}
+
+/** Grava { 'Cabeçalho extra': valor } nas linhas row..row+n-1 (uma coluna por vez — não encosta em mais nada). */
+function swapWriteExtraCols_(sh, row, n, base, extra, values) {
+  const col = swapExtraCols_(sh, base, extra);
+  Object.keys(values).forEach(function (h) {
+    const c = col[swapHeaderKey_(h)];
+    if (!c) return;
+    const vals = [];
+    for (let i = 0; i < n; i++) vals.push([values[h]]);
+    sh.getRange(row, c, n, 1).setValues(vals);
+  });
+  return col;
+}
+
+// ---------- "Outro" (nome digitado) na hora da troca ----------
+
+/** Payload marcou nome digitado (isOther), sem e-mail, e ele ainda não é um extra aprovado do país? */
+function swapIsOther_(data, other, kind, country) {
+  if (!data || data.isOther !== true || other.email || !other.name) return false;
+  try {
+    const hit = swapFindExtra_(kind, country, other.name);
+    if (hit) { Logger.log('[Swaps] nome digitado já é extra aprovado (' + hit.id + ') — não vira pendente'); return false; }
+  } catch (err) { Logger.log('[Swaps] extras ilegíveis — segue como pendente: ' + err); }
+  return true;
+}
+
+/**
+ * Troca JÁ gravada: registra o pendente + e-mail e marca a coluna "Revisão" da(s) linha(s).
+ * Nunca lança — devolve { pending:true, id, mailed } | { pending:false, error }.
+ */
+function swapOtherAfterSave_(ss, rec, sh, row, n, base, extra) {
+  const tag = rec.source === 'vidSwap' ? '[VID Swap]' : '[Disk Handover]';
+  let out;
+  try {
+    rec.typed = accessReqLine_(rec.typed).slice(0, 120);
+    rec.id = swapNewId_('SO', rec.at);
+    out = { pending: true, id: rec.id, mailed: swapRecordOther_(ss, rec) };
+  } catch (err) {
+    Logger.log(tag + ' ⚠ não consegui registrar o nome fora da lista: ' + err);
+    out = { pending: false, error: String(err && err.message || err) };
+  }
+  try {
+    swapWriteExtraCols_(sh, row, n, base, extra, {
+      'Revisão (Swap Others)': accessReqCell_(out.pending ? 'Pendente · ' + out.id : 'FALHOU registrar: ' + String(out.error).slice(0, 200)),
+    });
+  } catch (err) { Logger.log(tag + ' coluna Revisão falhou: ' + err); }
+  return out;
+}
+
+/** Linha "pending" na Swap Others + e-mail. Retorna true se o e-mail saiu (falha de e-mail não lança). */
+function swapRecordOther_(ss, rec) {
+  const cell = accessReqCell_;
+  const ctx = swapTab_(ss, CONFIG.swapOthersSheet, SWAP_OTHERS_HEADERS_, true);
+  swapTabAppend_(ctx, {
+    'ID': rec.id, 'Criado em': rec.at, 'Status': 'pending', 'Tipo': rec.kind, 'Nome digitado': cell(rec.typed),
+    'País': cell(rec.country), 'Origem': rec.source, 'Modo': rec.mode, 'Resumo': cell(rec.summary),
+    'Quando foi': cell(rec.whenText), 'Quem registrou': cell(rec.by.name), 'E-mail de quem registrou': cell(rec.by.email),
+    'ID do envio': cell(rec.sid), 'Linha': rec.row, 'Registrado em (troca)': rec.at,
+  });
+  Logger.log('[Swaps] pendente ' + rec.id + ' (' + rec.source + ' · ' + rec.kind + ')');
+  let mailed = false, status = '';
+  try {
+    mailed = sendSwapOtherEmail_(rec);
+    status = mailed ? 'Enviado ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM HH:mm')
+                    : 'Não enviado (sem destinatário ou limite do dia)';
+  } catch (err) {
+    status = 'FALHOU: ' + err;
+    Logger.log('[Swaps] ⚠ e-mail do pendente ' + rec.id + ' falhou: ' + err);
+  }
+  try {
+    const hit = swapTabRows_(ctx).filter(function (r) { return String(r.get('ID')).trim() === rec.id; })[0];
+    if (hit) swapTabSet_(ctx, hit.row, { 'Aviso por e-mail': cell(status) });
+  } catch (e) {}
+  return mailed;
+}
+
+function swapOtherNotifyTo_() { return swapRecipients_(EMAIL_CONFIG.recipients, SWAP_PLACES.notifyProp); }
+
+/** Conta 1 aviso do dia; false = já mandou maxMailsPerDay hoje (o pendente fica só na planilha). */
+function swapOtherMailBudget_() {
+  const props = PropertiesService.getScriptProperties();
+  const day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd');
+  let st = {};
+  try { st = JSON.parse(props.getProperty(SWAP_PLACES.mailCountProp) || '{}') || {}; } catch (e) { st = {}; }
+  const n = st.d === day ? (Number(st.n) || 0) : 0;
+  if (n >= SWAP_PLACES.maxMailsPerDay) return false;
+  props.setProperty(SWAP_PLACES.mailCountProp, JSON.stringify({ d: day, n: n + 1 }));
+  return true;
+}
+
+/** Aviso pro admin (PT): o que foi digitado, quem, qual troca, país + botão pro swap-review.html?id=. */
+function sendSwapOtherEmail_(rec) {
+  const to = swapOtherNotifyTo_();
+  if (!to) { Logger.log('[Swaps] ⚠ sem destinatário pro aviso de ' + rec.id); return false; }
+  if (!swapOtherMailBudget_()) {
+    Logger.log('[Swaps] ⚠ limite de ' + SWAP_PLACES.maxMailsPerDay + ' avisos/dia — ' + rec.id + ' ficou só na planilha');
+    return false;
+  }
+  const m = (SWAP_MODE_PT_[rec.source] || {})[rec.mode] || ['registrou uma troca', 'com'];
+  const kindPt = rec.kind === 'warehouse' ? 'Warehouse' : 'Pessoa';
+  const what = (rec.by.name || rec.by.email) + ' ' + m[0] + ' ' + m[1] + ' "' + rec.typed + '"';
+  const link = SWAP_PLACES.reviewUrl + '?id=' + encodeURIComponent(rec.id);
+  const rows = [
+    ['Digitado', '"' + rec.typed + '"'],
+    ['Tipo', kindPt + ' — não está na lista'],
+    ['O que aconteceu', (rec.source === 'vidSwap' ? 'Troca de VID' : 'Troca de disco') + ': ' + what],
+    ['Detalhes', rec.summary || '—'],
+    ['País', rec.country || '—'],
+    ['Quando foi', rec.whenText || '—'],
+    ['Quem registrou', (rec.by.name || '—') + (rec.by.email ? ' (' + rec.by.email + ')' : '')],
+    ['ID', rec.id],
+  ];
+  const table = '<table style="border-collapse:collapse;width:100%;font-size:14px;">' + rows.map(function (kv) {
+    return '<tr><td style="padding:6px 10px 6px 0;color:#4A5568;vertical-align:top;white-space:nowrap;border-bottom:1px solid #EDF2F7;">' +
+      escapeHtml_(kv[0]) + '</td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #EDF2F7;">' +
+      accessReqHtmlText_(kv[1]) + '</td></tr>';
+  }).join('') + '</table>';
+  const inner = '<p style="margin:0 0 12px;">Numa troca do app, o motorista digitou um nome que <b>não está na lista</b>. ' +
+    'Dá pra <b>adicionar à lista</b> (passa a aparecer pra todo mundo do país) ou <b>trocar</b> por um motorista/warehouse ' +
+    'que já existe — aí a troca é corrigida na planilha.</p>' + table +
+    accessReqMailButton_(link, 'Revisar: adicionar ou trocar') +
+    '<p style="margin:8px 0 0;color:#718096;font-size:12px;">Enviado automaticamente pelo app dos motoristas. Registro na aba "' +
+    escapeHtml_(CONFIG.swapOthersSheet) + '" da Mastersheet.</p>';
+  const text = 'Nome fora da lista numa troca\n\n' + rows.map(function (kv) { return kv[0] + ': ' + kv[1]; }).join('\n') +
+    '\n\nRevisar (adicionar à lista ou trocar): ' + link;
+  MailApp.sendEmail({
+    to: to,
+    subject: '[Trocas] Fora da lista: "' + rec.typed + '" · ' + kindPt + (rec.country ? ' · ' + rec.country : ''),
+    body: text,
+    htmlBody: accessReqMailShell_('Nome fora da lista numa troca', inner),
+    name: 'SV LATAM · Trocas',
+  });
+  return true;
+}
+
+// ---------- warehouses (planilha de terceiros — SÓ LEITURA) ----------
+
+function swapWarehouseSheetId_() {
+  let p = '';
+  try { p = String(PropertiesService.getScriptProperties().getProperty(SWAP_PLACES.whSheetProp) || '').trim(); } catch (e) {}
+  return p || SWAP_PLACES.whSheetId;
+}
+
+/**
+ * Valores crus da planilha → [{ id, name, city, state, country, lat, lng }] | null (cabeçalho não achado).
+ * O cabeçalho NÃO é a linha 1: é a linha com STORAGE_PARENT. Só as colunas públicas são lidas aqui.
+ * País: Canada quando Region é CANADA (ou o ID começa com CAN-); senão United States.
+ */
+function swapParseWarehouses_(values) {
+  if (!Array.isArray(values)) return null;
+  let h = -1, cId = -1;
+  for (let i = 0; i < Math.min(values.length, 40) && h < 0; i++) {
+    const r = values[i] || [];
+    for (let j = 0; j < r.length; j++) {
+      if (String(r[j] == null ? '' : r[j]).trim().toUpperCase() === 'STORAGE_PARENT') { h = i; cId = j; break; }
+    }
+  }
+  if (h < 0) return null;
+  const head = (values[h] || []).map(swapHeaderKey_);
+  const at = function (k) { return head.indexOf(k); };
+  const cRegion = at('region'), cCity = at('city'), cState = at('state'), cLat = at('latitude'), cLng = at('longitude');
+  const txt = function (r, c) { return c < 0 ? '' : accessReqLine_(r[c]).slice(0, 80); };
+  const num = function (r, c) {
+    if (c < 0 || r[c] === '' || r[c] == null) return null;
+    const n = Number(r[c]);
+    return isFinite(n) ? Math.round(n * 1e5) / 1e5 : null;
+  };
+  const out = [], seen = {};
+  for (let i = h + 1; i < values.length; i++) {
+    const r = values[i] || [];
+    const id = txt(r, cId);
+    const k = id.toUpperCase();
+    if (!id || k === 'STORAGE_PARENT' || seen[k]) continue;
+    seen[k] = true;
+    const city = txt(r, cCity), state = txt(r, cState);
+    const place = [city, state].filter(String).join(', ');
+    out.push({
+      id: id, name: place ? place + ' (' + id + ')' : id, city: city, state: state,
+      country: (/canada/i.test(txt(r, cRegion)) || /^CAN-/i.test(id)) ? 'Canada' : 'United States',
+      lat: num(r, cLat), lng: num(r, cLng),
+    });
+  }
+  out.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+  return out;
+}
+
+function swapPutWhCache_(cache, list, source, seconds) {
+  try {
+    const s = JSON.stringify({ list: list, source: source });
+    if (s.length < 95000) cache.put(SWAP_PLACES.whCacheKey, s, seconds);
+    else Logger.log('[Swap Places] lista de warehouses grande demais pro cache (' + s.length + 'B)');
+  } catch (e) { Logger.log('[Swap Places] cache falhou: ' + e); }
+}
+
+/**
+ * Lista de warehouses → { list, source: 'cache' | 'live' | 'last-good' | 'none' }.
+ * Planilha não abriu / formato mudou / veio vazia → última cópia boa (aba "Warehouses (cópia)").
+ */
+function getSwapWarehouses_(force) {
+  const cache = CacheService.getScriptCache();
+  if (!force) {
+    try {
+      const hit = cache.get(SWAP_PLACES.whCacheKey);
+      if (hit) { const p = JSON.parse(hit); if (p && Array.isArray(p.list)) return { list: p.list, source: p.source === 'live' ? 'cache' : p.source }; }
+    } catch (e) {}
+  }
+  let list = null, why = '';
+  try {
+    const whSheet = swapWarehouseSheetId_();
+    if (!whSheet) throw new Error('Script Property ' + SWAP_PLACES.whSheetProp + ' não configurada');
+    const wss = SpreadsheetApp.openById(whSheet);
+    const sh = wss.getSheetByName(SWAP_PLACES.whTab) || wss.getSheets()[0];
+    list = swapParseWarehouses_(sh.getDataRange().getValues());
+    if (!list) why = 'cabeçalho STORAGE_PARENT não encontrado';
+    else if (!list.length) { why = 'nenhuma warehouse na planilha'; list = null; }
+  } catch (err) {
+    why = String(err && err.message || err);
+  }
+  if (list) {
+    swapPutWhCache_(cache, list, 'live', SWAP_PLACES.whCacheSec);
+    try { swapSaveWarehouseCopy_(list); } catch (err) { Logger.log('[Swap Places] cópia das warehouses falhou: ' + err); }
+    return { list: list, source: 'live' };
+  }
+  Logger.log('[Swap Places] ⚠ lista de warehouses indisponível (' + why + ') — usando a última cópia');
+  let copy = [];
+  try { copy = swapReadWarehouseCopy_(); } catch (err) { Logger.log('[Swap Places] cópia ilegível: ' + err); }
+  const source = copy.length ? 'last-good' : 'none';
+  swapPutWhCache_(cache, copy, source, SWAP_PLACES.whFailCacheSec);
+  return { list: copy, source: source };
+}
+
+/** Última cópia boa (só colunas públicas) — regrava a aba só quando a lista muda. */
+function swapSaveWarehouseCopy_(list) {
+  const json = JSON.stringify(list);
+  const digest = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, json, Utilities.Charset.UTF_8));
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(SWAP_PLACES.whDigestProp) === digest) return false;
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const sh = ss.getSheetByName(CONFIG.swapWarehouseCopySheet) || ss.insertSheet(CONFIG.swapWarehouseCopySheet);
+  const cell = accessReqCell_;
+  const rows = [SWAP_WH_COPY_HEADERS_].concat(list.map(function (w) {
+    return [cell(w.id), cell(w.name), cell(w.city), cell(w.state), w.country, w.lat == null ? '' : w.lat, w.lng == null ? '' : w.lng];
+  }));
+  sh.clearContents();
+  if (sh.getMaxRows() < rows.length) sh.insertRowsAfter(sh.getMaxRows(), rows.length - sh.getMaxRows());
+  sh.getRange(1, 1, rows.length, SWAP_WH_COPY_HEADERS_.length).setValues(rows);
+  sh.getRange(1, 1, 1, SWAP_WH_COPY_HEADERS_.length).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  props.setProperty(SWAP_PLACES.whDigestProp, digest);
+  Logger.log('[Swap Places] cópia das warehouses atualizada: ' + list.length);
+  return true;
+}
+
+function swapReadWarehouseCopy_() {
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const sh = ss.getSheetByName(CONFIG.swapWarehouseCopySheet);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const n = function (v) { return v === '' || v == null || !isFinite(Number(v)) ? null : Number(v); };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, SWAP_WH_COPY_HEADERS_.length).getValues()
+    .filter(function (r) { return String(r[0] == null ? '' : r[0]).trim(); })
+    .map(function (r) {
+      const s = function (v) { return String(v == null ? '' : v).trim(); };
+      return { id: s(r[0]), name: s(r[1]) || s(r[0]), city: s(r[2]), state: s(r[3]), country: s(r[4]) || 'United States', lat: n(r[5]), lng: n(r[6]) };
+    });
+}
+
+// ---------- extras aprovados (aba "Swap Extras") ----------
+
+/** → [{ id, kind: 'person'|'warehouse', country, name }] (cache de 10 min; noCache=true lê a aba). */
+function readSwapExtras_(noCache) {
+  const cache = CacheService.getScriptCache();
+  if (!noCache) {
+    try { const hit = cache.get(SWAP_PLACES.extrasCacheKey); if (hit) return JSON.parse(hit); } catch (e) {}
+  }
+  const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+  const ctx = swapTab_(ss, CONFIG.swapExtrasSheet, SWAP_EXTRAS_HEADERS_, false);
+  const out = [];
+  if (ctx) swapTabRows_(ctx).forEach(function (r) {
+    const name = accessReqLine_(r.get('Nome')).slice(0, 120);
+    if (!name) return;
+    out.push({
+      id: accessReqLine_(r.get('ID')).slice(0, 40) || ('SX-L' + r.row),
+      kind: /ware|dep[oó]sito|almac|bodega/i.test(String(r.get('Tipo'))) ? 'warehouse' : 'person',
+      country: accessReqLine_(r.get('País')).slice(0, 60), name: name,
+    });
+  });
+  try { const s = JSON.stringify(out); if (s.length < 95000) cache.put(SWAP_PLACES.extrasCacheKey, s, SWAP_PLACES.extrasCacheSec); } catch (e) {}
+  return out;
+}
+
+/** Extra do mesmo tipo + nome no país (extra sem país vale pra todos). */
+function swapFindExtra_(kind, country, name, list) {
+  const ck = swapCountryKey_(country), nk = swapNameKey_(name);
+  if (!nk) return null;
+  return (list || readSwapExtras_(false)).filter(function (x) {
+    return x.kind === kind && swapNameKey_(x.name) === nk && (!x.country || !ck || swapCountryKey_(x.country) === ck);
+  })[0] || null;
+}
+
+// ---------- GET getSwapPlaces (PÚBLICO) ----------
+
+/** country vazio = todos os países (o swap-review.html usa assim). */
+function getSwapPlaces_(country) {
+  try {
+    const key = country ? swapCountryKey_(country) : '';
+    const inC = function (c) { return !key || swapCountryKey_(c) === key; };
+    const naKeys = [swapCountryKey_('United States'), swapCountryKey_('Canada')];
+    const wh = (!key || naKeys.indexOf(key) >= 0) ? getSwapWarehouses_(false) : { list: [], source: 'n/a' };
+    let extras = [];
+    try { extras = readSwapExtras_(false); } catch (err) { Logger.log('[Swap Places] extras falharam: ' + err); }
+    const pubX = function (x) { return { id: x.id, name: x.name, country: x.country }; };
+    const xIn = function (x) { return !x.country || inC(x.country); };
+    return {
+      success: true, country: String(country || ''), source: wh.source,
+      warehouses: wh.list.filter(function (w) { return inC(w.country); }).map(function (w) {
+        return { id: w.id, name: w.name, city: w.city, state: w.state, country: w.country, lat: w.lat, lng: w.lng };
+      }),
+      extras: {
+        people: extras.filter(function (x) { return x.kind === 'person' && xIn(x); }).map(pubX),
+        warehouses: extras.filter(function (x) { return x.kind === 'warehouse' && xIn(x); }).map(pubX),
+      },
+    };
+  } catch (err) {
+    Logger.log('[Swap Places] getSwapPlaces erro: ' + (err && err.stack || err));
+    return { success: false, error: 'erro no servidor — tente de novo mais tarde' };   // público: detalhe só no log
+  }
+}
+
+/** ▶ Rodar no editor depois de implantar: lê a planilha de warehouses AGORA e loga só as contagens. */
+function testSwapWarehouses() {
+  const r = getSwapWarehouses_(true);
+  const by = {};
+  r.list.forEach(function (w) { by[w.country] = (by[w.country] || 0) + 1; });
+  Logger.log('[Swap Places] fonte: ' + r.source + ' · ' + r.list.length + ' warehouse(s) · ' + JSON.stringify(by));
+  return { source: r.source, total: r.list.length, byCountry: by };
+}
+
+// ---------- revisão (swap-review.html — super admin, checado no doPost) ----------
+
+function swapOtherRows_(ctx) {
+  return swapTabRows_(ctx).map(function (r) {
+    const s = function (h) { const v = r.get(h); return String(v == null ? '' : v).trim(); };
+    const d = function (h) { return accessReqDate_(r.get(h)); };
+    const id = s('ID');
+    if (!id) return null;
+    return {
+      row: r.row, id: id, createdAt: d('Criado em'), status: s('Status').toLowerCase() || 'pending',
+      kind: /ware/i.test(s('Tipo')) ? 'warehouse' : 'person', typed: s('Nome digitado'), country: s('País'),
+      source: s('Origem'), mode: s('Modo'), summary: s('Resumo'), whenText: s('Quando foi'),
+      byName: s('Quem registrou'), byEmail: s('E-mail de quem registrou').toLowerCase(), sid: s('ID do envio'),
+      firstRow: Number(r.get('Linha')) || 0, swapAt: d('Registrado em (troca)'), mail: s('Aviso por e-mail'),
+      resolvedAt: d('Resolvido em'), resolvedBy: s('Resolvido por'), replacedWith: s('Trocado por'),
+      replacedKey: s('Trocado por (e-mail/ID)'), note: s('Observação'),
+    };
+  }).filter(Boolean);
+}
+
+function swapOtherPublic_(r) {
+  const iso = function (d) { return d ? d.toISOString() : ''; };
+  return {
+    id: r.id, createdAt: iso(r.createdAt), status: r.status, kind: r.kind, typed: r.typed, country: r.country,
+    source: r.source, mode: r.mode, summary: r.summary, whenText: r.whenText, byName: r.byName, byEmail: r.byEmail,
+    mail: r.mail, resolvedAt: iso(r.resolvedAt), resolvedBy: r.resolvedBy, replacedWith: r.replacedWith,
+    replacedKey: r.replacedKey, note: r.note,
+  };
+}
+
+/** POST getSwapOthers → { success, pending:N, items:[…] } — pendentes + resolvidos dos últimos 60 dias (+ o ?id= pedido). */
+function getSwapOthers_(data) {
+  try {
+    const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+    const ctx = swapTab_(ss, CONFIG.swapOthersSheet, SWAP_OTHERS_HEADERS_, false);
+    if (!ctx) return { success: true, pending: 0, items: [], configured: false };
+    const rows = swapOtherRows_(ctx);
+    const t = function (d) { return d ? d.getTime() : 0; };
+    const cutoff = Date.now() - SWAP_PLACES.listDays * 86400000;
+    const want = String((data && data.id) || '').trim().toUpperCase();
+    const list = rows.filter(function (r) {
+      return r.status === 'pending' || t(r.resolvedAt || r.createdAt) >= cutoff || (want && r.id.toUpperCase() === want);
+    }).sort(function (a, b) { return t(b.createdAt) - t(a.createdAt); });
+    return {
+      success: true,
+      pending: rows.filter(function (r) { return r.status === 'pending'; }).length,
+      items: list.map(swapOtherPublic_),
+    };
+  } catch (err) {
+    Logger.log('[Swaps] getSwapOthers erro: ' + (err && err.stack || err));
+    return { success: false, error: String(err && err.message || err) };
+  }
+}
+
+/**
+ * POST resolveSwapOther {id, action:'add'|'replace', replaceWith, name?, actorUsername}.
+ *   add     → aba Swap Extras (sem repetir) — `name` opcional corrige a grafia;
+ *   replace → replaceWith = e-mail/nome do motorista (ou ID/nome de um extra) | ID/nome da warehouse.
+ */
+function resolveSwapOther_(data) {
+  try {
+    data = data || {};
+    const action = String(data.action == null ? '' : data.action).trim().toLowerCase();
+    if (action !== 'add' && action !== 'replace') return { success: false, code: 'INVALID', error: 'ação inválida (add | replace)' };
+    const id = accessReqLine_(data.id);
+    if (!SWAP_OTHER_ID_RE_.test(id)) return { success: false, code: 'INVALID', error: 'id inválido' };
+    const actor = accessReqLine_(data.actorUsername || data.by).toLowerCase().slice(0, 60);
+    return accessReqWithLock_(function () {
+      const ss = SpreadsheetApp.openById(CONFIG.spreadsheetId);
+      const ctx = swapTab_(ss, CONFIG.swapOthersSheet, SWAP_OTHERS_HEADERS_, true);
+      const r = swapOtherRows_(ctx).filter(function (x) { return x.id.toUpperCase() === id.toUpperCase(); })[0];
+      if (!r) return { success: false, code: 'NOT_FOUND', error: 'não encontrado: ' + id };
+      if (r.status !== 'pending') return { success: false, code: 'ALREADY', error: id + ' já foi resolvido (' + r.status + ')' };
+      return action === 'add' ? swapResolveAdd_(ss, ctx, r, data, actor) : swapResolveReplace_(ss, ctx, r, data, actor);
+    });
+  } catch (err) {
+    Logger.log('[Swaps] resolveSwapOther erro: ' + (err && err.stack || err));
+    return { success: false, error: String(err && err.message || err) };
+  }
+}
+
+function swapResolveAdd_(ss, ctx, r, data, actor) {
+  const cell = accessReqCell_;
+  const name = accessReqLine_(data.name || r.typed).slice(0, 120);
+  if (name.length < 2) return { success: false, code: 'INVALID', error: 'nome curto demais' };
+  const dup = swapFindExtra_(r.kind, r.country, name, readSwapExtras_(true));
+  let extraId = dup ? dup.id : '';
+  if (!dup) {
+    const xctx = swapTab_(ss, CONFIG.swapExtrasSheet, SWAP_EXTRAS_HEADERS_, true);
+    extraId = swapNewId_('SX', new Date());
+    swapTabAppend_(xctx, {
+      'ID': extraId, 'Tipo': r.kind, 'País': cell(r.country), 'Nome': cell(name),
+      'Adicionado em': new Date(), 'Adicionado por': cell(actor), 'Origem': r.id,
+    });
+  }
+  try { CacheService.getScriptCache().remove(SWAP_PLACES.extrasCacheKey); } catch (e) {}
+  swapTabSet_(ctx, r.row, {
+    'Status': 'added', 'Resolvido em': new Date(), 'Resolvido por': cell(actor),
+    'Observação': cell(dup ? 'já estava na lista (' + dup.id + ')' : 'adicionado à lista (' + extraId + ')'),
+  });
+  let rowsMarked = 0;
+  try {
+    const src = swapLocateSourceRows_(ss, r);
+    if (!src.error) rowsMarked = swapMarkReview_(src, 'Adicionado à lista · ' + r.id);
+  } catch (err) { Logger.log('[Swaps] marcar a troca de ' + r.id + ' falhou: ' + err); }
+  Logger.log('[Swaps] ' + r.id + ' → lista (' + (dup ? 'já estava: ' + dup.id : extraId) + ') por ' + actor);
+  return { success: true, id: r.id, status: 'added', extraId: extraId, alreadyListed: !!dup, rowsMarked: rowsMarked };
+}
+
+function swapResolveReplace_(ss, ctx, r, data, actor) {
+  const cell = accessReqCell_;
+  const target = swapFindReplacement_(r.kind, data.replaceWith);
+  if (target.error) return { success: false, code: 'INVALID', error: target.error };
+  if (target.email && target.email === r.byEmail) return { success: false, code: 'INVALID', error: 'é a mesma pessoa que registrou a troca' };
+  const src = swapLocateSourceRows_(ss, r);
+  if (src.error) return { success: false, code: 'NOT_FOUND', error: src.error };
+
+  const H = src.headers;
+  src.rows.forEach(function (x) {
+    const nameCol = H.indexOf(x.side === 'giver' ? 'Quem entregou' : 'Quem recebeu') + 1;
+    const emailCol = H.indexOf(x.side === 'giver' ? 'E-mail (entregou)' : 'E-mail (recebeu)') + 1;
+    src.sheet.getRange(x.row, nameCol).setValue(cell(target.name));
+    src.sheet.getRange(x.row, emailCol).setValue(cell(target.email));
+    if (src.isVid && r.kind === 'warehouse') {
+      swapWriteExtraCols_(src.sheet, x.row, 1, VID_SWAP_HEADERS_, VID_SWAP_EXTRA_HEADERS_, { 'ID da warehouse': cell(target.id) });
+    }
+  });
+
+  // Troca de disco: SSD Tracking (o disco tem que ir pra/vir de quem é de verdade)
+  let ledger = null;
+  if (!src.isVid && r.kind === 'person') {
+    try { ledger = swapFixDiskLedger_(ss, src.rows[0], r, target); }
+    catch (err) { ledger = { fixed: false, reason: 'SSD Tracking não corrigida (erro: ' + err + ') — confira à mão' }; }
+  }
+  const note = 'trocado: "' + r.typed + '" → "' + target.name + '"' + (ledger ? ' · ' + (ledger.fixed
+    ? 'SSD Tracking corrigida (' + ledger.rows + ' linha(s)' + (ledger.added ? ' + ' + ledger.added + ' nova(s)' : '') + ')'
+    : ledger.reason) : '');
+  swapTabSet_(ctx, r.row, {
+    'Status': 'replaced', 'Resolvido em': new Date(), 'Resolvido por': cell(actor),
+    'Trocado por': cell(target.name), 'Trocado por (e-mail/ID)': cell(target.email || target.id), 'Observação': cell(note),
+  });
+  try { swapMarkReview_(src, 'Trocado · "' + r.typed + '" → "' + target.name + '" · ' + r.id); }
+  catch (err) { Logger.log('[Swaps] coluna Revisão de ' + r.id + ' falhou: ' + err); }
+  Logger.log('[Swaps] ' + r.id + ' trocado por ' + (target.email || target.id || target.name) + ' (' + src.rows.length + ' linha(s)) por ' + actor);
+  return { success: true, id: r.id, status: 'replaced', replacedWith: target, rowsUpdated: src.rows.length, ledger: ledger };
+}
+
+/** Motoristas pra trocar: a lista do getDrivers (cache de 30 min) ou a HR. */
+function swapDriversList_() {
+  try { const c = CacheService.getScriptCache().get('checkin_drivers_v3'); if (c) return JSON.parse(c); } catch (e) {}
+  return getActiveDrivers(true, true);
+}
+
+/** replaceWith → { name, email, id } | { error }. Pessoa: e-mail/nome do motorista ou extra; warehouse: ID/nome. */
+function swapFindReplacement_(kind, raw) {
+  const v = accessReqLine_(raw).slice(0, 160);
+  if (!v) return { error: 'escolha por quem trocar' };
+  const vk = swapNameKey_(v), vu = v.toUpperCase();
+  const extras = readSwapExtras_(true).filter(function (x) { return x.kind === kind; });
+  const extra = extras.filter(function (x) { return x.id.toUpperCase() === vu; })[0] ||
+                extras.filter(function (x) { return swapNameKey_(x.name) === vk; })[0];
+  if (kind === 'warehouse') {
+    const wh = getSwapWarehouses_(false).list;
+    const w = wh.filter(function (x) { return x.id.toUpperCase() === vu; })[0] || wh.filter(function (x) { return swapNameKey_(x.name) === vk; })[0];
+    if (w) return { name: w.name, email: '', id: w.id };
+    if (extra) return { name: extra.name, email: '', id: extra.id };
+    return { error: 'warehouse não encontrada: ' + v };
+  }
+  const drivers = swapDriversList_();
+  const d = /@/.test(v)
+    ? drivers.filter(function (x) { return String(x.email || '').trim().toLowerCase() === v.toLowerCase(); })[0]
+    : drivers.filter(function (x) { return swapNameKey_(x.name) === vk; })[0];
+  if (d) return { name: String(d.name || '').trim() || String(d.email).trim().toLowerCase(), email: String(d.email || '').trim().toLowerCase(), id: '' };
+  if (extra) return { name: extra.name, email: '', id: extra.id };
+  return { error: 'motorista não encontrado: ' + v };
+}
+
+/**
+ * Linha(s) originais do pendente: mesma "ID do envio" (sem ela: a linha gravada), mesma hora, mesmo
+ * "Registrado por" e o nome digitado ainda no lado sem e-mail. → { sheet, headers, isVid, rows:[{row, side, values}] } | { error }.
+ */
+function swapLocateSourceRows_(ss, r) {
+  const isVid = r.source === 'vidSwap';
+  const sh = isVid ? getVidSwapSheet_(ss, false) : getDiskHandoverSheet_(ss, false);
+  const tabName = isVid ? CONFIG.vidSwapSheet : CONFIG.diskHandoverSheet;
+  if (!sh || sh.getLastRow() < 2) return { error: 'a aba "' + tabName + '" está vazia ou não existe — nada foi alterado' };
+  const H = isVid ? VID_SWAP_HEADERS_ : DISK_HANDOVER_HEADERS_;
+  const ci = function (h) { return H.indexOf(h); };
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, H.length).getValues();
+  const typedK = swapNameKey_(r.typed);
+  const at = r.swapAt ? r.swapAt.getTime() : 0;
+  const rows = [];
+  vals.forEach(function (v, i) {
+    const row = i + 2;
+    const sidOk = r.sid ? String(v[ci('ID do envio')] || '').trim() === r.sid : (r.firstRow && row >= r.firstRow && row <= r.firstRow + 1);
+    if (!sidOk) return;
+    const ts = v[0] instanceof Date ? v[0].getTime() : 0;
+    if (at && ts && Math.abs(ts - at) > 5000) return;
+    if (String(v[ci('Registrado por')] || '').trim().toLowerCase() !== r.byEmail) return;
+    let side = '';
+    if (swapNameKey_(v[ci('Quem entregou')]) === typedK && !String(v[ci('E-mail (entregou)')] || '').trim()) side = 'giver';
+    else if (swapNameKey_(v[ci('Quem recebeu')]) === typedK && !String(v[ci('E-mail (recebeu)')] || '').trim()) side = 'taker';
+    if (side) rows.push({ row: row, side: side, values: v });
+  });
+  if (!rows.length) return { error: 'não achei a linha original em "' + tabName + '" (apagada ou editada à mão?) — nada foi alterado' };
+  return { sheet: sh, headers: H, isVid: isVid, rows: rows };
+}
+
+function swapMarkReview_(src, text) {
+  src.rows.forEach(function (x) {
+    swapWriteExtraCols_(src.sheet, x.row, 1, src.headers, src.isVid ? VID_SWAP_EXTRA_HEADERS_ : DISK_HANDOVER_EXTRA_HEADERS_,
+      { 'Revisão (Swap Others)': accessReqCell_(text) });
+  });
+  return src.rows.length;
+}
+
+/**
+ * Troca de disco com alguém de fora: a SSD Tracking só tem as linhas de quem registrou (o de fora não tinha
+ * e-mail). Trocou por um motorista → corrige "Outro motorista" nessas linhas e cria as do motorista (Pegou /
+ * Passou), com a MESMA hora — a máquina de estados (readDiskLedger_) ordena por hora, então o disco fica
+ * com quem é de verdade. Só mexe se achar exatamente 1 linha por disco (hora ±5s + quem registrou + status +
+ * nome digitado + sem e-mail); senão não toca em nada e devolve o motivo.
+ */
+function swapFixDiskLedger_(ss, src, r, target) {
+  const cell = accessReqCell_;
+  const H = DISK_HANDOVER_HEADERS_;
+  const v = src.values;
+  const at = v[0] instanceof Date ? v[0].getTime() : 0;
+  const by = String(v[H.indexOf('Registrado por')] || '').trim().toLowerCase();
+  const codes = String(v[H.indexOf('Discos')] || '').split(/\s+/).map(diskNorm_).filter(Boolean);
+  const otherWasTaker = src.side === 'taker';             // quem registrou ENTREGOU pro de fora
+  const wantSt = otherWasTaker ? 'give' : 'take';
+  const mirrorSt = otherWasTaker ? 'take' : 'give';
+  const byName = String(v[H.indexOf(otherWasTaker ? 'Quem entregou' : 'Quem recebeu')] || '').trim();
+  if (!at || !by || !codes.length) return { fixed: false, reason: 'SSD Tracking não corrigida: a linha da troca não tem hora/quem registrou/discos — confira à mão' };
+  const led = getDiskLedgerSheet_(ss, false);
+  if (!led || led.getLastRow() < 2) return { fixed: false, reason: 'SSD Tracking não corrigida: aba vazia — confira à mão' };
+  const vals = led.getRange(2, 1, led.getLastRow() - 1, 10).getValues();
+  const typedK = swapNameKey_(r.typed);
+  const hits = {}, mirrors = {};
+  vals.forEach(function (x, i) {
+    const ts = x[0] instanceof Date ? x[0].getTime() : 0;
+    if (!ts || Math.abs(ts - at) > 5000) return;
+    const code = diskNorm_(x[5]);
+    if (codes.indexOf(code) < 0) return;
+    const em = String(x[1] || '').trim().toLowerCase();
+    const st = diskStatusCode_(x[6]);
+    if (target.email && em === target.email && st === mirrorSt) { mirrors[code] = true; return; }
+    if (em !== by || st !== wantSt) return;
+    if (String(x[7] || '').trim() || swapNameKey_(x[8]) !== typedK) return;
+    (hits[code] = hits[code] || []).push({ row: i + 2, values: x });
+  });
+  const bad = codes.filter(function (c) { return !hits[c] || hits[c].length !== 1; });
+  if (bad.length) {
+    return { fixed: false, reason: 'SSD Tracking NÃO corrigida: não achei exatamente 1 linha de ' + bad.join(', ') + ' — confira à mão' };
+  }
+  codes.forEach(function (c) {
+    const h = hits[c][0];
+    led.getRange(h.row, 8).setValue(cell(target.email));
+    led.getRange(h.row, 9).setValue(cell(target.name));
+  });
+  let added = 0;
+  if (target.email) {
+    const add = codes.filter(function (c) { return !mirrors[c]; }).map(function (c) {
+      const x = hits[c][0].values;
+      return [x[0], cell(target.email), cell(target.name), cell(x[3]), '', cell(c), cell(DISK_STATUS_LABELS_[mirrorSt]),
+              cell(by), cell(String(x[2] || '').trim() || byName), cell(x[9])];
+    });
+    // appendRow é atômico: o formulário semanal/outra troca gravando ao mesmo tempo não sobrescreve a linha
+    add.forEach(function (row) { led.appendRow(row); });
+    added = add.length;
+  }
+  try { CacheService.getScriptCache().removeAll([by, target.email].filter(Boolean).map(function (e) { return 'checkin_ssds_' + e; })); } catch (e) {}
+  Logger.log('[Swaps] SSD Tracking: ' + codes.length + ' linha(s) corrigida(s), ' + added + ' nova(s) (' + r.id + ')');
+  return { fixed: true, rows: codes.length, added: added };
 }
 
 // ================================================================
@@ -16888,11 +17717,12 @@ function getHrGlobal_() {
 // "[LATAM] GSV New Hires 2027" —: o Lucas baixa .xlsx e sobe na página, que lê o
 // arquivo no navegador e manda pronto (importPlan2027).
 // Abas: Escopo (local × mês) · Vagas (1 linha por vaga) · Decisões (fica/sai por
-// motorista) · Mapas (KML/KMZ → GeoJSON numa pasta do Drive) · Importações (log).
+// motorista) · Mapas (KML/KMZ → GeoJSON numa pasta do Drive) · Importações (log) ·
+// Áreas Assignadas (área do My Maps → quem fica com ela; NÃO é a "Scope Assignments" da Mastersheet).
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.03';
+const P27_V_ = 'v6.08';   // v6.08: assign/unassignPlan2027Area
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -16903,6 +17733,7 @@ const PLAN2027 = {
   decisionsSheet: 'Decisões',
   mapsSheet: 'Mapas',
   importsSheet: 'Importações',
+  assignSheet: 'Áreas Assignadas',   // áreas do My Maps assignadas na página do plano (só aqui; nunca na Mastersheet)
 };
 const P27_MONTHS_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const P27_SCOPE_HEADERS_ = ['Key', 'Region', 'Country', 'Location', 'Scope Km'].concat(P27_MONTHS_)
@@ -16914,6 +17745,12 @@ const P27_DECISION_HEADERS_ = ['Driver Key', 'Driver Name', 'Country', 'Decision
 const P27_MAP_HEADERS_ = ['Uploaded At', 'Region', 'Label', 'Filename', 'File Id', 'Features', 'Uploaded By', 'Month From', 'Month To'];
 const P27_IMPORT_HEADERS_ = ['Imported At', 'Region', 'Countries', 'Source File', 'Locations', 'Slots', 'By'];
 const P27_DECISIONS_ = { keep: 1, release: 1, relocate: 1, undecided: 1, rehire: 1 };   // v5.97: rehire = chamar inativo de volta
+// Áreas assignadas: 1 linha por área (Area Key = chave que a página monta — collection_area_id do KML ou
+// centróide + nº de vértices; sem o fileId, pra valer de novo quando o mesmo mapa é subido outra vez).
+// Kind: active (motorista ativo) · recall (inativo recomendado pra chamar de volta) · other (nome digitado).
+const P27_ASSIGN_HEADERS_ = ['Area Key', 'Area Name', 'Folder', 'Map File Id', 'Map Label', 'Region', 'Lat', 'Lng', 'Location',
+  'Assignee', 'Assignee Key', 'Kind', 'Assigned At', 'Assigned By'];
+const P27_ASSIGN_KINDS_ = { active: 1, recall: 1, other: 1 };
 
 /** Roteia os POST *Plan2027 (despachado no doPost ANTES do ensureSheetsExist). */
 function plan2027Dispatch_(data) {
@@ -16928,6 +17765,8 @@ function plan2027Dispatch_(data) {
       case 'getPlan2027Map': return getPlan2027Map_(data);
       case 'deletePlan2027Map': return deletePlan2027Map_(data);
       case 'updatePlan2027Map': return updatePlan2027Map_(data);   // v5.98: troca período/nome de um mapa já salvo
+      case 'assignPlan2027Area': return assignPlan2027Area_(data);       // área do My Maps → pessoa (upsert)
+      case 'unassignPlan2027Area': return unassignPlan2027Area_(data);   // tira a assignação
     }
     return { success: false, version: P27_V_, error: 'tipo desconhecido: ' + data.type };
   } catch (err) {
@@ -17001,7 +17840,7 @@ function p27Folder_() {
 function p27Sheet_(ss, name, wanted) {
   let sh = ss.getSheetByName(name);
   if (!sh) {
-    const ours = [PLAN2027.scopeSheet, PLAN2027.slotsSheet, PLAN2027.decisionsSheet, PLAN2027.mapsSheet, PLAN2027.importsSheet];
+    const ours = [PLAN2027.scopeSheet, PLAN2027.slotsSheet, PLAN2027.decisionsSheet, PLAN2027.mapsSheet, PLAN2027.importsSheet, PLAN2027.assignSheet];
     const spare = ss.getSheets().filter(function (s) {
       return ours.indexOf(s.getName()) < 0 && s.getLastRow() === 0 && s.getLastColumn() === 0;
     })[0];
@@ -17073,6 +17912,7 @@ function getPlan2027_() {
   try { ss = plan2027Ss_(false); } catch (e) { if (e.code !== 'notConfigured') throw e; }
 
   const scope = [], slots = [], decisions = {}, maps = [], imports = [];
+  let assignments = [];
   if (ss) {
     const T = p27Sheet_(ss, PLAN2027.scopeSheet, P27_SCOPE_HEADERS_), c = T.col;
     p27Rows_(T).forEach(function (r) {
@@ -17126,6 +17966,8 @@ function getPlan2027_() {
         by: p27Str_(r[ii['by']]),
       });
     });
+    // áreas do My Maps assignadas (aba própria) — erro aqui não derruba o resto do plano
+    try { assignments = p27Assignments_(ss); } catch (e) { warnings.push('Áreas assignadas: ' + (e && e.message || e)); }
   }
 
   let drivers = [];
@@ -17137,6 +17979,7 @@ function getPlan2027_() {
   return {
     success: true, version: P27_V_, at: new Date().toISOString(), configured: !!ss,
     sheetUrl: ss ? ss.getUrl() : '', scope: scope, slots: slots, decisions: decisions, maps: maps, imports: imports,
+    assignments: assignments,   // sempre array: a página usa a presença do campo pra saber que o backend já assigna áreas
     drivers: drivers, fleet: fleet, warnings: warnings,
   };
 }
@@ -17518,6 +18361,112 @@ function deletePlan2027Map_(data) {
   } finally { lock.releaseLock(); }
 }
 
+// ---------- áreas do My Maps assignadas (só no Plano 2027) ----------
+// Na aba Mapa da página dá pra clicar nas áreas (polígonos) do My Maps e "ASSIGNAR ÁREA PARA:" um
+// motorista ativo, um inativo recomendado (chamar de volta) ou um nome digitado. Fica na aba
+// "Áreas Assignadas" da planilha do plano — NUNCA na "Scope Assignments" da Mastersheet (essa é do
+// country_scopes/ops-map). 1 linha por área; reassignar = troca a pessoa na mesma linha.
+
+/** Linhas da aba Áreas Assignadas → [{ key, name, folder, fileId, mapLabel, region, lat, lng, location, assignee, assigneeKey, kind, at, by }]. */
+function p27Assignments_(ss) {
+  const A = p27Sheet_(ss, PLAN2027.assignSheet, P27_ASSIGN_HEADERS_), c = A.col;
+  const out = [];
+  p27Rows_(A).forEach(function (r) {
+    const key = p27Str_(r[c['area key']]);
+    if (!key) return;
+    out.push({
+      key: key, name: p27Str_(r[c['area name']]), folder: p27Str_(r[c['folder']]),
+      fileId: p27Str_(r[c['map file id']]), mapLabel: p27Str_(r[c['map label']]), region: p27Str_(r[c['region']]).toUpperCase(),
+      lat: p27Num_(r[c['lat']]), lng: p27Num_(r[c['lng']]), location: p27Str_(r[c['location']]),
+      assignee: p27Str_(r[c['assignee']]), assigneeKey: p27Str_(r[c['assignee key']]), kind: p27Str_(r[c['kind']]) || 'other',
+      at: p27Iso_(r[c['assigned at']]), by: p27Str_(r[c['assigned by']]),
+    });
+  });
+  return out;
+}
+
+/**
+ * POST assignPlan2027Area — data: { items:[{ key, name, folder, fileId, mapLabel, region, lat, lng, location }],
+ *   assignee (nome), assigneeKey (chave/e-mail do motorista; vazio = nome digitado), kind: active|recall|other, by }.
+ * Upsert pela chave da área: área já assignada troca de pessoa.
+ */
+function assignPlan2027Area_(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length || items.length > 500) return { success: false, version: P27_V_, error: 'áreas inválidas (1–500 por vez)' };
+  const who = p27Str_(data.assignee).replace(/\s+/g, ' ');
+  if (!who || who.length > 120) return { success: false, version: P27_V_, error: 'nome de quem fica com a área é obrigatório (até 120 letras)' };
+  const kind = p27Str_(data.kind) || 'other';
+  if (!P27_ASSIGN_KINDS_[kind]) return { success: false, version: P27_V_, error: 'tipo inválido: ' + kind };
+  for (let k = 0; k < items.length; k++) {
+    const key = p27Str_(items[k] && items[k].key);
+    if (!key || key.length > 200) return { success: false, version: P27_V_, error: 'chave de área inválida' };
+  }
+  const by = p27Text_(data.by, 80);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = plan2027Ss_(true);
+    const A = p27Sheet_(ss, PLAN2027.assignSheet, P27_ASSIGN_HEADERS_), c = A.col;
+    const rows = p27Rows_(A);
+    const at = {};
+    rows.forEach(function (r, i) { const k = p27Str_(r[c['area key']]); if (k && at[k] == null) at[k] = i; });
+    const now = new Date(), touched = [];
+    items.forEach(function (it) {
+      const key = p27Str_(it.key);
+      const lat = p27Num_(it.lat), lng = p27Num_(it.lng);
+      const geo = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+      const row = p27Row_(A, {
+        'Area Key': hrgCell_(key), 'Area Name': p27Text_(it.name, 160), 'Folder': p27Text_(it.folder, 120),
+        'Map File Id': p27Text_(it.fileId, 120), 'Map Label': p27Text_(it.mapLabel, 120), 'Region': p27Text_(p27Str_(it.region).toUpperCase(), 10),
+        'Lat': geo ? Math.round(lat * 1e5) / 1e5 : '', 'Lng': geo ? Math.round(lng * 1e5) / 1e5 : '', 'Location': p27Text_(it.location, 200),
+        'Assignee': p27Text_(who, 120), 'Assignee Key': p27Text_(data.assigneeKey, 200), 'Kind': kind,
+        'Assigned At': now, 'Assigned By': by,
+      });
+      if (at[key] != null) rows[at[key]] = row;
+      else { at[key] = rows.length; rows.push(row); }
+      if (touched.indexOf(at[key]) < 0) touched.push(at[key]);
+    });
+    // poucas áreas → só as linhas tocadas; lote grande → corpo inteiro (igual às decisões)
+    if (touched.length <= 20) {
+      touched.forEach(function (i) {
+        hrgEnsureRows_(A.sheet, i + 2);
+        A.sheet.getRange(i + 2, 1, 1, A.headers.length).setValues([rows[i]]);
+      });
+    } else {
+      p27WriteBody_(A, rows);
+    }
+    return { success: true, version: P27_V_, at: now.toISOString(), saved: touched.length };
+  } finally { lock.releaseLock(); }
+}
+
+/** POST unassignPlan2027Area — data: { keys:[chave da área] }: apaga a linha. Chave que não está na aba = ignora. */
+function unassignPlan2027Area_(data) {
+  const keys = (Array.isArray(data.keys) ? data.keys : [data.key]).map(p27Str_).filter(Boolean);
+  if (!keys.length || keys.length > 500) return { success: false, version: P27_V_, error: 'chaves inválidas (1–500 por vez)' };
+  const want = {};
+  keys.forEach(function (k) { want[k] = true; });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    let ss;
+    try { ss = plan2027Ss_(false); } catch (e) {
+      if (e.code === 'notConfigured') return { success: true, version: P27_V_, removed: 0 };   // sem planilha = nada assignado
+      throw e;
+    }
+    const A = p27Sheet_(ss, PLAN2027.assignSheet, P27_ASSIGN_HEADERS_), c = A.col;
+    const rows = p27Rows_(A), keep = [], del = [];
+    rows.forEach(function (r, i) { if (want[p27Str_(r[c['area key']])]) del.push(i + 2); else keep.push(r); });
+    if (!del.length) return { success: true, version: P27_V_, removed: 0 };
+    // poucas → deleteRow de baixo pra cima; muitas (ou apagaria toda linha não congelada) → reescreve o corpo
+    if (del.length <= 20 && A.sheet.getMaxRows() - 1 > del.length) {
+      del.reverse().forEach(function (n) { A.sheet.deleteRow(n); });
+    } else {
+      p27WriteBody_(A, keep);
+    }
+    return { success: true, version: P27_V_, removed: del.length };
+  } finally { lock.releaseLock(); }
+}
+
 /**
  * Rodar UMA vez no editor depois do deploy da v5.94: cria a planilha + pasta dos mapas e
  * testa o geocoder (se o Google pedir autorização nova, é aqui que aparece).
@@ -17526,7 +18475,7 @@ function setupPlan2027() {
   const ss = plan2027Ss_(true);
   [[PLAN2027.scopeSheet, P27_SCOPE_HEADERS_], [PLAN2027.slotsSheet, P27_SLOT_HEADERS_],
    [PLAN2027.decisionsSheet, P27_DECISION_HEADERS_], [PLAN2027.mapsSheet, P27_MAP_HEADERS_],
-   [PLAN2027.importsSheet, P27_IMPORT_HEADERS_]].forEach(function (p) { p27Sheet_(ss, p[0], p[1]); });
+   [PLAN2027.importsSheet, P27_IMPORT_HEADERS_], [PLAN2027.assignSheet, P27_ASSIGN_HEADERS_]].forEach(function (p) { p27Sheet_(ss, p[0], p[1]); });
   const f = p27Folder_();
   try {
     const r = Maps.newGeocoder().setRegion('us').geocode('Huntsville, Alabama, United States');

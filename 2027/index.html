@@ -23,6 +23,10 @@
   (mês de/até; sem período = ano todo — v5.98) e o seletor "Ano todo / Jan…Dez" mostra só o que vale
   no mês; embaixo, a demanda mês a mês da planilha (país → locais; clicar no local acha no mapa —
   a forma do My Maps com o mesmo nome, se tiver; clicar no mês da tabela = escolher o mês no mapa).
+  Áreas do My Maps (polígonos): clicar seleciona (várias) → "ASSIGNAR ÁREA PARA:" motorista ativo, inativo
+  recomendado (chamar de volta) ou outro nome → a área fica verde e o local da planilha ligado a ela ganha ✓ com
+  o nome. Fica na aba "Áreas Assignadas" da planilha do plano (assign/unassignPlan2027Area) — só aqui, nunca na
+  "Scope Assignments" da Mastersheet (country_scopes/ops-map).
   Aba Financeiro: projeção 2027 a partir da MBR (Financial Reports/*.json, os mesmos snapshots do
   financial-report*.html) — receita = km do escopo × receita/km 2026, custo = motoristas-mês × custo
   por motorista-mês 2026 + estrutura. Só leitura; premissas ficam nas preferências do navegador.
@@ -231,6 +235,25 @@
   .place-row { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; padding: 3px 0; border-top: 1px solid var(--c-border); }
   .place-hint { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 600; }
   .leaflet-tooltip.p27tip { font-size: 12px; }
+  /* áreas do My Maps: clicar seleciona → "ASSIGNAR ÁREA PARA:" (verde = assignada, amarelo tracejado = selecionada) */
+  .area-panel { position: absolute; right: 10px; bottom: 22px; z-index: 650; width: 330px; max-width: calc(100% - 20px); max-height: calc(100% - 70px); overflow: auto; }
+  .area-panel .mbox { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  .ap-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ap-h b { font-size: 13px; }
+  .ap-list { display: flex; flex-direction: column; max-height: 150px; overflow: auto; font-size: 12px; }
+  .ap-list > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; border-top: 1px solid var(--c-border); }
+  .ap-list > div:first-child { border-top: 0; }
+  .ap-list .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ap-to { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; color: var(--c-text-muted); margin-top: 2px; }
+  .area-panel select.sel, .area-panel input[type="text"] { width: 100%; }
+  .area-panel input[type="text"] { border: 1px solid var(--c-border); background: var(--c-surface); border-radius: 8px; padding: 5px 9px; }
+  .ap-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ap-btns .btn.primary { flex: 1; justify-content: center; }
+  .asg-ok { color: var(--c-success); font-weight: 600; font-size: 12px; white-space: nowrap; }
+  .tbl td .asg-ok { margin-left: 6px; }
+  .map-wrap.assigning .map-side { display: none; }
+  .lg i.asg { background: #22C55E; border: 2px solid #15803D; border-radius: 3px; }
+  .lg i.asel { background: #FACC15; border: 2px dashed #0F172A; border-radius: 3px; }
   /* mês no mapa (ano todo / jan…dez) + período de cada mapa do My Maps */
   .mm-bar { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; padding: 0 16px 12px; font-size: 13px; }
   .mm-bar .seg button { padding: 4px 9px; }
@@ -329,6 +352,7 @@
     .map-side { display: none; }
     .map-card .map-wrap { height: 62vh; min-height: 360px; }
     .map-legend { bottom: 18px; max-width: calc(100% - 20px); }
+    .area-panel { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 58%; }
   }
 </style>
 </head>
@@ -369,6 +393,7 @@
           <div class="map-legend" id="map-legend"></div>
           <div class="map-empty" id="map-empty" hidden></div>
           <div class="place-hint" id="place-hint" hidden></div>
+          <div class="area-panel" id="area-panel" hidden></div>
         </div>
       </div>
       <div id="map-months"></div>
@@ -470,7 +495,7 @@ const I18N = {
     upDone: '“{l}” no mapa · {n} formas', upNoShapes: 'O arquivo não tem nenhuma forma (ponto, linha ou área).',
     mapEmptyT: 'Nenhum mapa do My Maps ainda', mapEmptyB: 'Suba o KML do My Maps de 2027 e as áreas aparecem aqui pra todo mundo. Os pontos azuis são os nossos motoristas.',
     mapsMoved: 'Os mapas do My Maps agora ficam na aba Mapa.', goMap: 'Ir pro Mapa',
-    mmTitle: 'Por mês (planilha)', mmSub: 'Motoristas que a Google pede em cada local, mês a mês. Clique no país pra abrir os locais e no local pra achar no mapa.',
+    mmTitle: 'Por mês (planilha)', mmSub: 'Motoristas que a Google pede em cada local, mês a mês. Clique no país pra abrir os locais e no local pra achar no mapa. ✓ = local com área do My Maps já assignada (e pra quem).',
     mmPeak: 'Pico: {n} motoristas em {m} · {dm} motoristas-mês', mmOpenAll: 'Abrir todos', mmCloseAll: 'Fechar todos', mmTotal: 'Total', mmLocs: '{n} locais',
     noGeoShort: 'Esse local não tem coordenada', radiusHint: 'Raio usado pra ligar cada motorista ao local 2027 mais perto',
     placeTitle: 'Locais sem coordenada', place: 'Posicionar', placing: 'Clique no mapa pra posicionar “{n}”', cancel: 'Cancelar',
@@ -539,6 +564,14 @@ const I18N = {
     docTitle: 'Plano 2027 · Street View', pageTitle: 'Plano 2027', langLabel: 'Idioma',
     libFail: 'Não carregou a biblioteca: {s}', kmzNoKml: 'O KMZ não tem nenhum .kml dentro.', kmlBad: 'KML inválido.',
     wNoMonths: '{s}: meses não encontrados no cabeçalho — usei as 12 colunas depois do km', wNoCountry: '{s} L{r}: sem país — {l}', wBadCountry: '{s} L{r}: país não reconhecido — {v}',
+    asSelN: '{n} área(s) selecionada(s)', asTo: 'ASSIGNAR ÁREA PARA:', asPick: '— escolha —', asActiveCc: 'Motoristas ativos · {c}',
+    asRecall: 'Recomendados (chamar de volta)', asNoRecall: 'Nenhum inativo recomendado nessa região', asOther: '➕ Outro nome', asOtherPh: 'Nome de quem vai ficar com a área',
+    asSave: 'Assignar', asRemove: 'Remover assignação ({n})', asRemoveQ: 'Remover mesmo? ({n})', asClear: 'Limpar', asClearT: 'Limpar a seleção (Esc)',
+    asAssignedTo: 'Assignada para {n}', asDone: '{n} área(s) assignada(s) para {p}', asRemoved: 'Assignação removida ({n} área(s))',
+    asNeedDeploy: 'Assignar áreas precisa da nova versão do Apps Script (Implantar → Gerenciar implantações → Editar → Nova versão) — até lá nada é salvo.',
+    asPickFirst: 'Escolha pra quem assignar.', asOtherEmpty: 'Digite o nome.', asHint: 'Clique nas áreas pra selecionar e assignar (Esc limpa).',
+    asUnnamed: 'Área sem nome', asMoreAreas: '+{n} área(s)', asRehired: 'já chamado de volta', asLocTip: '{n} área(s) assignada(s): {w}',
+    lgAssigned: 'Área assignada', lgSelected: 'Selecionada',
     sitActive: 'Ativo', sitInactive: 'Inativo', sitVacation: 'Férias', sitOffboarding: 'Offboarding',
   },
   es: {
@@ -594,7 +627,7 @@ const I18N = {
     upDone: '“{l}” en el mapa · {n} formas', upNoShapes: 'El archivo no tiene ninguna forma (punto, línea o área).',
     mapEmptyT: 'Todavía no hay mapas de My Maps', mapEmptyB: 'Sube el KML de My Maps de 2027 y las áreas aparecen aquí para todos. Los puntos azules son nuestros conductores.',
     mapsMoved: 'Los mapas de My Maps ahora están en la pestaña Mapa.', goMap: 'Ir al Mapa',
-    mmTitle: 'Por mes (planilla)', mmSub: 'Conductores que Google pide en cada lugar, mes a mes. Haz clic en el país para abrir los lugares y en el lugar para verlo en el mapa.',
+    mmTitle: 'Por mes (planilla)', mmSub: 'Conductores que Google pide en cada lugar, mes a mes. Haz clic en el país para abrir los lugares y en el lugar para verlo en el mapa. ✓ = lugar con área de My Maps ya asignada (y a quién).',
     mmPeak: 'Pico: {n} conductores en {m} · {dm} conductores-mes', mmOpenAll: 'Abrir todos', mmCloseAll: 'Cerrar todos', mmTotal: 'Total', mmLocs: '{n} lugares',
     noGeoShort: 'Este lugar no tiene coordenada', radiusHint: 'Radio usado para ligar cada conductor al lugar 2027 más cercano',
     placeTitle: 'Lugares sin coordenada', place: 'Ubicar', placing: 'Haz clic en el mapa para ubicar “{n}”', cancel: 'Cancelar',
@@ -663,6 +696,14 @@ const I18N = {
     docTitle: 'Plan 2027 · Street View', pageTitle: 'Plan 2027', langLabel: 'Idioma',
     libFail: 'No se pudo cargar la biblioteca: {s}', kmzNoKml: 'El KMZ no tiene ningún .kml adentro.', kmlBad: 'KML inválido.',
     wNoMonths: '{s}: no se encontraron los meses en el encabezado — usé las 12 columnas después del km', wNoCountry: '{s} fila {r}: sin país — {l}', wBadCountry: '{s} fila {r}: país no reconocido — {v}',
+    asSelN: '{n} área(s) seleccionada(s)', asTo: 'ASIGNAR ÁREA A:', asPick: '— elige —', asActiveCc: 'Conductores activos · {c}',
+    asRecall: 'Recomendados (llamar de vuelta)', asNoRecall: 'Ningún inactivo recomendado en esta región', asOther: '➕ Otro nombre', asOtherPh: 'Nombre de quien se queda con el área',
+    asSave: 'Asignar', asRemove: 'Quitar asignación ({n})', asRemoveQ: '¿Quitar? ({n})', asClear: 'Limpiar', asClearT: 'Limpiar la selección (Esc)',
+    asAssignedTo: 'Asignada a {n}', asDone: '{n} área(s) asignada(s) a {p}', asRemoved: 'Asignación quitada ({n} área(s))',
+    asNeedDeploy: 'Asignar áreas necesita la nueva versión del Apps Script (Implementar → Gestionar implementaciones → Editar → Nueva versión) — hasta entonces no se guarda nada.',
+    asPickFirst: 'Elige a quién asignar.', asOtherEmpty: 'Escribe el nombre.', asHint: 'Haz clic en las áreas para seleccionarlas y asignarlas (Esc limpia).',
+    asUnnamed: 'Área sin nombre', asMoreAreas: '+{n} área(s)', asRehired: 'ya llamado de vuelta', asLocTip: '{n} área(s) asignada(s): {w}',
+    lgAssigned: 'Área asignada', lgSelected: 'Seleccionada',
     sitActive: 'Activo', sitInactive: 'Inactivo', sitVacation: 'Vacaciones', sitOffboarding: 'Offboarding',
   },
   en: {
@@ -718,7 +759,7 @@ const I18N = {
     upDone: '“{l}” on the map · {n} shapes', upNoShapes: 'The file has no shapes (point, line or area).',
     mapEmptyT: 'No My Maps file yet', mapEmptyB: 'Upload the 2027 My Maps KML and the areas show up here for everyone. The blue dots are our drivers.',
     mapsMoved: 'My Maps files now live in the Map tab.', goMap: 'Go to Map',
-    mmTitle: 'By month (sheet)', mmSub: 'Drivers Google asks for at each location, month by month. Click a country to open its locations and a location to find it on the map.',
+    mmTitle: 'By month (sheet)', mmSub: 'Drivers Google asks for at each location, month by month. Click a country to open its locations and a location to find it on the map. ✓ = location with a My Maps area already assigned (and to whom).',
     mmPeak: 'Peak: {n} drivers in {m} · {dm} driver-months', mmOpenAll: 'Expand all', mmCloseAll: 'Collapse all', mmTotal: 'Total', mmLocs: '{n} locations',
     noGeoShort: 'This location has no coordinates', radiusHint: 'Radius used to link each driver to the nearest 2027 location',
     placeTitle: 'Locations without coordinates', place: 'Place', placing: 'Click the map to place “{n}”', cancel: 'Cancel',
@@ -787,6 +828,14 @@ const I18N = {
     docTitle: '2027 Plan · Street View', pageTitle: '2027 Plan', langLabel: 'Language',
     libFail: 'Could not load library: {s}', kmzNoKml: 'The KMZ has no .kml file inside.', kmlBad: 'Invalid KML.',
     wNoMonths: '{s}: months not found in the header — used the 12 columns after km', wNoCountry: '{s} row {r}: no country — {l}', wBadCountry: '{s} row {r}: unrecognized country — {v}',
+    asSelN: '{n} area(s) selected', asTo: 'ASSIGN AREA TO:', asPick: '— choose —', asActiveCc: 'Active drivers · {c}',
+    asRecall: 'Recommended (call back)', asNoRecall: 'No recommended inactive driver in this region', asOther: '➕ Other name', asOtherPh: 'Name of who takes the area',
+    asSave: 'Assign', asRemove: 'Remove assignment ({n})', asRemoveQ: 'Remove? ({n})', asClear: 'Clear', asClearT: 'Clear the selection (Esc)',
+    asAssignedTo: 'Assigned to {n}', asDone: '{n} area(s) assigned to {p}', asRemoved: 'Assignment removed ({n} area(s))',
+    asNeedDeploy: 'Assigning areas needs the new Apps Script version (Deploy → Manage deployments → Edit → New version) — nothing is saved until then.',
+    asPickFirst: 'Pick who gets the area.', asOtherEmpty: 'Type the name.', asHint: 'Click areas to select and assign them (Esc clears).',
+    asUnnamed: 'Unnamed area', asMoreAreas: '+{n} area(s)', asRehired: 'already called back', asLocTip: '{n} area(s) assigned: {w}',
+    lgAssigned: 'Assigned area', lgSelected: 'Selected',
     sitActive: 'Active', sitInactive: 'Inactive', sitVacation: 'Vacation', sitOffboarding: 'Offboarding',
   },
 };
@@ -1081,6 +1130,7 @@ function buildModel() {
   });
   const byDriver = {}; drivers.forEach(x => { byDriver[x.key] = x; });
   M = { scope, byKey, slots, drivers, byDriver, radius };
+  indexAssignments();   // áreas do My Maps assignadas → verde no mapa + ✓ no local da planilha
   return M;
 }
 
@@ -1512,7 +1562,10 @@ function renderMap() {
     MAP.map.createPane('p27ina').style.zIndex = 405;
     MAP.map.createPane('p27loc').style.zIndex = 415;
     MAP.map.createPane('p27ppl').style.zIndex = 425;
-    MAP.inaRenderer = L.canvas({ pane: 'p27ina', padding: 0.5 });
+    // SVG (não canvas): canvas num pane de cima engole o mouse das áreas do My Maps (canvas do pane 'kml'
+    // embaixo) — com "Inativos: Todos" ligado não dava pra clicar/assignar área nem ver o tooltip delas.
+    // O <svg> do Leaflet tem pointer-events none; só as bolinhas capturam o clique (testado no Leaflet 1.9.4).
+    MAP.inaRenderer = L.svg({ pane: 'p27ina', padding: 0.5 });
     MAP.layer = L.layerGroup().addTo(MAP.map);
     MAP.map.on('click', onMapClick);
   }
@@ -1583,6 +1636,8 @@ function renderMap() {
     if (want.indexOf(id) < 0 || (folderPeriods(id) && MAP.kmlMonth[id] !== mm)) { MAP.map.removeLayer(MAP.kml[id]); delete MAP.kml[id]; }
   });
   want.forEach(id => { if (!MAP.kml[id] && !MAP.loading[id] && !MAP.failed[id]) showKml(id); });
+  if (AREA.styledVer !== AREA.ver) restyleAreas();   // assignações mudaram (recarga do plano, outra pessoa assignou): repinta as já desenhadas
+  renderAreaPanel();
   drawFocus(MAP.focusKey);   // por cima dos pontos; some a forma se o mês escondeu ela
   MAP.pts = pts;
   renderMapLegend();
@@ -1634,6 +1689,7 @@ function renderMapLegend() {
     `<span class="lg-note">${esc(t('lgDemandHint'))}</span>`);
   // camadas do My Maps (pastas): quadrado = área, losango = ponto
   const fl = [];
+  let areasN = 0;
   mapsInFilter().forEach(m => {
     const gj = MAP.kml[m.fileId] && MAP.kmlData[m.fileId];
     if (!gj) return;
@@ -1644,12 +1700,21 @@ function renderMapLegend() {
       const isPt = !!(f.geometry && /Point/.test(f.geometry.type));
       if (!folders[k]) { folders[k] = { c: safeCol(p.fill || p.stroke || p.icon, mapColor(m.fileId)), n: 0, pts: 0 }; fl.push([k, folders[k]]); }
       folders[k].n++; if (isPt) folders[k].pts++;
+      if (isAreaGeom(f.geometry)) areasN++;
     });
   });
   if (fl.length) {
     rows.push(`<span class="lg-h">${esc(t('lgMyMaps'))}</span>`);
     fl.slice(0, 8).forEach(([k, f]) => rows.push(`<span class="lg"><i class="${f.pts === f.n ? 'dia' : ''}" style="background:${f.c};${f.pts === f.n ? '' : 'border-radius:3px'}"></i>${esc(k)} <span class="dim">${fmt(f.n)}</span></span>`));
     if (fl.length > 8) rows.push(`<span class="lg-note">${esc(t('lgMore', { n: fl.length - 8 }))}</span>`);
+    // áreas assignadas (verde) / selecionadas (amarelo) + como assignar
+    if (areasN) {
+      const reg = (P.country && regionOfCc(P.country)) || P.region;
+      const nA = Object.keys(AREA.asg).filter(k => reg === 'ALL' || !AREA.asg[k].region || AREA.asg[k].region === reg).length;
+      if (nA) rows.push(`<span class="lg"><i class="asg"></i>${esc(t('lgAssigned'))} <span class="dim">${fmt(nA)}</span></span>`);
+      if (AREA.sel.size) rows.push(`<span class="lg"><i class="asel"></i>${esc(t('lgSelected'))} <span class="dim">${fmt(AREA.sel.size)}</span></span>`);
+      rows.push(`<span class="lg-note">${esc(t('asHint'))}</span>`);
+    }
   }
   host.innerHTML = `<div class="mbox">${rows.join('')}</div>`;
 }
@@ -1689,19 +1754,18 @@ async function showKml(id) {
     MAP.kml[id] = L.geoJSON(MAP.kmlData[id], {
       pane: 'kml',
       filter: f => featOn(id, f),
-      style: f => {
-        const p = f.properties || {}, line = f.geometry && /Line/.test(f.geometry.type);
-        // áreas mais claras que antes (preenchimento ≤ 0,3) pra pessoas e vagas aparecerem por cima
-        return { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(line ? 5 : 3, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.85,
-          fillColor: p.fill || p.stroke || fb, fillOpacity: p.fo != null ? Math.max(0.06, Math.min(0.3, Number(p.fo) * 0.8)) : 0.16 };
-      },
+      style: f => kmlStyle(id, f, fb),
       // ponto do My Maps = losango (não confunde com motorista, que é bolinha)
       pointToLayer: (f, ll) => L.marker(ll, { pane: 'kml', keyboard: false,
         icon: L.divIcon({ className: 'kpt-wrap', html: `<i class="kpt" style="background:${safeCol((f.properties || {}).icon, fb)}"></i>`, iconSize: [12, 12], iconAnchor: [6, 6] }) }),
       onEachFeature: (f, layer) => {
-        const p = f.properties || {};
+        const p = f.properties || {}, area = areaOf(id, f);
         const extra = Object.keys(p.x || {}).slice(0, 4).map(k => `${esc(k)}: ${esc(p.x[k])}`).join('<br>');
-        layer.bindTooltip(() => `<b>${esc(p.name || '—')}</b>${p.folder ? `<br><span style="opacity:.75">${esc(p.folder)}</span>` : ''}${extra ? '<br>' + extra : ''}<br><span style="opacity:.6">${tipLabel()}</span>`, { className: 'p27tip', sticky: true });
+        // área assignada: "✓ Assignada para <nome>" no tooltip (função: lê a assignação da hora)
+        const asgLine = () => { const g = area && asgOf(area.key); return g ? `<br><b style="color:#15803D">✓ ${esc(t('asAssignedTo', { n: g.assignee }))}</b>` : ''; };
+        layer.bindTooltip(() => `<b>${esc(p.name || '—')}</b>${p.folder ? `<br><span style="opacity:.75">${esc(p.folder)}</span>` : ''}${extra ? '<br>' + extra : ''}${asgLine()}<br><span style="opacity:.6">${tipLabel()}</span>`, { className: 'p27tip', sticky: true });
+        // só polígono (área) é clicável pra assignar; ponto e linha não
+        if (area) layer.on('click', ev => { L.DomEvent.stopPropagation(ev); onAreaClick(id, f, ev); });
       },
     }).addTo(MAP.map);
   } catch (e) {
@@ -1773,6 +1837,294 @@ async function saveGeo(key, lat, lng) {
   catch (e) { Object.assign(l, prev); renderAll(); toast(t('saveErr', { e: e.message }), true); }
 }
 
+// ---------- mapa: áreas do My Maps → "ASSIGNAR ÁREA PARA:" (só no Plano 2027) ----------
+// "Área" = forma de polígono (Polygon / MultiPolygon / MultiGeometry com polígono) das camadas do My Maps:
+// é o recorte de escopo (no KML de escopo o "name" é o km e o nome de verdade vem na coluna
+// collection_area_name). Ponto (losango) e linha não são área — não dá pra assignar.
+// Chave estável da área: collection_area_id do KML quando tem; senão centróide (4 casas ≈ 11 m) + nº de
+// vértices. Sem o fileId de propósito: subir o mesmo mapa de novo (arquivo novo) mantém as assignações.
+// A mesma área em 2 mapas (ex.: 1º e 2º semestre) = mesma chave = mesma pessoa.
+// Gravado na aba "Áreas Assignadas" da planilha do plano (assign/unassignPlan2027Area); a página só
+// pinta de verde depois do success do backend — nunca finge que salvou.
+const ASG_STYLE = { color: '#15803D', weight: 2.5, opacity: 1, fillColor: '#22C55E', fillOpacity: 0.42, dashArray: null };
+const SEL_STYLE = { color: '#0F172A', weight: 3.5, opacity: 1, fillColor: '#FACC15', fillOpacity: 0.45, dashArray: '6 5' };
+const AREA = { sel: new Map(), info: new WeakMap(), asg: {}, byLoc: {}, ver: 0, styledVer: -1, busy: '', pick: '', other: '', confirmDel: false, old: false };
+const isAreaGeom = g => !!g && (/Polygon/.test(g.type) || (g.type === 'GeometryCollection' && (g.geometries || []).some(isAreaGeom)));
+/** Valor da coluna da tabela do My Maps (p.x) cujo nome casa com rx — ex.: collection_area_id. */
+function xCol(p, rx) {
+  const x = (p && p.x) || {}, k = Object.keys(x).find(c => rx.test(c));
+  return k ? String(x[k] == null ? '' : x[k]).trim() : '';
+}
+/** Anéis externos de todos os polígonos da geometria. */
+function polyRings(g, out) {
+  if (!g) return out;
+  if (g.type === 'Polygon') { if (g.coordinates && g.coordinates[0]) out.push(g.coordinates[0]); }
+  else if (g.type === 'MultiPolygon') (g.coordinates || []).forEach(p => { if (p && p[0]) out.push(p[0]); });
+  else if (g.type === 'GeometryCollection') (g.geometries || []).forEach(x => polyRings(x, out));
+  return out;
+}
+/** Centróide (cada anel pesa pela área; plano lng/lat, ok pra recorte de cidade) + nº de vértices. */
+function areaCentroid(g) {
+  let W = 0, X = 0, Y = 0, n = 0, sx = 0, sy = 0;
+  polyRings(g, []).forEach(r => {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const f = r[j][0] * r[i][1] - r[i][0] * r[j][1];
+      a += f; cx += (r[j][0] + r[i][0]) * f; cy += (r[j][1] + r[i][1]) * f;
+    }
+    n += r.length;
+    r.forEach(c => { sx += c[0]; sy += c[1]; });
+    if (Math.abs(a) > 1e-14) { const w = Math.abs(a); X += cx / (3 * a) * w; Y += cy / (3 * a) * w; W += w; }
+  });
+  if (!n) return null;
+  return W ? { lat: Y / W, lng: X / W, n } : { lat: sy / n, lng: sx / n, n };
+}
+/** Info da área (cacheada por forma): chave, nome, pasta, mapa, região, centróide. null = não é área. */
+function areaOf(id, f) {
+  if (!f || !isAreaGeom(f.geometry)) return null;
+  let a = AREA.info.get(f);
+  if (a) return a;
+  const c = areaCentroid(f.geometry);
+  if (!c || !isFinite(c.lat) || !isFinite(c.lng)) return null;
+  const p = f.properties || {}, meta = ((DATA && DATA.maps) || []).find(m => m.fileId === id) || {};
+  const caId = xCol(p, /^(collection[_ ]?)?area[_ ]?id$/i);
+  a = {
+    key: caId ? 'id:' + caId.slice(0, 120) : 'g:' + c.lat.toFixed(4) + ',' + c.lng.toFixed(4) + '/' + c.n,
+    name: xCol(p, /^(collection[_ ]?)?area[_ ]?name$/i) || String(p.name || '').trim(),
+    folder: String(p.folder || '').trim(), fileId: id, mapLabel: meta.label || '', region: meta.region || '',
+    lat: Math.round(c.lat * 1e5) / 1e5, lng: Math.round(c.lng * 1e5) / 1e5,
+  };
+  AREA.info.set(f, a);
+  return a;
+}
+const asgOf = key => (key && AREA.asg[key]) || null;
+const areaLabel = a => a.name || a.folder || t('asUnnamed');
+/** Estilo de uma forma do My Maps: cor do KML; área assignada = verde; selecionada = amarelo tracejado (borda verde se já assignada). */
+function kmlStyle(id, f, fb) {
+  const p = f.properties || {}, line = f.geometry && /Line/.test(f.geometry.type);
+  // áreas mais claras (preenchimento ≤ 0,3) pra pessoas e vagas aparecerem por cima
+  const s = { renderer: MAP.kmlRenderer, color: p.stroke || p.fill || fb, weight: Math.min(line ? 5 : 3, Math.max(1, Number(p.sw) || (line ? 3 : 1.5))), opacity: 0.85,
+    fillColor: p.fill || p.stroke || fb, fillOpacity: p.fo != null ? Math.max(0.06, Math.min(0.3, Number(p.fo) * 0.8)) : 0.16, dashArray: null };
+  const a = areaOf(id, f);
+  if (!a) return s;
+  const g = asgOf(a.key);
+  if (g) Object.assign(s, ASG_STYLE);
+  if (AREA.sel.has(a.key)) Object.assign(s, SEL_STYLE, g ? { color: ASG_STYLE.color } : {});
+  return s;
+}
+/** Repinta as áreas desenhadas (só as chaves pedidas, ou todas). */
+function restyleAreas(keys) {
+  const only = keys ? new Set(keys) : null;
+  Object.keys(MAP.kml).forEach(id => {
+    const fb = mapColor(id);
+    MAP.kml[id].eachLayer(ly => {
+      const a = ly.feature && areaOf(id, ly.feature);
+      if (!a || (only && !only.has(a.key)) || typeof ly.setStyle !== 'function') return;
+      const s = kmlStyle(id, ly.feature, fb);
+      delete s.renderer;
+      ly.setStyle(s);
+    });
+  });
+  if (!keys) AREA.styledVer = AREA.ver;
+}
+/** Nome do local da planilha × texto (nome da forma do My Maps): 5 igual · 4 cidade igual · 3 cidade contida · 2 nome contido. */
+function locNameScore(l, txt) {
+  const full = locNorm(l.location), n = locNorm(txt);
+  if (!full || !n) return 0;
+  const cities = String(l.location).split(',')[0].split('/').map(locNorm).filter(c => c.length >= 3);
+  if (n === full) return 5;
+  if (cities.indexOf(n) >= 0 || cities.indexOf(locNorm(String(txt).split(/[,/]/)[0])) >= 0) return 4;
+  if (cities.some(c => (' ' + n + ' ').indexOf(' ' + c + ' ') >= 0)) return 3;   // forma "Huntsville Norte" ↔ local "Huntsville, Alabama"
+  if (n.length >= 4 && cities.some(c => (' ' + c + ' ').indexOf(' ' + n + ' ') >= 0)) return 2;   // forma "Rosario" ↔ local "Rosario Centro"
+  return 0;
+}
+/** Local da planilha de uma área: o de mesmo nome (nome da área, senão a pasta; até 250 km) ou,
+ *  se nenhum nome bate, o local mais perto do centróide dentro do raio (o mesmo da aba Motoristas). */
+function areaLoc(a) {
+  if (!M || !a) return null;
+  const geo = isNum(a.lat) && isNum(a.lng);
+  const dist = l => (geo && l.hasGeo ? hav(a.lat, a.lng, l.lat, l.lng) : null);
+  for (const txt of [a.name, a.folder]) {
+    if (!txt) continue;
+    let best = null;
+    M.scope.forEach(l => {
+      const s = locNameScore(l, txt);
+      if (s < 2) return;
+      const d = dist(l);
+      if (d != null && d > 250) return;   // homônimo longe não vale
+      if (!best || s > best.s || (s === best.s && (d == null ? 1e9 : d) < (best.d == null ? 1e9 : best.d))) best = { l, s, d };
+    });
+    if (best) return best.l;
+  }
+  if (!geo) return null;
+  let near = null;
+  M.scope.forEach(l => { if (!l.hasGeo) return; const d = hav(a.lat, a.lng, l.lat, l.lng); if (d <= M.radius && (!near || d < near.d)) near = { l, d }; });
+  return near ? near.l : null;
+}
+/** DATA.assignments → AREA.asg (chave → linha) e AREA.byLoc (local da planilha → linhas, pro ✓). */
+function indexAssignments() {
+  const asg = {}, byLoc = {};
+  ((DATA && Array.isArray(DATA.assignments)) ? DATA.assignments : []).forEach(a => { if (a && a.key) asg[a.key] = a; });
+  Object.keys(asg).forEach(k => { const l = areaLoc(asg[k]); if (l) (byLoc[l.key] = byLoc[l.key] || []).push(asg[k]); });
+  AREA.asg = asg; AREA.byLoc = byLoc; AREA.ver++;
+}
+/** Backend no ar sem as assignações (getPlan2027 sem o campo). */
+const asgBackendOld = () => AREA.old || (!!DATA && !Array.isArray(DATA.assignments) && !!STATE.at && !STATE.loading);
+/** "✓ Ana, Bruno +1" (com quantas áreas cada um no title) — tabela mês a mês e aba Locais. */
+function asgCheck(list, onlyCount) {
+  if (!list || !list.length) return '';
+  const cnt = {};
+  list.forEach(a => { cnt[a.assignee] = (cnt[a.assignee] || 0) + 1; });
+  const names = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x] || x.localeCompare(y, LOCALE()));
+  const tip = t('asLocTip', { n: list.length, w: names.map(n => n + ' (' + cnt[n] + ')').join(', ') });
+  const txt = onlyCount ? fmt(list.length) : names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) : '');
+  return `<span class="asg-ok" title="${esc(tip)}">✓ ${esc(txt)}</span>`;
+}
+/** Clique numa área: liga/desliga a seleção (posicionando um local, o clique vale pro pino). */
+function onAreaClick(id, f, ev) {
+  if (MAP.placing) { onMapClick(ev); return; }
+  const a = areaOf(id, f);
+  if (!a) return;
+  if (AREA.sel.has(a.key)) AREA.sel.delete(a.key); else AREA.sel.set(a.key, a);
+  AREA.confirmDel = false;
+  restyleAreas([a.key]);
+  renderAreaPanel();
+  renderMapLegend();
+}
+function clearAreaSel() {
+  const keys = [...AREA.sel.keys()];
+  AREA.sel.clear(); AREA.confirmDel = false;
+  restyleAreas(keys);
+  renderAreaPanel();
+  renderMapLegend();
+}
+/** Quem dá pra escolher: ativos (país da área primeiro, depois mais perto) e recomendados pra chamar de volta (mais perto primeiro). */
+function areaCandidates(sel) {
+  const pts = sel.filter(a => isNum(a.lat) && isNum(a.lng));
+  const c = pts.length ? { lat: pts.reduce((s, a) => s + a.lat, 0) / pts.length, lng: pts.reduce((s, a) => s + a.lng, 0) / pts.length } : null;
+  const loc = sel.map(areaLoc).find(Boolean);
+  const cc = loc ? loc.cc : '', region = (loc && loc.region) || (sel[0] && sel[0].region) || '';
+  const inReg = d => !region || d.region === region;
+  const withDist = d => ({ d, dist: c && d.hasGeo ? hav(c.lat, c.lng, d.lat, d.lng) : null });
+  const byDist = (x, y) => ((x.dist == null ? 1e9 : x.dist) - (y.dist == null ? 1e9 : y.dist)) || String(x.d.name).localeCompare(String(y.d.name), LOCALE());
+  const act = M.drivers.filter(d => !d.wasInactive && inReg(d)).map(withDist).sort(byDist);
+  // recomendados = a sugestão "chamar de volta" da página (inativo bom, perto de vaga aberta) + quem já foi chamado de volta
+  const rec = M.drivers.filter(d => d.wasInactive && (d.sugg === 'recall' || d.decision === 'rehire') && inReg(d)).map(withDist).sort(byDist).slice(0, 80);
+  const groups = {};
+  act.forEach(o => { (groups[o.d.cc || ''] = groups[o.d.cc || ''] || []).push(o); });
+  const ccs = Object.keys(groups).sort((x, y) => (x === cc ? -1 : y === cc ? 1 : 0) || (!x ? 1 : !y ? -1 : 0) || ccName(x).localeCompare(ccName(y), LOCALE()));
+  return { groups, ccs, rec, cc };
+}
+function renderAreaPanel() {
+  const el = document.getElementById('area-panel');
+  if (!el) return;
+  const sel = [...AREA.sel.values()];
+  const wrap = el.closest('.map-wrap');
+  if (wrap) wrap.classList.toggle('assigning', sel.length > 0);
+  el.hidden = !sel.length || !M;
+  if (el.hidden) { el.innerHTML = ''; return; }
+  const assigned = sel.filter(a => asgOf(a.key));
+  const rows = sel.slice(0, 8).map(a => {
+    const g = asgOf(a.key), l = areaLoc(a);
+    const sub = [a.folder && a.folder !== a.name ? a.folder : '', l ? l.location : ''].filter(Boolean).join(' · ');
+    const tip = g ? [t('asAssignedTo', { n: g.assignee }), g.at ? timeLabel(g.at) : '', g.by ? t('by', { u: g.by }) : ''].filter(Boolean).join(' · ') : '';
+    return `<div><span class="nm" title="${esc(areaLabel(a) + (sub ? ' · ' + sub : ''))}">${esc(areaLabel(a))}${sub ? ` <span class="dim">· ${esc(sub)}</span>` : ''}</span>
+      ${g ? `<span class="asg-ok" title="${esc(tip)}">✓ ${esc(g.assignee)}</span>` : ''}</div>`;
+  }).join('') + (sel.length > 8 ? `<div><span class="dim">${esc(t('asMoreAreas', { n: sel.length - 8 }))}</span></div>` : '');
+  const { groups, ccs, rec } = areaCandidates(sel);
+  const km = o => (o.dist != null ? ' — ' + t('km', { d: fmt(o.dist) }) : '');
+  const opt = (v, label) => `<option value="${esc(v)}" ${AREA.pick === v ? 'selected' : ''}>${esc(label)}</option>`;
+  const actHtml = ccs.map(cc => `<optgroup label="${esc(t('asActiveCc', { c: cc ? ccName(cc) : t('noCountry') }))}">${groups[cc].map(o =>
+    opt('a:' + o.d.key, o.d.name + km(o) + (decOf(o.d) === 'release' ? ' · ' + t('dRelease') : ''))).join('')}</optgroup>`).join('');
+  const recHtml = `<optgroup label="${esc(t('asRecall'))}">${rec.length ? rec.map(o =>
+    opt('r:' + o.d.key, o.d.name + km(o) + (o.d.decision === 'rehire' ? ' · ' + t('asRehired') : ''))).join('') : `<option disabled>${esc(t('asNoRecall'))}</option>`}</optgroup>`;
+  const busy = !!AREA.busy;
+  el.innerHTML = `<div class="mbox">
+    <div class="ap-h"><b>${esc(t('asSelN', { n: fmt(sel.length) }))}</b>
+      <button class="btn sm" type="button" data-act="asClear" title="${esc(t('asClearT'))}">${esc(t('asClear'))} ✕</button></div>
+    <div class="ap-list">${rows}</div>
+    <label class="ap-to" for="as-pick">${esc(t('asTo'))}</label>
+    <select class="sel" id="as-pick" data-act="asPick" ${busy ? 'disabled' : ''}><option value="">${esc(t('asPick'))}</option>${actHtml}${recHtml}${opt('__other', t('asOther'))}</select>
+    <input type="text" id="as-other" data-act="asOther" maxlength="120" placeholder="${esc(t('asOtherPh'))}" value="${esc(AREA.other)}" ${AREA.pick === '__other' ? '' : 'hidden'} ${busy ? 'disabled' : ''}>
+    <div class="ap-btns"><button class="btn primary sm" type="button" data-act="asSave" ${busy ? 'disabled' : ''}>${esc(AREA.busy === 'save' ? t('saving') : t('asSave'))}</button>
+      ${assigned.length ? `<button class="btn danger sm" type="button" data-act="asDel" ${busy ? 'disabled' : ''}>${esc(AREA.busy === 'del' ? t('saving') : AREA.confirmDel ? t('asRemoveQ', { n: assigned.length }) : t('asRemove', { n: assigned.length }))}</button>` : ''}</div>
+    ${asgBackendOld() ? `<p class="per-note">⚠ ${esc(t('asNeedDeploy'))}</p>` : ''}
+  </div>`;
+}
+/** Pessoa escolhida no seletor → { name, key, kind } ou { error }. */
+function pickedPerson() {
+  const v = AREA.pick;
+  if (v === '__other') {
+    const n = String(AREA.other || '').replace(/\s+/g, ' ').trim();
+    return n ? { name: n.slice(0, 120), key: '', kind: 'other' } : { error: t('asOtherEmpty') };
+  }
+  const d = v && M && M.byDriver[v.slice(2)];
+  if (!d) return { error: t('asPickFirst') };
+  return { name: d.name, key: d.key, kind: v[0] === 'r' ? 'recall' : 'active' };
+}
+/** Erro de backend sem a função nova: tipo desconhecido no despacho do plano, ou resposta sem versão (call → needDeploy). */
+const asgOldErr = e => !!(e && (e.needDeploy || /tipo desconhecido|unknown type/i.test(e.message || '')));
+async function saveAreaAssign() {
+  if (AREA.busy || !AREA.sel.size) return;
+  const who = pickedPerson();
+  if (who.error) { toast(who.error, true); return; }
+  const sel = [...AREA.sel.values()];
+  const items = sel.map(a => { const l = areaLoc(a); return { key: a.key, name: a.name, folder: a.folder, fileId: a.fileId, mapLabel: a.mapLabel, region: a.region, lat: a.lat, lng: a.lng, location: l ? l.location : '' }; });
+  AREA.busy = 'save'; renderAreaPanel();
+  try {
+    const r = await call({ type: 'assignPlan2027Area', items, assignee: who.name, assigneeKey: who.key, kind: who.kind, by: USER && USER.username });
+    if (!r || r.success !== true) throw new Error((r && r.error) || t('error'));
+    const by = (USER && USER.username) || '', at = r.at || new Date().toISOString(), keys = items.map(i => i.key);
+    DATA.assignments = (Array.isArray(DATA.assignments) ? DATA.assignments : []).filter(x => keys.indexOf(x.key) < 0)
+      .concat(items.map(i => Object.assign({}, i, { assignee: who.name, assigneeKey: who.key, kind: who.kind, at, by })));
+    AREA.old = false;
+    AREA.sel.clear(); AREA.pick = ''; AREA.other = ''; AREA.confirmDel = false;
+    indexAssignments(); saveCache();
+    restyleAreas(keys);
+    console.log('[Plano 2027 Áreas] ' + keys.length + ' área(s) assignada(s) (' + who.kind + ')');
+    toast(t('asDone', { n: fmt(keys.length), p: who.name }));
+  } catch (e) {
+    const old = asgOldErr(e);
+    if (old) AREA.old = true;
+    console.warn('[Plano 2027 Áreas] assignar', e);
+    toast(t('saveErr', { e: old ? t('asNeedDeploy') : e.message }), true);
+  } finally {
+    AREA.busy = '';
+    renderAreaPanel(); renderMapLegend(); renderMonths();
+  }
+}
+async function removeAreaAssign() {
+  const keys = [...AREA.sel.keys()].filter(k => asgOf(k));
+  if (AREA.busy || !keys.length) return;
+  if (!AREA.confirmDel) {   // 2 cliques, igual a remover mapa
+    AREA.confirmDel = true; renderAreaPanel();
+    clearTimeout(AREA.ct); AREA.ct = setTimeout(() => { AREA.confirmDel = false; renderAreaPanel(); }, 4000);
+    return;
+  }
+  clearTimeout(AREA.ct);
+  AREA.confirmDel = false; AREA.busy = 'del'; renderAreaPanel();
+  try {
+    const r = await call({ type: 'unassignPlan2027Area', keys, by: USER && USER.username });
+    if (!r || r.success !== true) throw new Error((r && r.error) || t('error'));
+    DATA.assignments = (Array.isArray(DATA.assignments) ? DATA.assignments : []).filter(x => keys.indexOf(x.key) < 0);
+    AREA.old = false;
+    const all = [...AREA.sel.keys()];
+    AREA.sel.clear();
+    indexAssignments(); saveCache();
+    restyleAreas(all);
+    console.log('[Plano 2027 Áreas] assignação removida de ' + keys.length + ' área(s)');
+    toast(t('asRemoved', { n: fmt(keys.length) }));
+  } catch (e) {
+    const old = asgOldErr(e);
+    if (old) AREA.old = true;
+    console.warn('[Plano 2027 Áreas] remover', e);
+    toast(t('saveErr', { e: old ? t('asNeedDeploy') : e.message }), true);
+  } finally {
+    AREA.busy = '';
+    renderAreaPanel(); renderMapLegend(); renderMonths();
+  }
+}
+
 // ---------- mapa: demanda mês a mês da planilha (embaixo do mapa) ----------
 function renderMonths() {
   const el = document.getElementById('map-months');
@@ -1797,10 +2149,12 @@ function renderMonths() {
   ccs.forEach(cc => {
     const L = locs.filter(l => l.cc === cc).sort((a, b) => b.peak - a.peak || a.location.localeCompare(b.location));
     const n = monthlyNeed(L), open = isOpen(cc);
-    body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}<span class="sub" style="font-weight:400;padding-left:16px">${esc(t('mmLocs', { n: L.length }))}</span></td>
+    // ✓ = áreas do My Maps assignadas ligadas aos locais (no país: quantas; no local: pra quem)
+    const ccAsg = [].concat(...L.map(l => AREA.byLoc[l.key] || []));
+    body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}${asgCheck(ccAsg, true)}<span class="sub" style="font-weight:400;padding-left:16px">${esc(t('mmLocs', { n: L.length }))}</span></td>
       <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
     if (open) L.forEach(l => {
-      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''} ${mm && !l.m[mm - 1] ? 'm0' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}</td>
+      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''} ${mm && !l.m[mm - 1] ? 'm0' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}${asgCheck(AREA.byLoc[l.key])}</td>
         <td class="r">${fmt(l.km)}</td>${l.m.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
     });
   });
@@ -1817,18 +2171,8 @@ function renderMonths() {
 /** Formas do My Maps visíveis agora com o nome do local da planilha: sem acento/caixa, cidade antes da
  *  vírgula (cada uma, se for "Cody/Worland"), igual ou contida. Homônimo longe do pino (>250 km) não vale. */
 function kmlMatches(l) {
-  const full = locNorm(l.location);
-  const cities = String(l.location).split(',')[0].split('/').map(locNorm).filter(c => c.length >= 3);
-  if (!full) return [];
-  const score = txt => {
-    const n = locNorm(txt);
-    if (!n) return 0;
-    if (n === full) return 5;
-    if (cities.indexOf(n) >= 0 || cities.indexOf(locNorm(String(txt).split(/[,/]/)[0])) >= 0) return 4;
-    if (cities.some(c => (' ' + n + ' ').indexOf(' ' + c + ' ') >= 0)) return 3;   // forma "Huntsville Norte" ↔ local "Huntsville, Alabama"
-    if (n.length >= 4 && cities.some(c => (' ' + c + ' ').indexOf(' ' + n + ' ') >= 0)) return 2;   // forma "Rosario" ↔ local "Rosario Centro"
-    return 0;
-  };
+  if (!locNorm(l.location)) return [];
+  const score = txt => locNameScore(l, txt);   // mesma regra que liga área assignada ↔ local (✓ na tabela)
   const hits = [];
   Object.keys(MAP.kml).forEach(id => MAP.kml[id].eachLayer(ly => {
     const p = (ly.feature && ly.feature.properties) || {};
@@ -2065,7 +2409,7 @@ function renderLocations() {
       <th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cSlots'))}<span class="sub">${esc(t('cSlotsSub'))}</span></th><th class="r">${esc(t('covered'))}</th><th class="r">${esc(t('gap'))}</th><th>${esc(t('cStatus'))}</th>
     </tr></thead><tbody>
     ${rows.map(l => `<tr class="click" data-act="openLoc" data-key="${esc(l.key)}">
-      <td><b>${esc(l.location)}</b><span class="sub">${esc(ccName(l.cc))}${l.hasGeo ? '' : ' · ⚠ ' + esc(t('sgNogeo'))}</span></td>
+      <td><b>${esc(l.location)}</b>${asgCheck(AREA.byLoc[l.key])}<span class="sub">${esc(ccName(l.cc))}${l.hasGeo ? '' : ' · ⚠ ' + esc(t('sgNogeo'))}</span></td>
       <td class="r">${fmt(l.km)}</td>${l.m.map(v => `<td class="m">${heat(v)}</td>`).join('')}
       <td class="r"><b>${l.peak}</b></td><td class="r">${l.hired} · ${l.open} · ${l.hold}</td><td class="r">${l.covered}</td>
       <td class="r ${l.gap ? 'bad-c' : ''}">${l.gap || '—'}</td><td>${statusBadge(l)}</td></tr>`).join('')}
@@ -2871,6 +3215,9 @@ document.addEventListener('click', async e => {
   else if (act === 'perEdit') { MAP.perEdit = v; renderMapLayersOnly(); const s = document.getElementById('pe-from'); if (s) s.focus(); }
   else if (act === 'perCancel') { MAP.perEdit = ''; renderMapLayersOnly(); }
   else if (act === 'perSave') savePeriod(v, a);
+  else if (act === 'asClear') clearAreaSel();
+  else if (act === 'asSave') saveAreaAssign();
+  else if (act === 'asDel') removeAreaAssign();
   else if (act === 'mapDel') {
     if (CONFIRM.map !== v) { CONFIRM.map = v; a.textContent = t('delQ'); clearTimeout(CONFIRM.mt); CONFIRM.mt = setTimeout(() => { CONFIRM.map = ''; renderView(); }, 4000); return; }
     CONFIRM.map = '';
@@ -2880,6 +3227,7 @@ document.addEventListener('click', async e => {
       if (MAP.kml[v]) { MAP.map.removeLayer(MAP.kml[v]); delete MAP.kml[v]; }
       delete MAP.kmlData[v]; delete MAP.failed[v]; delete MAP.fper[v]; delete MAP.kmlMonth[v];
       if (MAP.perEdit === v) MAP.perEdit = '';
+      [...AREA.sel.values()].forEach(x => { if (x.fileId === v) AREA.sel.delete(x.key); });   // seleção não fica presa num mapa que sumiu
       DATA.maps = (DATA.maps || []).filter(m => m.fileId !== v); saveCache();
       renderView(); load();
     }
@@ -2918,10 +3266,17 @@ document.addEventListener('change', e => {
     const d = M.byDriver[a.dataset.key]; if (!d) return;
     setDecision([d.key], a.value ? (d.wasInactive ? 'rehire' : 'relocate') : decOf(d) === 'relocate' ? 'undecided' : decOf(d), { target: a.value });
   }
+  else if (act === 'asPick') {
+    // "➕ Outro nome" mostra o campo de texto; motorista escolhido esconde
+    AREA.pick = a.value;
+    const o = document.getElementById('as-other');
+    if (o) { o.hidden = a.value !== '__other'; if (!o.hidden) o.focus(); }
+  }
 });
 document.addEventListener('input', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   if (a.dataset.act === 'radius') { const o = document.getElementById('radius-v'); if (o) o.textContent = fmt(a.value) + ' km'; }
+  if (a.dataset.act === 'asOther') AREA.other = a.value;
   if (a.dataset.act === 'finSlider') {
     // só redesenha os resultados — o slider continua o mesmo elemento (não perde o arraste)
     P.fin[a.dataset.k] = Number(a.value); savePrefs();
@@ -2939,7 +3294,13 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (MAP.placing) { MAP.placing = ''; renderMap(); } else closeDrawer(); }
+  if (e.key === 'Escape') {
+    if (MAP.placing) { MAP.placing = ''; renderMap(); }
+    else if (!document.getElementById('drawer').hidden || MAP.dragMarker) closeDrawer();
+    else if (AREA.sel.size && !AREA.busy) clearAreaSel();   // Esc limpa a seleção de áreas
+  }
+  // Enter no "Outro nome" = Assignar
+  if (e.key === 'Enter' && e.target && e.target.id === 'as-other') { e.preventDefault(); saveAreaAssign(); }
 });
 
 // ---------- início ----------

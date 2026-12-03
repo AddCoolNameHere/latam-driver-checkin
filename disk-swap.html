@@ -17,6 +17,8 @@
   (códigos) e quando foi. Substitui a troca NA CÂMERA da v5.88 (cheio ↔ vazio com fotos).
   POST type 'diskHandover' → Code udpt.gs v6.02: aba "Disk Handovers" + SSD Tracking (o disco vai
   direto pra quem recebeu; disks.html mostra) + e-mail (EMAIL_CONFIG.diskSwapRecipients, + NA nos EUA/Canadá).
+  v6.08 (2026-12-03): a lista mostra SÓ motoristas do mesmo país + nomes já aprovados pelo time (GET
+  getSwapPlaces → extras.people). "Outro" = nome digitado → isOther (revisão no swap-review.html).
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -144,6 +146,7 @@
     <label class="lbl" for="other-select" id="other-label">Pra quem você entregou?</label>
     <select id="other-select"></select>
     <input type="text" id="other-name" class="hidden" maxlength="120" autocomplete="off" data-i18n-ph="otherNamePh" placeholder="Nome de quem entregou/recebeu" style="margin-top:8px">
+    <div class="hint hidden" id="other-note"></div>
   </div>
 
   <div class="card hidden" id="card-disks">
@@ -202,6 +205,7 @@ function countryKey(c) {
   const n = String(c == null ? '' : c).normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ').trim();
   if (/^(us|usa|united states( of america)?|estados unidos( de america)?|eua|eeuu|ee uu)$/.test(n)) return 'united states';
+  if (n === 'brasil') return 'brazil';
   return n;
 }
 function countryLabel(c) {
@@ -217,7 +221,9 @@ const I18N = {
     driverLabel: 'Seu nome', driverPh: 'Selecione seu nome…',
     dirT: 'O que aconteceu?', dirOut: 'Entreguei', dirOutS: 'dei disco(s) pra outro motorista', dirIn: 'Recebi', dirInS: 'peguei disco(s) de outro motorista',
     otherOut: 'Pra quem você entregou?', otherIn: 'De quem você recebeu?', otherPh: 'Escolha o motorista…',
-    otherOpt: '➕ Outra pessoa (não está na lista)', otherNamePh: 'Nome da pessoa',
+    otherOpt: '➕ Outro (não está na lista)', otherNamePh: 'Nome da pessoa',
+    otherPickMe: 'Primeiro selecione seu nome lá em cima', extrasGroup: 'Adicionados pelo time',
+    otherNote: 'O time vai conferir esse nome e, se for o caso, colocar na lista.',
     disksT: 'Quais discos?', disksSubOut: 'Toque nos discos que você entregou. Não está na lista? Digite o código.',
     disksSubIn: 'Toque nos discos que você recebeu. Não está na lista? Digite o código.',
     disksLoading: 'Carregando os discos…', disksNoneOut: 'Nenhum disco registrado no seu nome — digite o código abaixo.',
@@ -242,7 +248,9 @@ const I18N = {
     driverLabel: 'Tu nombre', driverPh: 'Elegí tu nombre…',
     dirT: '¿Qué pasó?', dirOut: 'Entregué', dirOutS: 'le di disco(s) a otro conductor', dirIn: 'Recibí', dirInS: 'recibí disco(s) de otro conductor',
     otherOut: '¿A quién se los entregaste?', otherIn: '¿De quién los recibiste?', otherPh: 'Elegí el conductor…',
-    otherOpt: '➕ Otra persona (no está en la lista)', otherNamePh: 'Nombre de la persona',
+    otherOpt: '➕ Otro (no está en la lista)', otherNamePh: 'Nombre de la persona',
+    otherPickMe: 'Primero elegí tu nombre arriba', extrasGroup: 'Agregados por el equipo',
+    otherNote: 'El equipo va a revisar ese nombre y, si corresponde, agregarlo a la lista.',
     disksT: '¿Qué discos?', disksSubOut: 'Tocá los discos que entregaste. ¿No está en la lista? Escribí el código.',
     disksSubIn: 'Tocá los discos que recibiste. ¿No está en la lista? Escribí el código.',
     disksLoading: 'Cargando los discos…', disksNoneOut: 'Ningún disco registrado a tu nombre — escribí el código abajo.',
@@ -267,7 +275,9 @@ const I18N = {
     driverLabel: 'Your name', driverPh: 'Select your name…',
     dirT: 'What happened?', dirOut: 'I handed over', dirOutS: 'gave disk(s) to another driver', dirIn: 'I received', dirInS: 'got disk(s) from another driver',
     otherOut: 'Who did you hand them to?', otherIn: 'Who did you get them from?', otherPh: 'Pick the driver…',
-    otherOpt: '➕ Someone else (not in the list)', otherNamePh: "Person's name",
+    otherOpt: '➕ Other (not in the list)', otherNamePh: "Person's name",
+    otherPickMe: 'Select your name above first', extrasGroup: 'Added by the team',
+    otherNote: 'The team will check this name and add it to the list if needed.',
     disksT: 'Which disks?', disksSubOut: 'Tap the disks you handed over. Not in the list? Type the code.',
     disksSubIn: 'Tap the disks you received. Not in the list? Type the code.',
     disksLoading: 'Loading disks…', disksNoneOut: 'No disks under your name — type the code below.',
@@ -311,6 +321,7 @@ document.querySelectorAll('.lang-switch button').forEach(b => b.addEventListener
 const $ = (id) => document.getElementById(id);
 const state = {
   drivers: [], driver: null, dir: '', other: null, otherIsOutside: false,
+  pick: null,   // v6.08: nome já aprovado pelo time (sem e-mail) → { id, name }
   cands: [], camera: '', picked: [], loadSeq: 0, loadingDisks: false,
   submissionId: '', sending: false, done: null,
 };
@@ -358,25 +369,78 @@ function fillDriverSelect() {
   if (prev) sel.value = prev;
 }
 
+// ---------------- nomes já aprovados (v6.08: GET getSwapPlaces → extras.people, por país) ----------------
+// Direto no Web App (sem o cache de 30 min do Worker). Backend antigo / falha → sem esse grupo, nada trava.
+const extrasByCountry = {};   // chave do país → { status: 'loading' | 'ok' | 'err', people: [] }
+function extrasFor() { const k = countryKey(state.driver && state.driver.country); return (k && extrasByCountry[k]) || {}; }
+async function loadExtras() {
+  const d = state.driver;
+  const k = countryKey(d && d.country);
+  if (!k || (extrasByCountry[k] && extrasByCountry[k].status !== 'err')) return;
+  extrasByCountry[k] = { status: 'loading', people: [] };
+  const ctrl = window.AbortController ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 12000);
+  try {
+    const res = await fetch(CONFIG.scriptUrl + '?action=getSwapPlaces&country=' + encodeURIComponent(d.country),
+      ctrl ? { signal: ctrl.signal } : {}).then(r => r.json());
+    if (!res || res.success !== true) throw new Error((res && res.error) || 'resposta inesperada');
+    extrasByCountry[k] = { status: 'ok', people: (res.extras && res.extras.people) || [] };
+    console.log('[Disk Swap] getSwapPlaces', k, '·', extrasByCountry[k].people.length, 'nome(s) aprovado(s)');
+  } catch (e) {
+    console.warn('[Disk Swap] getSwapPlaces falhou — lista só com motoristas', e);
+    extrasByCountry[k] = { status: 'err', people: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+  fillOtherSelect();
+}
+
+/** SÓ motoristas do mesmo país (sem eu) + nomes aprovados + Outro. País vazio na HR → lista inteira. */
 function fillOtherSelect() {
   const sel = $('other-select');
   const prev = sel.value;
   const me = emailOf(state.driver);
-  sel.innerHTML = '<option value="">' + esc(t('otherPh')) + '</option>' +
-    groupedOptions(state.drivers.filter(d => emailOf(d) !== me), state.driver && state.driver.country) +
-    '<option value="' + OTHER + '">' + esc(t('otherOpt')) + '</option>';
-  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  const k = countryKey(state.driver && state.driver.country);
+  if (!state.driver) {
+    sel.innerHTML = '<option value="">' + esc(t('otherPickMe')) + '</option>';
+  } else {
+    const list = state.drivers.filter(d => emailOf(d) !== me && (!k || countryKey(d.country) === k));
+    const extras = extrasFor().people || [];
+    sel.innerHTML = '<option value="">' + esc(t('otherPh')) + '</option>' + groupedOptions(list, state.driver.country) +
+      (extras.length ? '<optgroup label="' + esc(t('extrasGroup')) + '">' +
+        extras.map(x => '<option value="x:' + esc(x.id) + '">' + esc(x.name) + '</option>').join('') + '</optgroup>' : '') +
+      '<option value="' + OTHER + '">' + esc(t('otherOpt')) + '</option>';
+  }
+  sel.value = prev && [...sel.options].some(o => o.value === prev) ? prev : '';
+  syncOther();
   $('other-label').textContent = t(state.dir === 'in' ? 'otherIn' : 'otherOut');
+}
+
+/** Estado a partir do select: motorista (e-mail) | 'x:ID' nome aprovado | Outro (texto). */
+function syncOther() {
+  const v = $('other-select').value;
+  state.otherIsOutside = v === OTHER;
+  state.other = null; state.pick = null;
+  if (v.indexOf('x:') === 0) {
+    const x = (extrasFor().people || []).find(z => 'x:' + z.id === v);
+    if (x) state.pick = { id: x.id, name: x.name };
+  } else if (v && v !== OTHER) {
+    state.other = state.drivers.find(d => emailOf(d) === v) || null;
+  }
+  $('other-name').classList.toggle('hidden', !state.otherIsOutside);
+  const n = $('other-note');
+  n.textContent = state.otherIsOutside ? t('otherNote') : '';
+  n.classList.toggle('hidden', !state.otherIsOutside);
 }
 
 $('driver-select').addEventListener('change', () => {
   const em = $('driver-select').value;
   state.driver = state.drivers.find(d => emailOf(d) === em) || null;
   clearFlag('card-driver');
-  if (state.other && emailOf(state.other) === em) { state.other = null; $('other-select').value = ''; }
   fillOtherSelect();
   state.picked = [];
   reloadCandidates();
+  loadExtras();
 });
 
 // ---------------- entreguei / recebi ----------------
@@ -398,10 +462,7 @@ document.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click',
 }));
 
 $('other-select').addEventListener('change', () => {
-  const v = $('other-select').value;
-  state.otherIsOutside = v === OTHER;
-  state.other = state.otherIsOutside ? null : (state.drivers.find(d => emailOf(d) === v) || null);
-  $('other-name').classList.toggle('hidden', !state.otherIsOutside);
+  syncOther();
   if (state.otherIsOutside) $('other-name').focus();
   clearFlag('card-other');
   if (state.dir === 'in') { state.picked = state.picked.filter(c => !state.cands.includes(c)); reloadCandidates(); }
@@ -449,7 +510,7 @@ function renderDisks() {
   html += typed.map(c => '<button type="button" class="disk-chip on" data-code="' + esc(c) + '" data-typed="1">' +
     '<span class="box">✓</span><span class="mono">' + esc(c) + '</span><span class="x" aria-hidden="true">×</span></button>').join('');
   if (!state.loadingDisks && !state.cands.length && !typed.length && state.dir) {
-    const msg = state.dir === 'in' && !state.other && !state.otherIsOutside ? t('disksPickOther')
+    const msg = state.dir === 'in' && !state.other && !state.pick && !state.otherIsOutside ? t('disksPickOther')
       : t(state.dir === 'in' ? 'disksNoneIn' : 'disksNoneOut');
     html = '<div class="empty-note">' + esc(msg) + '</div>';
   }
@@ -512,7 +573,7 @@ function flag(id, msg) {
 function validate() {
   if (!state.driver) return flag('card-driver', t('eDriver'));
   if (!state.dir) return flag('card-dir', t('eDir'));
-  if (!state.other && !state.otherIsOutside) return flag('card-other', t('eOther'));
+  if (!state.other && !state.pick && !state.otherIsOutside) return flag('card-other', t('eOther'));
   if (state.otherIsOutside && $('other-name').value.trim().length < 2) return flag('card-other', t('eOtherName'));
   if (state.other && emailOf(state.other) === emailOf(state.driver)) return flag('card-other', t('eSelf'));
   if (diskNorm($('code-input').value) && !addTyped()) return false;   // digitou e não tocou em Adicionar
@@ -543,11 +604,15 @@ $('form').addEventListener('submit', async (ev) => {
   btn.disabled = true; btn.textContent = t('sending');
   if (!state.submissionId) state.submissionId = 'dho-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   const d = state.driver;
-  const other = state.otherIsOutside ? { email: '', name: $('other-name').value.trim() } : { email: emailOf(state.other), name: state.other.name };
+  // v6.08: motorista da lista (e-mail) | nome aprovado (sem e-mail) | Outro digitado (isOther → revisão)
+  const other = state.otherIsOutside ? { email: '', name: $('other-name').value.trim() }
+    : state.other ? { email: emailOf(state.other), name: state.other.name }
+    : { email: '', name: state.pick.name };
   const payload = {
     type: 'diskHandover', submissionId: state.submissionId,
     driverEmail: emailOf(d), driverName: d.name, country: d.country || '', city: d.city || '',
     direction: state.dir, otherEmail: other.email, otherName: other.name, codes: state.picked.slice(),
+    isOther: state.otherIsOutside,
     when: $('when').value, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
     notes: $('notes').value.trim(),
     clientTime: new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
@@ -598,8 +663,9 @@ $('done-again').addEventListener('click', reset);
 
 function reset() {
   state.done = null; state.submissionId = ''; state.picked = []; state.dir = '';
-  state.other = null; state.otherIsOutside = false;
+  state.other = null; state.otherIsOutside = false; state.pick = null;
   $('other-select').value = ''; $('other-name').value = ''; $('other-name').classList.add('hidden');
+  $('other-note').classList.add('hidden');
   $('code-input').value = ''; $('notes').value = ''; $('when').value = '';
   $('done').classList.add('hidden');
   $('form').classList.remove('hidden');
