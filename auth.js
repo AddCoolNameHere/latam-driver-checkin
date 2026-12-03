@@ -8,7 +8,7 @@
  * próximo commit feito pelo painel. Pra alterar, abra:
  *   admin-users.html (acesso restrito ao usuário "fuss")
  *
- * Última geração: 2026-12-02T21:01:08.999Z
+ * Última geração: 2026-12-03T18:42:08.429Z
  *
  * ⚠ NOTA DE SEGURANÇA:
  * Este é client-side ("teatro de segurança"): qualquer pessoa
@@ -89,13 +89,19 @@ const USERS = [
     pages: ["dashboard.html", "driver-profile.html", "recruitment.html", "hr-global.html", "/2027/", "ops-map.html", "disks.html", "financial-report.html", "timesheet.html", "/cts-data/"],
     regions: ["United States", "Canada"],
   },
+  {
+    username: "vick.singh",
+    passwordHash: "f70882b0f859b3c3f2ba391845503e38e38a921e6e67ecfed8e311c7ee33b48a",
+    fullName: "SUKHPREET SINGH",
+    pages: ["hr-global.html", "/2027/"],
+  },
 ];
 
 // ----------------------------------------------------------------
 // USUÁRIOS COM PRIVILÉGIO ADMIN
 // (veem o botão ⚙ Admin no dashboard e seções restritas)
 // ----------------------------------------------------------------
-const ADMIN_USERNAMES = ["fuss"];
+const ADMIN_USERNAMES = ["fuss", "vick.singh"];
 
 // ----------------------------------------------------------------
 // HELPER: SHA-256 hash (compatível com browser moderno)
