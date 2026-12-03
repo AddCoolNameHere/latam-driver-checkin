@@ -174,6 +174,7 @@ const EMAIL_CONFIG = {
   // ~10h30 de Nova Jersey (escritório). Fuso America/New_York (horário de verão automático).
   // Destinatários: vazio = os mesmos do `recipients`; a Script Property NA_REPORT_RECIPIENTS manda
   // mais que isto (dá pra trocar sem reimplantar). Ver sendNaDailyReport / setupNaReportTriggers.
+  // v6.05: NA_DAILY_EXTRA (vírgulas) soma gente SÓ no diário NA (showNaReportRecipients() mostra as listas).
   naRecipients: '',
   // v6.01: aviso de PAUSE/RESUME do app vai pra MESMA turma dos relatórios: EUA/Canadá → destinatários NA
   // (NA_REPORT_RECIPIENTS); resto → `recipients`. A Script Property PAUSE_NOTIFY (vírgulas) soma gente nos dois.
@@ -336,7 +337,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.05',   // v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.05',   // v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -6580,6 +6581,30 @@ function naReportRecipients_() {
   return p || EMAIL_CONFIG.naRecipients || EMAIL_CONFIG.recipients;
 }
 
+/**
+ * v6.05: destinatários do DIÁRIO NA = os NA de sempre + a Script Property NA_DAILY_EXTRA
+ * (e-mails separados por vírgula). Quem está só no NA_DAILY_EXTRA recebe o diário e mais nada
+ * (nem o semanal, nem pausa/troca de VID/disco). Sem repetir endereço.
+ */
+function naDailyRecipients_() {
+  let extra = '';
+  try { extra = String(PropertiesService.getScriptProperties().getProperty('NA_DAILY_EXTRA') || ''); } catch (e) {}
+  const seen = {}, out = [];
+  (naReportRecipients_() + ',' + extra).split(/[,;\s]+/).forEach(function (raw) {
+    const em = raw.trim();
+    if (!em || em.indexOf('@') < 1 || seen[em.toLowerCase()]) return;
+    seen[em.toLowerCase()] = true;
+    out.push(em);
+  });
+  return out.join(',');
+}
+
+/** ▶ Rodar no editor pra conferir quem recebe o quê (só mostra nos Registros, não manda nada). */
+function showNaReportRecipients() {
+  Logger.log('[NA] diário  → ' + naDailyRecipients_());
+  Logger.log('[NA] semanal → ' + naReportRecipients_());
+}
+
 /** 'yyyy-MM-dd' no fuso tz. */
 function naYmd_(d, tz) { return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); }
 /** 'yyyy-MM-dd' ± n dias (conta de calendário, sem fuso). */
@@ -6980,8 +7005,9 @@ function buildNaWeeklyReport_() {
 function sendNaDailyReport() {
   const r = buildNaDailyReport_();
   if (r.empty) { Logger.log('[NA Daily] nenhum motorista NA ativo — e-mail não enviado'); return; }
-  MailApp.sendEmail({ to: naReportRecipients_(), subject: r.subject, htmlBody: r.html, name: 'Street View North America' });
-  Logger.log('[NA Daily] enviado: ' + r.subject);
+  const to = naDailyRecipients_();   // v6.05: + NA_DAILY_EXTRA
+  MailApp.sendEmail({ to: to, subject: r.subject, htmlBody: r.html, name: 'Street View North America' });
+  Logger.log('[NA Daily] enviado: ' + r.subject + ' → ' + to.split(',').length + ' destinatário(s)');
 }
 
 /** Semanal NA — gatilho segunda ~10h30 America/New_York (setupNaReportTriggers). */
