@@ -337,7 +337,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.05',   // v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.06',   // v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -1082,6 +1082,7 @@ function getDriverLastArea(email) {
 
   const data = sheet.getDataRange().getValues();
   for (let i = data.length - 1; i >= 1; i--) {
+    if (isTestCheckinTs_(data[i][0])) continue;   // v6.06: check-in de teste não conta
     if (data[i][3] === email && data[i][9] && data[i][10]) {
       return {
         lat: data[i][9],
@@ -1179,6 +1180,7 @@ function getDashboardData(days) {
       const email = ciData[i][3];
       const ts = ciData[i][0];
       if (!email || !(ts instanceof Date)) continue;
+      if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
       if (!lastCheckins[email] || ts > lastCheckins[email].timestamp) {
         lastCheckins[email] = {
           timestamp: ts,
@@ -1224,6 +1226,7 @@ function getDriverHistory(email, days) {
     const ts = data[i][0];
     const rowEmail = data[i][3];
     if (rowEmail !== email || !(ts instanceof Date) || ts < cutoff) continue;
+    if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
 
     // Checkout fields (cols U-AA = índices 20-26) — podem não existir em rows antigas
     const checkoutTs = data[i][20];
@@ -1289,6 +1292,7 @@ function getCheckinsByPeriod(startDate, endDate) {
     const email = data[i][3];
     if (!email || !(ts instanceof Date)) continue;
     if (ts < start || ts > end) continue;
+    if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
 
     const dateStr = Utilities.formatDate(ts, 'America/Sao_Paulo', 'yyyy-MM-dd');
     const key = email + '|' + dateStr;
@@ -2472,6 +2476,7 @@ function getLastCheckinIndex_() {
     for (let i = 0; i < v.length; i++) {
       const ts = v[i][0], em = v[i][3];
       if (!em || !(ts instanceof Date)) continue;
+      if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
       const k = String(em).toLowerCase();
       const t = ts.getTime();
       if (!out[k] || t > out[k][0]) out[k] = [t, v[i][13] || null, v[i][15] || null];
@@ -2698,6 +2703,7 @@ function getFleetVids_() {
     for (let i = 1; i < ci.length; i++) {
       const ts = ci[i][0], email = ci[i][3], lat = ci[i][9], lng = ci[i][10];
       if (!email || !(ts instanceof Date) || !isFiniteNum_(lat) || !isFiniteNum_(lng)) continue;
+      if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
       const key = String(email).trim().toLowerCase();
       (ciByEmail[key] = ciByEmail[key] || []).push({ time: ts.getTime(), lat: lat, lng: lng });
     }
@@ -3329,6 +3335,7 @@ function buildCheckinIndex_(startDate, endDate) {
   for (let i = 1; i < data.length; i++) {
     const ts = data[i][0];
     if (!(ts instanceof Date) || ts < start || ts > end) continue;
+    if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
 
     const name = data[i][2];
     const email = data[i][3];
@@ -4215,6 +4222,7 @@ function getTimesheet(startDate, endDate) {
     // Filtra só linhas no range
     if (!(ts instanceof Date)) continue;
     if (ts < start || ts > end) continue;
+    if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
 
     // Calcula horas trabalhadas
     let hoursWorked = '';
@@ -4537,6 +4545,7 @@ function getPayrollCheckin_(startParam, endParam) {
       const ts = row[0];                            // A: check-in timestamp
       if (!(ts instanceof Date)) continue;
       if (ts < startD || ts > endD) continue;
+      if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
       const name = String(row[2] || '').trim();     // C: Driver Name
       const email = String(row[3] || '').trim();    // D: Driver Email
       const country = String(row[4] || '').trim();  // E: Country
@@ -6687,6 +6696,7 @@ function naReportData_(sinceMs) {
       const r = data[i];
       const ts = r[0];
       if (!(ts instanceof Date)) continue;
+      if (isTestCheckinTs_(ts)) continue;   // v6.06: check-in de teste não conta
       const em = String(r[3] || '').trim().toLowerCase();
       if (!byEmail[em]) continue;
       const rec = {
@@ -9035,11 +9045,49 @@ function sendVidSwapEmail_(x, blobs) {
 }
 
 // ================================================================
+// v6.06: check-ins de TESTE — ficam na planilha, mas o portal ignora
+// ================================================================
+/**
+ * O Lucas decidiu (03/12/2026) NÃO apagar os check-ins de teste da América do Norte (01–02/12).
+ * Eles continuam na "Driver Daily Check-in", mas saem de TUDO que é leitura: relatórios, dashboard,
+ * histórico do app, perfil, folha, payroll, mapa. Gravação (check-in/checkout) não usa isto.
+ * Identificação pelo carimbo da coluna A (segundo exato), sem nome nem e-mail no código.
+ * Pra marcar outro teste sem mexer no código: Script Property TEST_CHECKIN_TS = carimbos ISO
+ * separados por vírgula (ex.: 2026-12-02T22:15:43Z).
+ */
+const TEST_CHECKIN_TS_ = [
+  '2026-12-01T17:31:03Z',   // 01/12 12:31 NY
+  '2026-12-01T18:02:19Z',   // 01/12 13:02 NY
+  '2026-12-02T19:59:39Z',   // 02/12 14:59 NY
+  '2026-12-02T22:15:43Z',   // 02/12 17:15 NY
+];
+let testCheckinSecs_ = null;
+
+/** true se o carimbo (Date ou texto) é de um check-in de teste. Compara pelo segundo. */
+function isTestCheckinTs_(v) {
+  if (!testCheckinSecs_) {
+    testCheckinSecs_ = {};
+    let extra = '';
+    try { extra = String(PropertiesService.getScriptProperties().getProperty('TEST_CHECKIN_TS') || ''); } catch (e) {}
+    TEST_CHECKIN_TS_.concat(extra.split(/[,;\s]+/)).forEach(function (s) {
+      if (!s) return;
+      const t = new Date(s).getTime();
+      if (!isNaN(t)) testCheckinSecs_[Math.floor(t / 1000)] = true;
+    });
+  }
+  if (v === null || v === undefined || v === '') return false;
+  const t = (v instanceof Date ? v : new Date(v)).getTime();
+  return !isNaN(t) && testCheckinSecs_[Math.floor(t / 1000)] === true;
+}
+
+// ================================================================
 // v6.02: LIMPEZA — check-ins de TESTE da América do Norte (pedido de 2026-12-02)
 // ================================================================
 /**
  * Tudo que os motoristas dos EUA/Canadá registraram na aba "Driver Daily Check-in" até
- * NA_TEST_PURGE_BEFORE_ foi teste. Rodar NO EDITOR, nesta ordem:
+ * NA_TEST_PURGE_BEFORE_ foi teste.
+ * ⛔ 03/12/2026: o Lucas decidiu NÃO apagar — os testes ficam e o portal ignora (isTestCheckinTs_, v6.06).
+ *    Não rodar o purge sem ele pedir de novo. Rodar NO EDITOR, nesta ordem:
  *   1) previewNaTestCheckins() — só LISTA o que vai sair (Registros de execução). Não mexe em nada.
  *   2) purgeNaTestCheckins()   — copia as linhas pra aba NA_TEST_PURGE_BACKUP_ e tira elas da
  *                                Driver Daily Check-in. A cópia fica: dá pra devolver se precisar.
