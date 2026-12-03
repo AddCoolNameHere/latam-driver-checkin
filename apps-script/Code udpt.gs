@@ -178,6 +178,7 @@ const EMAIL_CONFIG = {
   naRecipients: '',
   // v6.01: aviso de PAUSE/RESUME do app vai pra MESMA turma dos relatórios: EUA/Canadá → destinatários NA
   // (NA_REPORT_RECIPIENTS); resto → `recipients`. A Script Property PAUSE_NOTIFY (vírgulas) soma gente nos dois.
+  // v6.07: o motorista que pausou vai em CÓPIA (cc) — PAUSE_CC_DRIVER = no desliga.
   naTimeZone: 'America/New_York',
   naReportHour: 10,
   naReportMinute: 30,
@@ -337,7 +338,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.06',   // v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.07',   // v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -8306,8 +8307,34 @@ function sendPauseEmail_(kind, x) {
     '<table style="border-collapse:collapse;font-size:14px;line-height:1.45">' + rows.join('') + '</table>' +
     '<p style="font-size:12px;color:#64748B;margin-top:18px">' + escapeHtml_(foot) + '</p></div>';
 
-  MailApp.sendEmail({ to: to, subject: subject, htmlBody: html, name: 'Street View · ' + (en ? 'Driver app' : 'App dos motoristas') });
+  const msg = { to: to, subject: subject, htmlBody: html, name: 'Street View · ' + (en ? 'Driver app' : 'App dos motoristas') };
+  // v6.07: o próprio motorista vai em cópia (pausa, retomada e checkout em pausa). Se o MailApp
+  // recusar o endereço dele, manda só pra equipe — o aviso pra equipe nunca pode se perder.
+  const cc = pauseDriverCc_(x.email, to);
+  if (cc) {
+    try {
+      MailApp.sendEmail(Object.assign({ cc: cc }, msg));
+      return to + ' + cc ' + cc;
+    } catch (err) {
+      Logger.log('[Pause] cópia pro motorista recusada (' + err + ') — mandando só pra equipe');
+    }
+  }
+  MailApp.sendEmail(msg);
   return to;
+}
+
+/**
+ * v6.07: e-mail do motorista pra ir em cópia no aviso de pausa/retomada. Vazio se o endereço não
+ * parece e-mail, se ele já está na lista da equipe ou se a Script Property PAUSE_CC_DRIVER = "no".
+ */
+function pauseDriverCc_(email, to) {
+  let off = '';
+  try { off = String(PropertiesService.getScriptProperties().getProperty('PAUSE_CC_DRIVER') || '').trim(); } catch (e) {}
+  if (/^(no|não|nao|off|false|0)$/i.test(off)) return '';
+  const em = String(email || '').trim();
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(em)) return '';
+  const team = String(to || '').toLowerCase().split(/[,;\s]+/);
+  return team.indexOf(em.toLowerCase()) >= 0 ? '' : em;
 }
 
 // ---- Ops lead do dia (check-in) ----
