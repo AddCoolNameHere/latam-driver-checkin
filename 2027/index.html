@@ -292,6 +292,18 @@
   .dr-sec h3 { font-size: 12px; font-weight: 600; color: var(--c-text-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
   .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; }
   .kv dt { color: var(--c-text-muted); }
+  /* custo pra demitir (Brasil, CLT) */
+  .clt-when { max-width: 180px; }
+  .clt-when input { border: 1px solid var(--c-border); background: var(--c-surface); border-radius: 8px; padding: 5px 8px; color: var(--c-text); font: inherit; font-size: 13px; }
+  .clt-tot { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 10px 0 8px; }
+  .clt-tot b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .clt-tot span { font-size: 14px; color: var(--c-text-muted); font-variant-numeric: tabular-nums; }
+  .clt-l { grid-template-columns: 1fr auto; gap: 6px 12px; }
+  .clt-l dd { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clt-l dt small { display: block; font-size: 11.5px; color: var(--c-text-dim); }
+  .clt-chk { display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; margin-top: 10px; cursor: pointer; line-height: 1.4; }
+  .clt-chk input { margin-top: 2px; accent-color: var(--c-primary); }
+  .clt-note { font-size: 11.5px; color: var(--c-text-muted); margin-top: 8px; line-height: 1.45; }
   .mstrip { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
   .mstrip div { text-align: center; font-size: 11px; }
   .mstrip .v { border-radius: 5px; padding: 4px 0; font-weight: 600; font-variant-numeric: tabular-nums; font-size: 12.5px; }
@@ -505,6 +517,7 @@ const I18N = {
     mapsMoved: 'Os mapas do My Maps agora ficam na aba Mapa.', goMap: 'Ir pro Mapa',
     mmTitle: 'Por mês (planilha)', mmSub: 'Motoristas que a Google pede em cada local, mês a mês. Clique no país pra abrir os locais e no local pra achar no mapa. ✓ = local com área do My Maps já assignada (e pra quem).',
     mmPeak: 'Pico: {n} motoristas em {m} · {dm} motoristas-mês', mmOpenAll: 'Abrir todos', mmCloseAll: 'Fechar todos', mmTotal: 'Total', mmLocs: '{n} locais', mmNoState: 'Sem estado', mmLoc1: '1 local',
+    cltTitle: 'Custo pra demitir (CLT)', cltWhen: 'Demitir em', cltAviso: 'Aviso prévio indenizado ({n} dias)', clt13: '13º salário', clt13Adv: '1ª parcela já paga', cltFer: 'Férias + 1/3', cltFerVenc: '{n} período(s) vencido(s)', cltFerDobro: '{n} em dobro', cltFerProp: '{n}/12 proporcionais', cltMulta: 'Multa de 40% do FGTS', cltFgts: 'FGTS (8%) do aviso e do 13º', cltInss: 'INSS patronal (~28%) do 13º', cltColet: 'Já tirou as férias coletivas de nov–dez/2026 (as férias voltam a contar de 10/11/2026)', cltNote: 'Dispensa sem justa causa com aviso prévio indenizado, salário de R$ {s} bruto. Admissão CLT: {a} ({src}). Fora da conta: saldo de salário (dias já trabalhados no mês, pago de qualquer jeito) e os descontos do motorista.', cltFx: 'Cotação: US$ 1 = R$ {r}.', cltNoFx: 'Sem cotação do dólar agora.', cltSrcM: 'Mastersheet', cltSrcH: 'HR Global', cltNoAdm: 'Sem data de admissão na Mastersheet (coluna "Joining Date/Renovation Date"). Preenche lá pra calcular.', cltNeedDeploy: 'Precisa da versão nova do backend (v6.09) pra trazer a data de admissão e a cotação.',
     noGeoShort: 'Esse local não tem coordenada', radiusHint: 'Raio usado pra ligar cada motorista ao local 2027 mais perto',
     placeTitle: 'Locais sem coordenada', place: 'Posicionar', placing: 'Clique no mapa pra posicionar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pino', dragHint: 'Arraste o pino até o lugar certo e solte.', clearPin: 'Limpar posição',
@@ -637,6 +650,7 @@ const I18N = {
     mapsMoved: 'Los mapas de My Maps ahora están en la pestaña Mapa.', goMap: 'Ir al Mapa',
     mmTitle: 'Por mes (planilla)', mmSub: 'Conductores que Google pide en cada lugar, mes a mes. Haz clic en el país para abrir los lugares y en el lugar para verlo en el mapa. ✓ = lugar con área de My Maps ya asignada (y a quién).',
     mmPeak: 'Pico: {n} conductores en {m} · {dm} conductores-mes', mmOpenAll: 'Abrir todos', mmCloseAll: 'Cerrar todos', mmTotal: 'Total', mmLocs: '{n} lugares', mmNoState: 'Sin estado', mmLoc1: '1 lugar',
+    cltTitle: 'Costo de despido (CLT)', cltWhen: 'Despedir el', cltAviso: 'Preaviso indemnizado ({n} días)', clt13: 'Aguinaldo (13º)', clt13Adv: '1ª cuota ya pagada', cltFer: 'Vacaciones + 1/3', cltFerVenc: '{n} período(s) vencido(s)', cltFerDobro: '{n} en doble', cltFerProp: '{n}/12 proporcionales', cltMulta: 'Multa del 40% del FGTS', cltFgts: 'FGTS (8%) del preaviso y del 13º', cltInss: 'INSS patronal (~28%) del 13º', cltColet: 'Ya tomó las vacaciones colectivas de nov–dic/2026 (las vacaciones vuelven a contar desde el 10/11/2026)', cltNote: 'Despido sin justa causa con preaviso indemnizado, salario de R$ {s} bruto. Ingreso CLT: {a} ({src}). Fuera del cálculo: saldo de salario (días ya trabajados en el mes, se paga igual) y los descuentos del conductor.', cltFx: 'Cambio: US$ 1 = R$ {r}.', cltNoFx: 'Sin cotización del dólar ahora.', cltSrcM: 'Mastersheet', cltSrcH: 'HR Global', cltNoAdm: 'Sin fecha de ingreso en la Mastersheet (columna "Joining Date/Renovation Date"). Complétala allí para calcular.', cltNeedDeploy: 'Necesita la nueva versión del backend (v6.09) para traer la fecha de ingreso y el cambio.',
     noGeoShort: 'Este lugar no tiene coordenada', radiusHint: 'Radio usado para ligar cada conductor al lugar 2027 más cercano',
     placeTitle: 'Lugares sin coordenada', place: 'Ubicar', placing: 'Haz clic en el mapa para ubicar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pin', dragHint: 'Arrastra el pin al lugar correcto y suéltalo.', clearPin: 'Borrar posición',
@@ -769,6 +783,7 @@ const I18N = {
     mapsMoved: 'My Maps files now live in the Map tab.', goMap: 'Go to Map',
     mmTitle: 'By month (sheet)', mmSub: 'Drivers Google asks for at each location, month by month. Click a country to open its locations and a location to find it on the map. ✓ = location with a My Maps area already assigned (and to whom).',
     mmPeak: 'Peak: {n} drivers in {m} · {dm} driver-months', mmOpenAll: 'Expand all', mmCloseAll: 'Collapse all', mmTotal: 'Total', mmLocs: '{n} locations', mmNoState: 'No state', mmLoc1: '1 location',
+    cltTitle: 'Cost to dismiss (CLT)', cltWhen: 'Dismiss on', cltAviso: 'Notice paid in lieu ({n} days)', clt13: '13th salary', clt13Adv: '1st installment already paid', cltFer: 'Vacation + 1/3', cltFerVenc: '{n} overdue period(s)', cltFerDobro: '{n} doubled', cltFerProp: '{n}/12 accrued', cltMulta: '40% FGTS penalty', cltFgts: 'FGTS (8%) on notice and 13th', cltInss: 'Employer INSS (~28%) on the 13th', cltColet: 'Already took the Nov–Dec 2026 collective vacation (vacation accrues again from Nov 10, 2026)', cltNote: 'Dismissal without cause with notice paid in lieu, R$ {s} gross salary. CLT hire date: {a} ({src}). Not included: pay for days already worked this month (paid anyway) and the driver\'s deductions.', cltFx: 'Rate: US$ 1 = R$ {r}.', cltNoFx: 'No dollar rate right now.', cltSrcM: 'Mastersheet', cltSrcH: 'HR Global', cltNoAdm: 'No hire date in the Mastersheet ("Joining Date/Renovation Date" column). Fill it in there to calculate.', cltNeedDeploy: 'Needs the new backend version (v6.09) to bring the hire date and the rate.',
     noGeoShort: 'This location has no coordinates', radiusHint: 'Radius used to link each driver to the nearest 2027 location',
     placeTitle: 'Locations without coordinates', place: 'Place', placing: 'Click the map to place “{n}”', cancel: 'Cancel',
     movePin: 'Move pin', dragHint: 'Drag the pin to the right spot and drop it.', clearPin: 'Clear position',
@@ -851,7 +866,7 @@ const I18N = {
 // ---------- preferências (só este navegador) ----------
 function loadPrefs() {
   const def = { region: 'ALL', country: '', tab: 'overview', radius: 150, showDrivers: true, showLocs: true, inaMode: 'recall', legendOpen: null, hiddenMaps: {}, mapMonth: 0,
-                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', dExit: '', lq: '', lSt: '',
+                dq: '', dDec: '', dSugg: '', dSit: 'notInactive', dExit: '', lq: '', lSt: '', cltColetivas: true,
                 fin: { rev: 0, var: 0, fix: 0, base: {} } };
   let p = def;
   try { p = Object.assign(def, JSON.parse(localStorage.getItem(CONFIG.prefsStore) || '{}')); } catch (e) {}
@@ -2789,6 +2804,96 @@ function wireSigned(id, months) {
   svg.addEventListener('mouseleave', () => { tip.hidden = true; clear(); });
 }
 
+// ---------- custo pra demitir (Brasil, CLT) ----------
+/** Premissas: salário ~R$ 2.700 bruto pra todo motorista (passado pelo Lucas em 04/12/2026). */
+const CLT = {
+  salary: 2700,
+  encargos: 0.278,          // INSS patronal 20% + RAT ~2% + terceiros 5,8% (empresa fora do Simples) — só incide no 13º
+  coletivas: '2026-11-10',  // férias coletivas de 2026 (o grupo 4 começou em 10/11): o período de férias recomeça aí
+  date: '',                 // data da demissão escolhida na gaveta ('' = hoje)
+};
+const DAY = 864e5;
+const isoDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; };
+const todayIso = () => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); };
+const dateLabel = s => (isoDay(s) == null ? '—' : new Date(isoDay(s)).toLocaleDateString(LOCALE(), { timeZone: 'UTC' }));
+/** t + n meses (dia 31 em mês de 30 → último dia). */
+function addMonthsUTC(t, n) {
+  const d = new Date(t), y = d.getUTCFullYear(), mo = d.getUTCMonth() + n;
+  return Date.UTC(y, mo, Math.min(d.getUTCDate(), new Date(Date.UTC(y, mo + 1, 0)).getUTCDate()));
+}
+/** Avos de 13º no ano y entre from e to (inclusive): mês com 15 dias ou mais trabalhados vale 1/12. */
+function avos13(y, from, to) {
+  let n = 0;
+  for (let m = 0; m < 12; m++) {
+    const s = Math.max(from, Date.UTC(y, m, 1)), e = Math.min(to, Date.UTC(y, m + 1, 0));
+    if (e >= s && (e - s) / DAY + 1 >= 15) n++;
+  }
+  return n;
+}
+/**
+ * Dispensa sem justa causa com aviso prévio indenizado (CLT), em custo pra empresa. adm/dem = 'yyyy-mm-dd'.
+ * Fora da conta: saldo de salário (dias já trabalhados no mês, pago de qualquer jeito) e descontos do motorista.
+ * Férias: nenhuma tirada desde opt.ferStart (início das coletivas) ou, sem ele, desde a admissão.
+ */
+function cltCost(adm, dem, opt) {
+  const S = opt.salary, A = isoDay(adm), D = isoDay(dem);
+  if (A == null || D == null || D < A) return null;
+  // aviso: 30 dias + 3 por ano completo (Lei 12.506/2011), até 90
+  let years = 0;
+  while (addMonthsUTC(A, 12 * (years + 1)) <= D) years++;
+  const avisoDias = 30 + 3 * Math.min(years, 20), aviso = S / 30 * avisoDias;
+  const E = D + avisoDias * DAY;   // o aviso indenizado projeta o fim do contrato: 13º e férias contam até aqui
+  const yD = new Date(D).getUTCFullYear(), yE = new Date(E).getUTCFullYear();
+  // 13º do ano da demissão, menos o já pago (1ª parcela = metade do 13º do ano, até 30/11; o resto até 20/12)
+  // + o do ano seguinte, se o aviso virar o ano
+  const from = Math.max(A, Date.UTC(yD, 0, 1));
+  const avD = avos13(yD, from, yE > yD ? Date.UTC(yD, 11, 31) : E);
+  const allPaid = D >= Date.UTC(yD, 11, 20);
+  const adv = !allPaid && D >= Date.UTC(yD, 11, 1) ? S / 2 * avos13(yD, from, Date.UTC(yD, 11, 31)) / 12 : 0;
+  const avE = yE > yD ? avos13(yE, Date.UTC(yE, 0, 1), E) : 0;
+  const d13 = (allPaid ? 0 : S * avD / 12 - adv) + S * avE / 12;
+  // férias + 1/3: períodos completos (vencidos; em dobro se passou o prazo de 12 meses pra tirar) + avos do atual
+  const fs = isoDay(opt.ferStart), F = fs != null && fs > A && fs <= D ? fs : A;
+  let full = 0;
+  while (addMonthsUTC(F, full + 1) <= E + DAY) full++;
+  const avos = full + ((E + DAY - addMonthsUTC(F, full)) / DAY >= 15 ? 1 : 0);   // fração de 15 dias ou mais = 1/12
+  const venc = Math.floor(full / 12);
+  let dobro = 0;
+  for (let k = 1; k <= venc; k++) if (D > addMonthsUTC(F, 12 * (k + 1)) - DAY) dobro++;
+  const prop = avos - 12 * venc;
+  const ferias = S * 4 / 3 * (venc + dobro + prop / 12);
+  // FGTS: depósitos do contrato (salário + 13º já pagos) e da rescisão (aviso e 13º); a multa de 40% é sobre tudo
+  let paid13 = allPaid ? S * avD / 12 : adv;
+  for (let y = new Date(A).getUTCFullYear(); y < yD; y++) paid13 += S * avos13(y, Math.max(A, Date.UTC(y, 0, 1)), Date.UTC(y, 11, 31)) / 12;
+  const salaries = S * ((D - A) / DAY + 1) / (365.25 / 12);
+  const fgts = 0.08 * (aviso + d13);
+  const multa = 0.4 * 0.08 * (salaries + paid13 + aviso + d13);
+  const inss = opt.encargos * d13;
+  return { total: aviso + d13 + ferias + multa + fgts + inss, years, avisoDias, aviso, d13, avD: allPaid ? 0 : avD, adv, avE, yD, yE,
+           ferias, venc, dobro, prop, ferFrom: F, multa, fgts, inss };
+}
+/** Seção da gaveta do motorista: só Brasil, quem está na folha (ativo/férias), sem o PMO. */
+function cltSection(d) {
+  if (d.cc !== 'BR' || d.wasInactive || /pmo/i.test(d.type || '')) return '';
+  const head = `<div class="dr-sec clt"><h3>${esc(t('cltTitle'))}</h3>`;
+  if (!d.adm) return head + `<p class="muted" style="font-size:12.5px">${esc(t(DATA && DATA.fx === undefined ? 'cltNeedDeploy' : 'cltNoAdm'))}</p></div>`;
+  const today = todayIso();
+  const dem = CLT.date && CLT.date >= d.adm ? CLT.date : today < d.adm ? d.adm : today;
+  const c = cltCost(d.adm, dem, { salary: CLT.salary, encargos: CLT.encargos, ferStart: P.cltColetivas ? CLT.coletivas : '' });
+  if (!c) return '';
+  const fx = DATA && DATA.fx && isNum(DATA.fx.BRL) && DATA.fx.BRL > 0 ? DATA.fx.BRL : null;
+  const brl = v => 'R$ ' + fmtN(v);
+  const p13 = [c.avD ? `${c.avD}/12 ${c.yD}` + (c.adv ? ' − ' + t('clt13Adv') : '') : '', c.avE ? `${c.avE}/12 ${c.yE}` : ''].filter(Boolean).join(' + ');
+  const pFer = [c.venc ? t('cltFerVenc', { n: c.venc }) + (c.dobro ? ' (' + t('cltFerDobro', { n: c.dobro }) + ')' : '') : '',
+                c.prop ? t('cltFerProp', { n: c.prop }) : ''].filter(Boolean).join(' + ');
+  const line = (lbl, v, sub) => `<dt>${esc(lbl)}${sub ? `<small>${esc(sub)}</small>` : ''}</dt><dd>${esc(brl(v))}</dd>`;
+  return head + `<label class="field clt-when">${esc(t('cltWhen'))}<input type="date" data-act="cltDate" value="${esc(dem)}" min="${esc(d.adm)}"></label>
+      <div class="clt-tot"><b>${esc(brl(c.total))}</b>${fx ? `<span>US$ ${esc(fmtN(c.total / fx))}</span>` : ''}</div>
+      <dl class="kv clt-l">${line(t('cltAviso', { n: c.avisoDias }), c.aviso)}${line(t('clt13'), c.d13, p13)}${line(t('cltFer'), c.ferias, pFer)}${line(t('cltMulta'), c.multa)}${line(t('cltFgts'), c.fgts)}${line(t('cltInss'), c.inss)}</dl>
+      ${isoDay(CLT.coletivas) > isoDay(d.adm) ? `<label class="clt-chk"><input type="checkbox" data-act="cltColetivas" ${P.cltColetivas ? 'checked' : ''}><span>${esc(t('cltColet'))}</span></label>` : ''}
+      <p class="clt-note">${esc(t('cltNote', { s: fmtN(CLT.salary), a: dateLabel(d.adm), src: t(d.admSrc === 'master' ? 'cltSrcM' : 'cltSrcH') }))} ${esc(fx ? t('cltFx', { r: fmtD(fx, 2) }) : t('cltNoFx'))}</p></div>`;
+}
+
 // ---------- gaveta ----------
 let DRAWER = null;
 function openDrawer(kind, key) { DRAWER = { kind, key }; renderDrawer(); }
@@ -2860,6 +2965,7 @@ function driverDrawer(d) {
         ${d.wasInactive ? `<dt>${esc(t('whyLeft'))}</dt><dd>${exitBadge(d) || '—'}${d.why || d.notes ? `<details class="raw"><summary>${esc(t('exRaw'))}</summary>${d.why ? `<p>${esc(d.why)}</p>` : ''}${d.notes ? `<p>${esc(t('hrNotes'))}: ${esc(d.notes)}</p>` : ''}</details>` : ''}</dd>` : ''}
         <dt>${esc(t('cSugg'))}</dt><dd>${suggBadge(d) || '—'}</dd></dl>
       ${d.slot ? `<p style="margin-top:10px"><span class="badge ok">${esc(t('inSlot', { s: (d.slot.city || '') + (d.slot.month ? ' · ' + d.slot.month : '') }))}</span></p>` : ''}
+      ${cltSection(d)}
       ${`<div class="dr-sec"><h3>${esc(t('cDecision'))}</h3>${decButtons(d)}
         <div class="field" style="margin-top:10px">${esc(t(d.wasInactive ? 'targetRehire' : 'target'))}
           <select class="sel" data-act="target" data-key="${esc(d.key)}"><option value="">${esc(t('targetNone'))}</option>
@@ -3325,6 +3431,8 @@ document.addEventListener('change', e => {
     const d = M.byDriver[a.dataset.key]; if (!d) return;
     setDecision([d.key], a.value ? (d.wasInactive ? 'rehire' : 'relocate') : decOf(d) === 'relocate' ? 'undecided' : decOf(d), { target: a.value });
   }
+  else if (act === 'cltDate') { CLT.date = a.value; renderDrawer(); }
+  else if (act === 'cltColetivas') { P.cltColetivas = a.checked; savePrefs(); renderDrawer(); }
   else if (act === 'asPick') {
     // "➕ Outro nome" mostra o campo de texto; motorista escolhido esconde
     AREA.pick = a.value;

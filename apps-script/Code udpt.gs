@@ -341,7 +341,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.08',   // v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.09',   // v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -17722,7 +17722,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.08';   // v6.08: assign/unassignPlan2027Area
+const P27_V_ = 'v6.09';   // v6.09: drivers[].adm/admSrc (admissão CLT do Brasil) + fx.BRL · v6.08: assign/unassignPlan2027Area
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -17973,6 +17973,19 @@ function getPlan2027_() {
   let drivers = [];
   try { drivers = p27Drivers_(); } catch (e) { warnings.push('HR Global: ' + (e && e.message || e)); }
   drivers = p27DedupeDrivers_(drivers);   // v5.99: mesma pessoa 2× na HR Global (form + planilha dos EUA) conta 1
+  // v6.09: custo pra demitir (Brasil, CLT) — admissão da Mastersheet; sem ela, a da HR Global. A "First Joining Date"
+  // NÃO serve: em vários é a entrada como PJ (2024), antes da carteira assinada (dez/2025 em diante)
+  let adm = {};
+  try { adm = p27BrAdmissions_(); } catch (e) { warnings.push('Mastersheet (admissão CLT): ' + (e && e.message || e)); }
+  drivers.forEach(function (d) {
+    const renov = /^\d{4}-\d{2}-\d{2}$/.test(d.renov || '') ? d.renov : '';
+    delete d.renov;
+    if (d.cc !== 'BR') return;
+    const a = adm[String(d.email || '').toLowerCase()];
+    if (a) { d.adm = a; d.admSrc = 'master'; } else if (renov) { d.adm = renov; d.admSrc = 'hrg'; }
+  });
+  let brl = null;
+  try { brl = getUsdRate_('BRL'); } catch (e) { brl = null; }
   let fleet = {};
   try { fleet = p27Fleet_(); } catch (e) { warnings.push('Frota (VID Status): ' + (e && e.message || e)); }
 
@@ -17981,7 +17994,25 @@ function getPlan2027_() {
     sheetUrl: ss ? ss.getUrl() : '', scope: scope, slots: slots, decisions: decisions, maps: maps, imports: imports,
     assignments: assignments,   // sempre array: a página usa a presença do campo pra saber que o backend já assigna áreas
     drivers: drivers, fleet: fleet, warnings: warnings,
+    fx: { BRL: brl },   // v6.09: US$ 1 = R$ x (open.er-api, cache de 1h); null = sem cotação
   };
+}
+
+/** v6.09: admissão CLT dos motoristas do Brasil na Mastersheet (RH do portal), pela coluna "Joining Date/Renovation Date".
+ *  Corporate E-mail (minúsculo) → 'yyyy-MM-dd'. Mesmo e-mail em 2 linhas (recontratado) = a admissão mais recente. */
+function p27BrAdmissions_() {
+  const vals = getHrValues_();
+  const col = hrgColMap_((vals[0] || []).map(p27Str_));
+  const iE = col[hrgKey_('Corporate E-mail')], iJ = col[hrgKey_('Joining Date/Renovation Date')], iC = col[hrgKey_('Country')];
+  const out = {};
+  if (iE == null || iJ == null || iC == null) return out;
+  for (let i = 1; i < vals.length; i++) {
+    const r = vals[i], e = p27Str_(r[iE]).toLowerCase(), c = hrgCountry_(r[iC]);
+    if (!e || !c || c.code !== 'BR') continue;
+    const d = hrgDate_(r[iJ]);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!out[e] || d > out[e])) out[e] = d;
+  }
+  return out;
 }
 
 /** Motoristas da HR Global (aba Todos), enxutos: só o que o plano usa. */
@@ -18012,6 +18043,7 @@ function p27Drivers_() {
       lat: ok ? lat : null, lng: ok ? lng : null, badGeo: !ok && (p27Str_(rawLat) !== '' || p27Str_(rawLng) !== ''),
       email: corp || pers, rate: p27Num_(g(r, 'Per Hour Salary (USD)')),
       since: hrgDate_(g(r, 'First Joining Date')) || hrgDate_(g(r, 'Joining Date/Renovation Date')),
+      renov: c && c.code === 'BR' ? hrgDate_(g(r, 'Joining Date/Renovation Date')) : '',   // v6.09: admissão CLT (reserva, se a Mastersheet não tiver)
       end: hrgDate_(g(r, 'End Date')), src: p27Str_(g(r, 'Source')),   // v5.97: pros inativos (saiu quando / turma 2023)
       why: p27Str_(g(r, 'Feedback')).slice(0, 200), notes: p27Str_(g(r, 'Driver Notes')).slice(0, 160),   // v5.98: motivo da saída / status na planilha dos EUA (chamar de volta?)
     });
