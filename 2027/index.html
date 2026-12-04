@@ -262,6 +262,17 @@
   .rb-src, .rb-next { font-size: 11px; }
   .rb-next:empty { display: none; }
   .leaflet-tooltip.ruler-tip { font-weight: 600; padding: 2px 6px; }
+  /* mapa expandido (botão no canto de cima à direita): o card ocupa a janela, com filtros e mês junto;
+     gaveta (2000) e avisos (3000) continuam por cima */
+  .map-card.big { position: fixed; inset: 8px; z-index: 1500; margin: 0; display: flex; flex-direction: column; overflow: auto; box-shadow: var(--shadow-lg); }
+  .map-card.big .map-wrap { flex: 1 1 auto; height: auto; min-height: 360px; }
+  /* expandido: cabeçalho enxuto pro mapa ganhar altura (sem o texto de ajuda; camadas numa linha só, rolando pro lado) */
+  .map-card.big .card-s { display: none; }
+  .map-card.big .card-h { padding: 8px 14px 6px; }
+  .map-card.big .mm-bar { padding: 0 14px 8px; }
+  .map-card.big .layers { flex-wrap: nowrap; overflow-x: auto; padding: 0 14px 8px; }
+  .map-card.big .lchip { flex: none; }
+  body.map-big { overflow: hidden; }
   .leaflet-tooltip.p27tip { font-size: 12px; }
   /* áreas do My Maps: clicar seleciona → "ASSIGNAR ÁREA PARA:" (verde = assignada, amarelo tracejado = selecionada) */
   .area-panel { position: absolute; right: 10px; bottom: 22px; z-index: 650; width: 330px; max-width: calc(100% - 20px); max-height: calc(100% - 70px); overflow-y: auto; overflow-x: hidden; }
@@ -396,6 +407,7 @@
     .map-card .map-wrap { height: 62vh; min-height: 360px; }
     .map-legend { bottom: 18px; max-width: calc(100% - 20px); }
     .map-top { width: calc(100% - 110px); }
+    .map-card.big { inset: 0; border-radius: 0; }
     .area-panel { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 58%; }
   }
 </style>
@@ -529,7 +541,7 @@ const I18N = {
     focusClose: 'Tirar destaque', focusZoom: 'Ir pro local no mapa', mmSearch: 'Procurar local, estado ou país', mmFound: '{n} de {t} locais', mmNoMatch: 'Nenhum local com "{q}".',
     rulerBtn: 'Régua: medir distância e tempo de carro', rulerT: 'Régua', rulerHint: 'Clique no mapa pra marcar o 1º ponto (gruda no pino perto). Esc sai.', rulerHint2: 'Agora clique no 2º ponto — dá pra marcar vários.',
     rulerLine: 'Em linha reta', rulerRoad: 'De carro', rulerBusy: 'calculando…', rulerNoRoad: 'sem rota de carro entre esses pontos', rulerErr: 'tempo de carro indisponível agora',
-    rulerSrc: 'Tempo sem trânsito, pela estrada (OSRM)', rulerUndo: 'Desfazer', rulerClear: 'Limpar', rulerClose: 'Fechar régua', rulerNext: '+{d} até o cursor', rulerMax: 'Máximo de {n} pontos',
+    rulerSrc: 'Tempo sem trânsito, pela estrada (OSRM)', rulerUndo: 'Desfazer', rulerClear: 'Limpar', rulerClose: 'Fechar régua', rulerNext: '+{d} até o cursor', rulerMax: 'Máximo de {n} pontos', bigOn: 'Expandir mapa', bigOff: 'Voltar ao tamanho normal (Esc)',
     mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo bom pra chamar, perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em', whyLeft: 'Motivo da saída', hrNotes: 'Notas (HR Global)',
     exGood: 'Bom histórico', exRegular: 'Histórico regular', exProject: 'Fim de projeto / descope', exVoluntary: 'Saiu por conta própria', exBackup: 'Backup (não chegou a rodar)',
     exEmpty: 'Sem motivo registrado', exOther: 'Outro motivo', exNostart: 'Não começou / desistiu no treino', exPerf: 'Desempenho / sem resposta', exBgv: 'Não passou na checagem',
@@ -666,7 +678,7 @@ const I18N = {
     focusClose: 'Quitar destaque', focusZoom: 'Ir al lugar en el mapa', mmSearch: 'Buscar lugar, estado o país', mmFound: '{n} de {t} lugares', mmNoMatch: 'Ningún lugar con "{q}".',
     rulerBtn: 'Regla: medir distancia y tiempo en auto', rulerT: 'Regla', rulerHint: 'Haz clic en el mapa para marcar el 1er punto (se pega al pin cercano). Esc sale.', rulerHint2: 'Ahora haz clic en el 2º punto — puedes marcar varios.',
     rulerLine: 'En línea recta', rulerRoad: 'En auto', rulerBusy: 'calculando…', rulerNoRoad: 'sin ruta en auto entre estos puntos', rulerErr: 'tiempo en auto no disponible ahora',
-    rulerSrc: 'Tiempo sin tráfico, por carretera (OSRM)', rulerUndo: 'Deshacer', rulerClear: 'Borrar', rulerClose: 'Cerrar regla', rulerNext: '+{d} hasta el cursor', rulerMax: 'Máximo de {n} puntos',
+    rulerSrc: 'Tiempo sin tráfico, por carretera (OSRM)', rulerUndo: 'Deshacer', rulerClear: 'Borrar', rulerClose: 'Cerrar regla', rulerNext: '+{d} hasta el cursor', rulerMax: 'Máximo de {n} puntos', bigOn: 'Expandir mapa', bigOff: 'Volver al tamaño normal (Esc)',
     mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo bueno para llamar, cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el', whyLeft: 'Motivo de salida', hrNotes: 'Notas (HR Global)',
     exGood: 'Buen historial', exRegular: 'Historial regular', exProject: 'Fin de proyecto / descope', exVoluntary: 'Se fue por decisión propia', exBackup: 'Backup (no llegó a operar)',
     exEmpty: 'Sin motivo registrado', exOther: 'Otro motivo', exNostart: 'No empezó / desistió en el entrenamiento', exPerf: 'Desempeño / sin respuesta', exBgv: 'No pasó la verificación',
@@ -803,7 +815,7 @@ const I18N = {
     focusClose: 'Clear highlight', focusZoom: 'Go to this location on the map', mmSearch: 'Search location, state or country', mmFound: '{n} of {t} locations', mmNoMatch: 'No location matches "{q}".',
     rulerBtn: 'Ruler: measure distance and driving time', rulerT: 'Ruler', rulerHint: 'Click the map to drop the 1st point (snaps to a nearby pin). Esc exits.', rulerHint2: 'Now click the 2nd point — you can drop several.',
     rulerLine: 'Straight line', rulerRoad: 'By car', rulerBusy: 'calculating…', rulerNoRoad: 'no driving route between these points', rulerErr: 'driving time unavailable right now',
-    rulerSrc: 'Road time without traffic (OSRM)', rulerUndo: 'Undo', rulerClear: 'Clear', rulerClose: 'Close ruler', rulerNext: '+{d} to cursor', rulerMax: 'Up to {n} points',
+    rulerSrc: 'Road time without traffic (OSRM)', rulerUndo: 'Undo', rulerClear: 'Clear', rulerClose: 'Close ruler', rulerNext: '+{d} to cursor', rulerMax: 'Up to {n} points', bigOn: 'Expand map', bigOff: 'Back to normal size (Esc)',
     mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Worth calling back, near an open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on', whyLeft: 'Exit reason', hrNotes: 'Notes (HR Global)',
     exGood: 'Good record', exRegular: 'Average record', exProject: 'Project ended / descoped', exVoluntary: 'Left voluntarily', exBackup: 'Backup (never ran)',
     exEmpty: 'No reason on file', exOther: 'Other reason', exNostart: "Didn't start / dropped in training", exPerf: 'Performance / unresponsive', exBgv: 'Failed background check',
@@ -1289,6 +1301,7 @@ function renderAll() {
   renderView();
 }
 function renderView() {
+  if (P.tab !== 'map' && isMapBig()) mapBig(false);   // saiu do Mapa: devolve o tamanho normal (senão a página fica sem rolagem)
   const fn = { overview: renderOverview, map: renderMap, drivers: renderDrivers, locations: renderLocations, cars: renderCars, finance: renderFinance, import: renderImport }[P.tab];
   if (!M && P.tab !== 'import') {
     // sem dado ainda: o mapa fica vazio e as outras abas mostram carregando / erro com "tentar de novo"
@@ -1633,6 +1646,7 @@ function renderMap() {
     MAP.map.createPane('p27ruler').style.zIndex = 640;   // régua por cima de tudo, sem pegar clique
     MAP.map.getPane('p27ruler').style.pointerEvents = 'none';
     rulerCtl().addTo(MAP.map);   // 📏 embaixo do zoom
+    bigCtl().addTo(MAP.map);     // ⤢ expandir, no canto de cima à direita
     MAP.map.on('click', onMapClick);
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
@@ -1708,7 +1722,7 @@ function renderMap() {
   renderAreaPanel();
   drawFocus(MAP.focusKey);   // por cima dos pontos; some a forma se o mês escondeu ela
   MAP.pts = pts; MAP.snap = snap;
-  syncRulerBtn(); drawRuler(); renderRulerBox();   // idioma/tema novos no quadro da régua
+  syncRulerBtn(); syncBigBtn(); drawRuler(); renderRulerBox();   // idioma/tema novos no quadro da régua e nos botões
   renderMapLegend();
   fitMap();
   const hint = document.getElementById('place-hint');
@@ -2518,6 +2532,45 @@ function renderRulerBox() {
       ${r && r.geo ? `<div class="dim rb-src">${esc(t('rulerSrc'))}</div>` : ''}`}
     ${n ? '<div class="dim rb-next" id="ruler-next"></div>' : ''}
   </div>`;
+}
+
+// ---------- mapa: expandir (o card do mapa ocupa a janela toda; Esc ou o mesmo botão volta) ----------
+const BIG_ICON = {
+  on: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+  off: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
+};
+function bigCtl() {
+  const C = L.Control.extend({
+    options: { position: 'topright' },
+    onAdd() {
+      const d = L.DomUtil.create('div', 'leaflet-bar p27-ruler-ctl');
+      d.innerHTML = '<a href="#" role="button" id="big-btn"></a>';
+      L.DomEvent.disableClickPropagation(d);
+      L.DomEvent.on(d.firstChild, 'click', ev => { L.DomEvent.preventDefault(ev); mapBig(); });
+      return d;
+    },
+  });
+  return new C();
+}
+const isMapBig = () => { const c = document.querySelector('.map-card'); return !!c && c.classList.contains('big'); };
+function syncBigBtn() {
+  const b = document.getElementById('big-btn');
+  if (!b) return;
+  const on = isMapBig(), label = t(on ? 'bigOff' : 'bigOn');
+  b.innerHTML = on ? BIG_ICON.off : BIG_ICON.on;
+  b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(on));
+}
+function mapBig(on) {
+  const card = document.querySelector('.map-card');
+  if (!card) return;
+  on = on == null ? !isMapBig() : !!on;
+  if (on === isMapBig()) return;
+  const c = MAP.map && MAP.map.getCenter(), z = MAP.map && MAP.map.getZoom();
+  card.classList.toggle('big', on);
+  document.body.classList.toggle('map-big', on);
+  syncBigBtn();
+  // Leaflet precisa saber do tamanho novo; o centro e o zoom ficam onde estavam
+  if (MAP.map) setTimeout(() => { MAP.map.invalidateSize({ pan: false }); MAP.map.setView(c, z, { animate: false }); }, 0);
 }
 
 // ---------- mapa: subir KML/KMZ do My Maps ----------
@@ -3716,6 +3769,7 @@ document.addEventListener('keydown', e => {
     else if (!document.getElementById('drawer').hidden || MAP.dragMarker) closeDrawer();
     else if (RULER.on) rulerToggle(false);   // Esc fecha a régua
     else if (AREA.sel.size && !AREA.busy) clearAreaSel();   // Esc limpa a seleção de áreas
+    else if (isMapBig()) mapBig(false);   // Esc volta o mapa expandido ao tamanho normal
   }
   // Enter no "Outro nome" = Assignar
   if (e.key === 'Enter' && e.target && e.target.id === 'as-other') { e.preventDefault(); saveAreaAssign(); }
