@@ -238,7 +238,30 @@
   .map-side { position: absolute; top: 56px; right: 10px; z-index: 500; width: 260px; max-height: calc(100% - 80px); overflow: auto; }
   .map-side .mbox { flex-direction: column; align-items: stretch; }
   .place-row { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; padding: 3px 0; border-top: 1px solid var(--c-border); }
-  .place-hint { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 600; }
+  /* coluna no topo do mapa (fora dos pinos): local em destaque, régua e "posicionando…" empilhados */
+  .map-top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 640; width: min(380px, calc(100% - 120px));
+             display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .map-top > * { pointer-events: auto; max-width: 100%; }
+  .focus-chip .mbox { flex-wrap: nowrap; align-items: flex-start; gap: 8px; padding: 6px 6px 6px 10px; }
+  .fc-dot { width: 10px; height: 10px; border-radius: 50%; border: 3px solid #F59E0B; flex: none; margin-top: 3px; }
+  .fc-b { min-width: 0; flex: 1; line-height: 1.35; }
+  .fc-n { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--c-text); cursor: pointer; text-align: left; }
+  .fc-n:hover { text-decoration: underline; }
+  .fc-s { font-size: 11.5px; color: var(--c-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fc-x { flex: none; padding: 1px 7px; }
+  /* régua: botão embaixo do zoom + quadro com km/mi e tempo de carro */
+  .p27-ruler-ctl a { display: flex !important; align-items: center; justify-content: center; color: #333; }
+  .p27-ruler-ctl a.on { background: var(--c-primary); color: #fff; }
+  #map.ruler, #map.ruler .leaflet-interactive { cursor: crosshair !important; }
+  #map.ruler .leaflet-interactive, #map.ruler canvas { pointer-events: none !important; }   /* medindo: clique vale pro mapa, não abre motorista/área */
+  .ruler-box { width: 100%; }
+  .ruler-box .mbox { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 10px; }
+  .rb-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rb-r { display: flex; justify-content: space-between; gap: 2px 10px; align-items: baseline; flex-wrap: wrap; }
+  .rb-r b { font-variant-numeric: tabular-nums; }
+  .rb-src, .rb-next { font-size: 11px; }
+  .rb-next:empty { display: none; }
+  .leaflet-tooltip.ruler-tip { font-weight: 600; padding: 2px 6px; }
   .leaflet-tooltip.p27tip { font-size: 12px; }
   /* áreas do My Maps: clicar seleciona → "ASSIGNAR ÁREA PARA:" (verde = assignada, amarelo tracejado = selecionada) */
   .area-panel { position: absolute; right: 10px; bottom: 22px; z-index: 650; width: 330px; max-width: calc(100% - 20px); max-height: calc(100% - 70px); overflow-y: auto; overflow-x: hidden; }
@@ -372,6 +395,7 @@
     .map-side { display: none; }
     .map-card .map-wrap { height: 62vh; min-height: 360px; }
     .map-legend { bottom: 18px; max-width: calc(100% - 20px); }
+    .map-top { width: calc(100% - 110px); }
     .area-panel { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 58%; }
   }
 </style>
@@ -412,7 +436,11 @@
           <div class="map-side" id="map-side"></div>
           <div class="map-legend" id="map-legend"></div>
           <div class="map-empty" id="map-empty" hidden></div>
-          <div class="place-hint" id="place-hint" hidden></div>
+          <div class="map-top">
+            <div class="focus-chip" id="focus-chip" hidden></div>
+            <div class="ruler-box" id="ruler-box" hidden></div>
+            <div class="place-hint" id="place-hint" hidden></div>
+          </div>
           <div class="area-panel" id="area-panel" hidden></div>
         </div>
       </div>
@@ -498,6 +526,10 @@ const I18N = {
     upGuess: 'Período deduzido {s}: {p} — confira.', upNoGuess: 'Não achei o período no nome nem nas pastas — escolha (ou deixe o ano todo).',
     srcLabel: 'do nome do mapa', srcFile: 'do nome do arquivo', srcDoc: 'do nome do documento', srcFolders: 'das pastas (camadas)',
     mmMonthSum: '{m}: {n} motoristas em {k} locais', mmMonthHint: 'Clique pra ver só esse mês no mapa (de novo = ano todo)', focusShape: 'No My Maps: {n}',
+    focusClose: 'Tirar destaque', focusZoom: 'Ir pro local no mapa', mmSearch: 'Procurar local, estado ou país', mmFound: '{n} de {t} locais', mmNoMatch: 'Nenhum local com "{q}".',
+    rulerBtn: 'Régua: medir distância e tempo de carro', rulerT: 'Régua', rulerHint: 'Clique no mapa pra marcar o 1º ponto (gruda no pino perto). Esc sai.', rulerHint2: 'Agora clique no 2º ponto — dá pra marcar vários.',
+    rulerLine: 'Em linha reta', rulerRoad: 'De carro', rulerBusy: 'calculando…', rulerNoRoad: 'sem rota de carro entre esses pontos', rulerErr: 'tempo de carro indisponível agora',
+    rulerSrc: 'Tempo sem trânsito, pela estrada (OSRM)', rulerUndo: 'Desfazer', rulerClear: 'Limpar', rulerClose: 'Fechar régua', rulerNext: '+{d} até o cursor', rulerMax: 'Máximo de {n} pontos',
     mapUp: 'Subir mapa do My Maps', mOurs: 'Nossos motoristas', mLocs: 'Locais da planilha', mInactive: 'Inativos', lgRecall: 'Inativo bom pra chamar, perto de vaga aberta', lgInactive: 'Inativo (longe ou sem vaga)', endDate: 'Saiu em', whyLeft: 'Motivo da saída', hrNotes: 'Notas (HR Global)',
     exGood: 'Bom histórico', exRegular: 'Histórico regular', exProject: 'Fim de projeto / descope', exVoluntary: 'Saiu por conta própria', exBackup: 'Backup (não chegou a rodar)',
     exEmpty: 'Sem motivo registrado', exOther: 'Outro motivo', exNostart: 'Não começou / desistiu no treino', exPerf: 'Desempenho / sem resposta', exBgv: 'Não passou na checagem',
@@ -631,6 +663,10 @@ const I18N = {
     upGuess: 'Período deducido {s}: {p} — revísalo.', upNoGuess: 'No encontré el período en el nombre ni en las carpetas — elígelo (o deja todo el año).',
     srcLabel: 'del nombre del mapa', srcFile: 'del nombre del archivo', srcDoc: 'del nombre del documento', srcFolders: 'de las carpetas (capas)',
     mmMonthSum: '{m}: {n} conductores en {k} lugares', mmMonthHint: 'Haz clic para ver solo este mes en el mapa (otra vez = todo el año)', focusShape: 'En My Maps: {n}',
+    focusClose: 'Quitar destaque', focusZoom: 'Ir al lugar en el mapa', mmSearch: 'Buscar lugar, estado o país', mmFound: '{n} de {t} lugares', mmNoMatch: 'Ningún lugar con "{q}".',
+    rulerBtn: 'Regla: medir distancia y tiempo en auto', rulerT: 'Regla', rulerHint: 'Haz clic en el mapa para marcar el 1er punto (se pega al pin cercano). Esc sale.', rulerHint2: 'Ahora haz clic en el 2º punto — puedes marcar varios.',
+    rulerLine: 'En línea recta', rulerRoad: 'En auto', rulerBusy: 'calculando…', rulerNoRoad: 'sin ruta en auto entre estos puntos', rulerErr: 'tiempo en auto no disponible ahora',
+    rulerSrc: 'Tiempo sin tráfico, por carretera (OSRM)', rulerUndo: 'Deshacer', rulerClear: 'Borrar', rulerClose: 'Cerrar regla', rulerNext: '+{d} hasta el cursor', rulerMax: 'Máximo de {n} puntos',
     mapUp: 'Subir mapa de My Maps', mOurs: 'Nuestros conductores', mLocs: 'Lugares de la planilla', mInactive: 'Inactivos', lgRecall: 'Inactivo bueno para llamar, cerca de vacante abierta', lgInactive: 'Inactivo (lejos o sin vacante)', endDate: 'Salió el', whyLeft: 'Motivo de salida', hrNotes: 'Notas (HR Global)',
     exGood: 'Buen historial', exRegular: 'Historial regular', exProject: 'Fin de proyecto / descope', exVoluntary: 'Se fue por decisión propia', exBackup: 'Backup (no llegó a operar)',
     exEmpty: 'Sin motivo registrado', exOther: 'Otro motivo', exNostart: 'No empezó / desistió en el entrenamiento', exPerf: 'Desempeño / sin respuesta', exBgv: 'No pasó la verificación',
@@ -764,6 +800,10 @@ const I18N = {
     upGuess: 'Period deduced {s}: {p} — please check.', upNoGuess: 'No period found in the name or folders — pick one (or keep the whole year).',
     srcLabel: 'from the map name', srcFile: 'from the file name', srcDoc: 'from the document name', srcFolders: 'from the folders (layers)',
     mmMonthSum: '{m}: {n} drivers at {k} locations', mmMonthHint: 'Click to show only this month on the map (again = whole year)', focusShape: 'In My Maps: {n}',
+    focusClose: 'Clear highlight', focusZoom: 'Go to this location on the map', mmSearch: 'Search location, state or country', mmFound: '{n} of {t} locations', mmNoMatch: 'No location matches "{q}".',
+    rulerBtn: 'Ruler: measure distance and driving time', rulerT: 'Ruler', rulerHint: 'Click the map to drop the 1st point (snaps to a nearby pin). Esc exits.', rulerHint2: 'Now click the 2nd point — you can drop several.',
+    rulerLine: 'Straight line', rulerRoad: 'By car', rulerBusy: 'calculating…', rulerNoRoad: 'no driving route between these points', rulerErr: 'driving time unavailable right now',
+    rulerSrc: 'Road time without traffic (OSRM)', rulerUndo: 'Undo', rulerClear: 'Clear', rulerClose: 'Close ruler', rulerNext: '+{d} to cursor', rulerMax: 'Up to {n} points',
     mapUp: 'Upload My Maps file', mOurs: 'Our drivers', mLocs: 'Sheet locations', mInactive: 'Inactive', lgRecall: 'Worth calling back, near an open seat', lgInactive: 'Inactive (far or no seat)', endDate: 'Left on', whyLeft: 'Exit reason', hrNotes: 'Notes (HR Global)',
     exGood: 'Good record', exRegular: 'Average record', exProject: 'Project ended / descoped', exVoluntary: 'Left voluntarily', exBackup: 'Backup (never ran)',
     exEmpty: 'No reason on file', exOther: 'Other reason', exNostart: "Didn't start / dropped in training", exPerf: 'Performance / unresponsive', exBgv: 'Failed background check',
@@ -1590,6 +1630,9 @@ function renderMap() {
     // O <svg> do Leaflet tem pointer-events none; só as bolinhas capturam o clique (testado no Leaflet 1.9.4).
     MAP.inaRenderer = L.svg({ pane: 'p27ina', padding: 0.5 });
     MAP.layer = L.layerGroup().addTo(MAP.map);
+    MAP.map.createPane('p27ruler').style.zIndex = 640;   // régua por cima de tudo, sem pegar clique
+    MAP.map.getPane('p27ruler').style.pointerEvents = 'none';
+    rulerCtl().addTo(MAP.map);   // 📏 embaixo do zoom
     MAP.map.on('click', onMapClick);
   }
   setTimeout(() => MAP.map.invalidateSize(), 0);
@@ -1622,11 +1665,12 @@ function renderMap() {
     ${noGeo.slice(0, 60).map(l => `<div class="place-row"><span>${esc(l.location)} <span class="dim">${esc(l.cc)}</span></span><button class="btn sm" type="button" data-act="place" data-v="${esc(l.key)}">${esc(t('place'))}</button></div>`).join('')}</div>` : '';
   // pontos: locais da planilha (opcional) e motoristas por cima
   MAP.layer.clearLayers();
-  const pts = [];
+  const pts = [], snap = [];   // snap = pontos visíveis (a régua gruda neles)
   // vagas da planilha: etiqueta com o nº de motoristas no mês; cor = cobertura (verde coberto, âmbar parcial, vermelho descoberto)
   locs.filter(l => l.hasGeo).forEach(l => {
     pts.push([l.lat, l.lng]);
     if (!P.showLocs || !inMonth(l)) return;
+    snap.push([l.lat, l.lng]);
     const n = need(l), st = l.covered >= n ? 'ok' : l.covered > 0 ? 'partial' : 'empty';
     L.marker([l.lat, l.lng], { pane: 'p27loc', keyboard: false, icon: L.divIcon({ className: 'lb-wrap', html: `<span class="nb s-${st}">${n}</span>`, iconSize: [0, 0] }) })
       .bindTooltip(locTip(l, n), { className: 'p27tip', direction: 'top', offset: [0, -10] })
@@ -1636,7 +1680,7 @@ function renderMap() {
   if (P.inaMode !== 'off') okIna.forEach(d => {
     const rc = d.sugg === 'recall';
     if (!rc && P.inaMode !== 'all') return;
-    pts.push([d.lat, d.lng]);
+    pts.push([d.lat, d.lng]); snap.push([d.lat, d.lng]);
     const n = d.nearest;
     const tip = `<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', ') || '—')}<br>${esc(exitLabel(d.exit))}${d.end ? ' · ' + esc(t('endDate')) + ' ' + esc(d.end) : ''}`
       + `${n ? `<br>${rc ? '✓ ' : ''}${esc(n.loc.location)} · ${esc(t('km', { d: fmt(n.dist) }))}${n.loc.gap ? ' · ' + esc(t('gap')) + ' ' + n.loc.gap : ''}` : ''}`;
@@ -1648,6 +1692,7 @@ function renderMap() {
   drs.forEach(d => {
     pts.push([d.lat, d.lng]);
     if (!P.showDrivers) return;
+    snap.push([d.lat, d.lng]);
     const dec = decOf(d);
     L.circleMarker([d.lat, d.lng], { pane: 'p27ppl', radius: 5.5, weight: 2, color: '#fff', fillColor: DRIVER_COLOR, fillOpacity: 1 })
       .bindTooltip(`<b>${esc(d.name)}</b><br>${esc([d.city, d.state].filter(Boolean).join(', '))}${dec !== 'undecided' ? '<br>' + esc(t('d' + dec[0].toUpperCase() + dec.slice(1))) : ''}`, { className: 'p27tip', direction: 'top' })
@@ -1662,7 +1707,8 @@ function renderMap() {
   if (AREA.styledVer !== AREA.ver) restyleAreas();   // assignações mudaram (recarga do plano, outra pessoa assignou): repinta as já desenhadas
   renderAreaPanel();
   drawFocus(MAP.focusKey);   // por cima dos pontos; some a forma se o mês escondeu ela
-  MAP.pts = pts;
+  MAP.pts = pts; MAP.snap = snap;
+  syncRulerBtn(); drawRuler(); renderRulerBox();   // idioma/tema novos no quadro da régua
   renderMapLegend();
   fitMap();
   const hint = document.getElementById('place-hint');
@@ -1846,6 +1892,7 @@ async function savePeriod(id, btn) {
   }
 }
 async function onMapClick(e) {
+  if (RULER.on) { rulerAdd(e.latlng); return; }
   if (!MAP.placing) return;
   const key = MAP.placing; MAP.placing = '';
   await saveGeo(key, e.latlng.lat, e.latlng.lng);
@@ -2005,6 +2052,7 @@ function asgCheck(list, onlyCount) {
 }
 /** Clique numa área: liga/desliga a seleção (posicionando um local, o clique vale pro pino). */
 function onAreaClick(id, f, ev) {
+  if (RULER.on) { rulerAdd(ev.latlng); return; }   // medindo: clique em área vira ponto da régua (o clique da área não sobe pro mapa)
   if (MAP.placing) { onMapClick(ev); return; }
   const a = areaOf(id, f);
   if (!a) return;
@@ -2177,6 +2225,10 @@ function locState(l) {
   const dict = CITY_STATE[l.cc] || {};
   return dict[locNorm(raw.split('/')[0])] || dict[locNorm(raw)] || '';
 }
+/** Siglas de estado (EUA) e província (Canadá) → nome por extenso já normalizado (busca da tabela "Por mês"). */
+const NA_ABBR = Object.fromEntries(('al alabama|ak alaska|az arizona|ar arkansas|ca california|co colorado|ct connecticut|de delaware|fl florida|ga georgia|hi hawaii|id idaho|il illinois|in indiana|ia iowa|ks kansas|ky kentucky|la louisiana|me maine|md maryland|ma massachusetts|mi michigan|mn minnesota|ms mississippi|mo missouri|mt montana|ne nebraska|nv nevada|nh new hampshire|nj new jersey|nm new mexico|ny new york|nc north carolina|nd north dakota|oh ohio|ok oklahoma|or oregon|pa pennsylvania|ri rhode island|sc south carolina|sd south dakota|tn tennessee|tx texas|ut utah|vt vermont|va virginia|wa washington|wv west virginia|wi wisconsin|wy wyoming|dc district of columbia'
+  + '|on ontario|qc quebec|bc british columbia|ab alberta|mb manitoba|sk saskatchewan|ns nova scotia|nb new brunswick|nl newfoundland|pe prince edward island')
+  .split('|').map(x => [x.slice(0, 2), x.slice(3)]));
 /** Locais (já ordenados) → blocos por estado, em ordem alfabética; "Sem estado" por último. */
 function stateGroups(L) {
   const g = new Map();
@@ -2189,15 +2241,19 @@ function stateGroups(L) {
 }
 function renderMonths() {
   const el = document.getElementById('map-months');
-  const locs = fLocs();
-  if (!locs.length) {
+  const all = fLocs();
+  if (!all.length) {
     el.innerHTML = `<div class="card"><div class="state"><div class="card-t">${esc(t('emptyTitle'))}</div><p class="muted">${esc(t('emptyText'))}</p>
       <button class="btn primary" type="button" data-act="tab" data-v="import">${esc(t('goImport'))}</button></div></div>`;
     return;
   }
+  // busca (MAP.mq, só da sessão): nome do local, estado ou país, sem acento/caixa; com busca tudo abre e o total é dos achados
+  const q = locNorm(MAP.mq || ''), qAbbr = NA_ABBR[q];   // EUA/Canadá: "tx" acha "…, Texas" (o nome do local traz o estado por extenso)
+  const locs = q ? all.filter(l => [l.location, locState(l), ccName(l.cc), l.cc].some(s => locNorm(s).includes(q))
+    || (qAbbr && (l.cc === 'US' || l.cc === 'CA') && locNorm(l.location).includes(qAbbr))) : all;
   const ccs = [...new Set(locs.map(l => l.cc))].sort((a, b) => ccName(a).localeCompare(ccName(b), LOCALE()));
   if (!MAP.open) MAP.open = new Set();
-  const isOpen = cc => ccs.length === 1 || MAP.open.has(cc);
+  const isOpen = cc => !!q || ccs.length === 1 || MAP.open.has(cc);
   const tot = monthlyNeed(locs), peak = Math.max(0, ...tot), dm = tot.reduce((a, b) => a + b, 0);
   const maxLoc = Math.max(1, ...locs.map(l => l.peak));
   const maxCc = Math.max(1, ...ccs.map(cc => Math.max(0, ...monthlyNeed(locs.filter(l => l.cc === cc)))));
@@ -2222,7 +2278,7 @@ function renderMonths() {
     body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}${asgCheck(asgOf(L), true)}<span class="sub" style="font-weight:400;padding-left:16px">${esc(nLocs(L.length))}</span></td>
       <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
     if (open) groups.forEach(g => {
-      const sk = cc + '|' + g.key, sOpen = !MAP.stShut.has(sk), sn = monthlyNeed(g.L);
+      const sk = cc + '|' + g.key, sOpen = !!q || !MAP.stShut.has(sk), sn = monthlyNeed(g.L);
       body += `<tr class="st ${mm && !sn[mm - 1] ? 'm0' : ''}" data-act="mSt" data-v="${esc(sk)}"><td><span class="car">${sOpen ? '▾' : '▸'}</span>${esc(g.name || t('mmNoState'))}${asgCheck(asgOf(g.L), true)}<span class="st-n">· ${esc(nLocs(g.L.length))}</span></td>
         <td class="r">${fmt(sum(g.L.map(l => l.km)))}</td>${sn.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxSt)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...sn))}</td><td class="r">${fmt(sum(sn))}</td></tr>`;
       if (sOpen) g.L.forEach(l => {
@@ -2231,12 +2287,15 @@ function renderMonths() {
       });
     });
   });
+  if (q && !locs.length) body += `<tr><td colspan="16" class="muted" style="padding:18px 12px">${esc(t('mmNoMatch', { q: MAP.mq.trim() }))}</td></tr>`;
   const allOpen = ccs.every(isOpen);
   el.innerHTML = `<div class="card"><div class="card-h">
       <div><div class="card-t">${esc(t('mmTitle'))}</div><div class="card-s">${esc(t('mmSub'))}</div></div>
-      <div class="row">${mm ? `<span style="font-size:13px"><b>${esc(t('mmMonthSum', { m: monthLabel(mm - 1), n: fmt(tot[mm - 1]), k: fmt(locs.filter(l => l.m[mm - 1] > 0).length) }))}</b></span>` : ''}
+      <div class="row"><input class="search" type="search" data-act="mq" placeholder="${esc(t('mmSearch'))}" aria-label="${esc(t('mmSearch'))}" value="${esc(MAP.mq || '')}">
+        ${q ? `<span class="muted" style="font-size:13px">${esc(t('mmFound', { n: fmt(locs.length), t: fmt(all.length) }))}</span>` : ''}
+        ${mm ? `<span style="font-size:13px"><b>${esc(t('mmMonthSum', { m: monthLabel(mm - 1), n: fmt(tot[mm - 1]), k: fmt(locs.filter(l => l.m[mm - 1] > 0).length) }))}</b></span>` : ''}
         <span class="muted" style="font-size:13px">${esc(t('mmPeak', { n: fmt(peak), m: peak ? monthLabel(tot.indexOf(peak)) : '—', dm: fmt(dm) }))}</span>
-        ${ccs.length > 1 ? `<button class="btn sm" type="button" data-act="mAll" data-v="${allOpen ? 'close' : 'open'}">${esc(allOpen ? t('mmCloseAll') : t('mmOpenAll'))}</button>` : ''}</div></div>
+        ${ccs.length > 1 && !q ? `<button class="btn sm" type="button" data-act="mAll" data-v="${allOpen ? 'close' : 'open'}">${esc(allOpen ? t('mmCloseAll') : t('mmOpenAll'))}</button>` : ''}</div></div>
     <div class="card-b tbl-wrap"><table class="tbl"><thead><tr><th>${esc(t('cLocation'))}</th><th class="r">${esc(t('cKm'))}</th>
       ${[...Array(12)].map((_, i) => `<th class="m pick${mc(i)}" data-act="mapMonth" data-v="${i + 1}" data-toggle="1" title="${esc(t('mmMonthHint'))}">${esc(monthLabel(i))}</th>`).join('')}<th class="r">${esc(t('cPeak'))}</th><th class="r">${esc(t('cDm'))}</th></tr></thead>
       <tbody>${body}</tbody></table></div></div>`;
@@ -2261,9 +2320,33 @@ function kmlMatches(l) {
   const best = Math.max(0, ...hits.map(h => h.s));
   return hits.filter(h => h.s === best).slice(0, 20);
 }
+/** Meses com demanda em faixas: [0,1,1,1,0,2…] → "Feb–Apr, Jun". */
+function monthSpans(m) {
+  const out = [];
+  let s = -1;
+  for (let i = 0; i <= 12; i++) {
+    const on = i < 12 && (m[i] || 0) > 0;
+    if (on && s < 0) s = i;
+    if (!on && s >= 0) { out.push(s === i - 1 ? monthLabel(s) : monthLabel(s) + '–' + monthLabel(i - 1)); s = -1; }
+  }
+  return out.join(', ') || '—';
+}
+/** Local em destaque: faixa compacta no topo do mapa (antes era uma etiqueta fixa em cima do pino e tapava os vizinhos). */
+function renderFocusChip(l, shapes) {
+  const el = document.getElementById('focus-chip');
+  if (!el) return;
+  el.hidden = !l;
+  if (!l) { el.innerHTML = ''; return; }
+  const sub = `${t('peak')}: ${l.peak} · ${monthSpans(l.m)}` + (shapes ? ` · ◆ ${t('focusShape', { n: shapes })}` : '');
+  el.innerHTML = `<div class="mbox"><span class="fc-dot" aria-hidden="true"></span>
+    <div class="fc-b"><div><button type="button" class="fc-n" data-act="mRefocus" title="${esc(t('focusZoom'))}">${esc(l.location)}</button> <span class="dim">${esc(l.cc)}</span></div>
+      <div class="fc-s" title="${esc(sub)}">${esc(sub)}</div></div>
+    <button class="btn sm fc-x" type="button" data-act="mUnfocus" title="${esc(t('focusClose'))}" aria-label="${esc(t('focusClose'))}">✕</button></div>`;
+}
 /** Desenha o foco do local: contorno laranja nas formas do My Maps com o mesmo nome + anel no pino. */
 function drawFocus(key) {
   if (MAP.focus) { MAP.map.removeLayer(MAP.focus); MAP.focus = null; }
+  renderFocusChip(null);
   const l = key && M && M.byKey[key];
   if (!l || !MAP.map) return null;
   const g = L.featureGroup(), hits = kmlMatches(l);
@@ -2274,18 +2357,14 @@ function drawFocus(key) {
     b = b ? b.extend(h.b) : L.latLngBounds(h.b.getSouthWest(), h.b.getNorthEast());
   });
   const names = [...new Set(hits.map(h => h.name).filter(Boolean))].slice(0, 3).join(', ');
-  const tip = locTip(l) + (names ? `<br><span style="color:${FOCUS_COLOR}">◆</span> ${esc(t('focusShape', { n: names }))}` : '');
+  // só o anel no pino (sem etiqueta fixa); nome, pico e meses vão na faixa do topo do mapa
   if (l.hasGeo) {
-    L.circleMarker([l.lat, l.lng], { radius: 12, color: FOCUS_COLOR, weight: 3, fill: false, interactive: false })
-      .bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -10], className: 'p27tip' }).addTo(g);
+    L.circleMarker([l.lat, l.lng], { radius: 12, color: FOCUS_COLOR, weight: 3, fill: false, interactive: false }).addTo(g);
     if (b) b.extend([l.lat, l.lng]);
-  } else if (b) {
-    // local sem coordenada, mas a forma do My Maps acha ele: a etiqueta vai no meio da forma
-    L.circleMarker(b.getCenter(), { radius: 1, opacity: 0, fillOpacity: 0, interactive: false })
-      .bindTooltip(tip, { permanent: true, direction: 'top', className: 'p27tip' }).addTo(g);
   }
   if (!g.getLayers().length) return null;
   MAP.focus = g.addTo(MAP.map);
+  renderFocusChip(l, names);
   return { b, hits: hits.length };
 }
 /** Clique num local da tabela: sobe até o mapa e marca o local (e a forma do My Maps com o mesmo nome). */
@@ -2301,6 +2380,144 @@ function focusLoc(key) {
   if (f.b) MAP.map.fitBounds(f.b.pad(0.15), { maxZoom: 11 });
   else MAP.map.setView([l.lat, l.lng], Math.max(MAP.map.getZoom(), 8));
   renderMonths();
+}
+
+// ---------- mapa: régua (distância em km/mi + tempo de carro) ----------
+// 📏 embaixo do zoom liga a régua: cada clique no mapa marca um ponto (gruda no pino/motorista visível a
+// ≤14 px). Linha reta = haversine somando os trechos. De carro = OSRM público (router.project-osrm.org):
+// só as coordenadas dos pontos vão pra lá, sem nome nem dado de ninguém; tempo sem trânsito.
+// Medindo, os pinos/áreas não pegam clique (CSS #map.ruler) — nada de abrir gaveta ou assignar área sem querer.
+const RULER = { on: false, pts: [], g: null, rubber: null, road: null, seq: 0, t: 0 };
+const RULER_COLOR = '#0F172A', ROAD_COLOR = '#7C3AED', RULER_MAX = 25, KM_PER_MI = 1.609344;
+const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving/';
+const RULER_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 8.7 8.7 21.3a1 1 0 0 1-1.4 0l-4.6-4.6a1 1 0 0 1 0-1.4L15.3 2.7a1 1 0 0 1 1.4 0l4.6 4.6a1 1 0 0 1 0 1.4z"/><path d="m7.5 10.5 2 2M10.5 7.5l2 2M13.5 4.5l2 2M4.5 13.5l2 2"/></svg>';
+function rulerCtl() {
+  const C = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const d = L.DomUtil.create('div', 'leaflet-bar p27-ruler-ctl');
+      d.innerHTML = `<a href="#" role="button" id="ruler-btn">${RULER_ICON}</a>`;
+      L.DomEvent.disableClickPropagation(d);
+      L.DomEvent.on(d.firstChild, 'click', ev => { L.DomEvent.preventDefault(ev); rulerToggle(); });
+      return d;
+    },
+  });
+  return new C();
+}
+function syncRulerBtn() {
+  const b = document.getElementById('ruler-btn');
+  if (!b) return;
+  b.classList.toggle('on', RULER.on);
+  b.title = t('rulerBtn'); b.setAttribute('aria-label', t('rulerBtn')); b.setAttribute('aria-pressed', String(RULER.on));
+}
+const fmtDist = v => new Intl.NumberFormat(LOCALE(), { maximumFractionDigits: v < 10 ? 1 : 0 }).format(v);
+const distLabel = km => `${fmtDist(km)} km · ${fmtDist(km / KM_PER_MI)} mi`;
+function durLabel(s) {
+  const m = Math.max(1, Math.round(s / 60));
+  return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+}
+function rulerKm() {
+  let km = 0;
+  for (let i = 1; i < RULER.pts.length; i++) { const a = RULER.pts[i - 1], b = RULER.pts[i]; km += hav(a.lat, a.lng, b.lat, b.lng); }
+  return km;
+}
+function rulerToggle(on) {
+  on = on == null ? !RULER.on : !!on;
+  if (on === RULER.on || !MAP.map) return;
+  RULER.on = on;
+  if (on) {
+    MAP.map.doubleClickZoom.disable();   // clique rápido = 2 pontos, não zoom
+    MAP.map.on('mousemove', rulerMove);
+    if (MAP.placing) { MAP.placing = ''; renderMap(); }
+  } else {
+    MAP.map.doubleClickZoom.enable();
+    MAP.map.off('mousemove', rulerMove);
+    RULER.pts = []; RULER.road = null; RULER.seq++; clearTimeout(RULER.t);
+  }
+  document.getElementById('map').classList.toggle('ruler', on);
+  syncRulerBtn(); drawRuler(); renderRulerBox();
+}
+function rulerAdd(latlng) {
+  if (RULER.pts.length >= RULER_MAX) { toast(t('rulerMax', { n: RULER_MAX }), true); return; }
+  let ll = L.latLng(latlng);
+  const p = MAP.map.latLngToContainerPoint(ll);
+  let best = null, bd = 14;
+  (MAP.snap || []).forEach(s => { const d = MAP.map.latLngToContainerPoint(s).distanceTo(p); if (d <= bd) { bd = d; best = s; } });
+  if (best) ll = L.latLng(best[0], best[1]);
+  RULER.pts.push(ll);
+  rulerChanged();
+}
+function rulerChanged() { rulerRoute(); drawRuler(); renderRulerBox(); }
+function rulerMove(e) {
+  const last = RULER.pts[RULER.pts.length - 1];
+  if (!last || !RULER.rubber) return;
+  RULER.rubber.setLatLngs([last, e.latlng]);
+  const o = document.getElementById('ruler-next');
+  if (o) o.textContent = t('rulerNext', { d: distLabel(hav(last.lat, last.lng, e.latlng.lat, e.latlng.lng)) });
+}
+function drawRuler() {
+  if (!MAP.map) return;
+  if (RULER.g) { MAP.map.removeLayer(RULER.g); RULER.g = null; }
+  RULER.rubber = null;
+  if (!RULER.on) return;
+  const g = L.layerGroup(), pts = RULER.pts, o = { pane: 'p27ruler', interactive: false };
+  if (RULER.road && RULER.road.geo) L.geoJSON(RULER.road.geo, Object.assign({ style: { color: ROAD_COLOR, weight: 5, opacity: 0.6 } }, o)).addTo(g);
+  if (pts.length > 1) {
+    L.polyline(pts, Object.assign({ color: '#fff', weight: 6, opacity: 0.9 }, o)).addTo(g);
+    L.polyline(pts, Object.assign({ color: RULER_COLOR, weight: 2.5, dashArray: '7 6' }, o)).addTo(g);
+  }
+  RULER.rubber = L.polyline([], Object.assign({ color: RULER_COLOR, weight: 2, dashArray: '2 6', opacity: 0.75 }, o)).addTo(g);
+  pts.forEach((p, i) => {
+    const m = L.circleMarker(p, Object.assign({ radius: i === 0 ? 5.5 : 4.5, color: RULER_COLOR, weight: 2.5, fillColor: '#fff', fillOpacity: 1 }, o)).addTo(g);
+    if (i > 0 && i === pts.length - 1) m.bindTooltip(distLabel(rulerKm()), { permanent: true, direction: 'right', offset: [8, 0], className: 'p27tip ruler-tip' });
+  });
+  RULER.g = g.addTo(MAP.map);
+}
+/** Tempo de carro pelo OSRM, 350 ms depois do último ponto (só vale a resposta da última pergunta). */
+function rulerRoute() {
+  clearTimeout(RULER.t);
+  const seq = ++RULER.seq, pts = RULER.pts.slice();
+  if (pts.length < 2) { RULER.road = null; return; }
+  RULER.road = { busy: true };
+  RULER.t = setTimeout(async () => {
+    let road;
+    try {
+      const coords = pts.map(p => { const w = p.wrap(); return w.lng.toFixed(5) + ',' + w.lat.toFixed(5); }).join(';');
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 15000);
+      const r = await fetch(OSRM_URL + coords + '?overview=simplified&geometries=geojson', { signal: ctl.signal });
+      clearTimeout(to);
+      const j = await r.json();
+      const rt = j && j.code === 'Ok' && j.routes && j.routes[0];
+      road = rt ? { km: rt.distance / 1000, s: rt.duration, geo: rt.geometry } : { none: true };
+      if (!rt) console.warn('[Plano 2027 Régua] sem rota de carro:', j && j.code);
+    } catch (e) {
+      road = { err: true };
+      console.warn('[Plano 2027 Régua] OSRM falhou', e);
+    }
+    if (seq !== RULER.seq || !RULER.on) return;
+    RULER.road = road;
+    drawRuler(); renderRulerBox();
+  }, 350);
+}
+function renderRulerBox() {
+  const el = document.getElementById('ruler-box');
+  if (!el) return;
+  el.hidden = !RULER.on;
+  if (!RULER.on) { el.innerHTML = ''; return; }
+  const n = RULER.pts.length, r = RULER.road;
+  const road = !r || r.busy ? `<span class="dim">${esc(t('rulerBusy'))}</span>`
+    : r.geo ? `<b>${esc(durLabel(r.s))}</b> · ${esc(distLabel(r.km))}`
+    : `<span class="dim">${esc(t(r.none ? 'rulerNoRoad' : 'rulerErr'))}</span>`;
+  el.innerHTML = `<div class="mbox">
+    <div class="rb-h"><b>📏 ${esc(t('rulerT'))}</b><span class="spacer"></span>
+      ${n ? `<button class="btn sm" type="button" data-act="rulerUndo">${esc(t('rulerUndo'))}</button><button class="btn sm" type="button" data-act="rulerClear">${esc(t('rulerClear'))}</button>` : ''}
+      <button class="btn sm" type="button" data-act="rulerOff" title="${esc(t('rulerClose'))}" aria-label="${esc(t('rulerClose'))}">✕</button></div>
+    ${n < 2 ? `<div class="dim">${esc(t(n ? 'rulerHint2' : 'rulerHint'))}</div>` : `
+      <div class="rb-r"><span class="muted">${esc(t('rulerLine'))}</span><b>${esc(distLabel(rulerKm()))}</b></div>
+      <div class="rb-r"><span class="muted">🚗 ${esc(t('rulerRoad'))}</span><span>${road}</span></div>
+      ${r && r.geo ? `<div class="dim rb-src">${esc(t('rulerSrc'))}</div>` : ''}`}
+    ${n ? '<div class="dim rb-next" id="ruler-next"></div>' : ''}
+  </div>`;
 }
 
 // ---------- mapa: subir KML/KMZ do My Maps ----------
@@ -3350,7 +3567,7 @@ document.addEventListener('click', async e => {
     const d = M.byDriver[a.dataset.key]; if (!d) return;
     setDecision([d.key], decOf(d), { note: document.getElementById('dr-note').value.slice(0, 1000) });
   }
-  else if (act === 'place') { MAP.placing = v; closeDrawer(); if (P.tab !== 'map') { P.tab = 'map'; savePrefs(); renderAll(); } else renderMap(); }
+  else if (act === 'place') { rulerToggle(false); MAP.placing = v; closeDrawer(); if (P.tab !== 'map') { P.tab = 'map'; savePrefs(); renderAll(); } else renderMap(); }
   else if (act === 'placeCancel') { MAP.placing = ''; renderMap(); }
   else if (act === 'movePin') {
     const l = M.byKey[v]; if (!l) return;
@@ -3374,6 +3591,11 @@ document.addEventListener('click', async e => {
   else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); if (v === 'open') MAP.stShut = new Set(); renderMonths(); }
   else if (act === 'mSt') { if (!MAP.stShut) MAP.stShut = new Set(); MAP.stShut.has(v) ? MAP.stShut.delete(v) : MAP.stShut.add(v); renderMonths(); }
   else if (act === 'mFocus') focusLoc(a.dataset.key);
+  else if (act === 'mRefocus') { if (MAP.focusKey) focusLoc(MAP.focusKey); }
+  else if (act === 'mUnfocus') { MAP.focusKey = ''; drawFocus(''); renderMonths(); }
+  else if (act === 'rulerOff') rulerToggle(false);
+  else if (act === 'rulerUndo') { RULER.pts.pop(); rulerChanged(); }
+  else if (act === 'rulerClear') { RULER.pts = []; rulerChanged(); }
   else if (act === 'mapMonth') { const n = Number(v) || 0; setMapMonth(a.dataset.toggle && P.mapMonth === n ? 0 : n); }
   else if (act === 'inaMode') { P.inaMode = ['off', 'recall', 'all'].indexOf(v) >= 0 ? v : 'recall'; savePrefs(); renderMap(); }
   else if (act === 'legend') { P.legendOpen = !legendOpen(); savePrefs(); renderMapLegend(); }   // mês da tabela de novo = ano todo
@@ -3450,6 +3672,16 @@ document.addEventListener('input', e => {
     const o = document.getElementById('out-' + a.dataset.k); if (o) o.textContent = signedPct(Number(a.value) / 100);
     renderFinOut();
   }
+  if (a.dataset.act === 'mq') {
+    // busca da tabela "Por mês": só redesenha a tabela e devolve o foco/cursor pro campo novo
+    MAP.mq = a.value;
+    clearTimeout(a._t);
+    a._t = setTimeout(() => {
+      const pos = a.selectionStart;
+      renderMonths();
+      const n = document.querySelector('[data-act="mq"]'); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(pos, pos); } catch (err) {} }
+    }, 160);
+  }
   if (a.dataset.act === 'dq' || a.dataset.act === 'lq') {
     P[a.dataset.act] = a.value; savePrefs();
     clearTimeout(a._t);
@@ -3461,9 +3693,28 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  const inMq = e.target && e.target.dataset && e.target.dataset.act === 'mq';
+  // busca da tabela "Por mês": Enter leva pro 1º local achado (com pino) no mapa; Esc limpa a busca
+  if (inMq && e.key === 'Enter') {
+    e.preventDefault(); clearTimeout(e.target._t);
+    MAP.mq = e.target.value; renderMonths();
+    const rows = [...document.querySelectorAll('#map-months tr.loc[data-key]')];
+    const r = rows.find(x => (M.byKey[x.dataset.key] || {}).hasGeo) || rows[0];
+    if (r) focusLoc(r.dataset.key);
+    return;
+  }
+  if (inMq && e.key === 'Escape') {
+    if (e.target.value) {
+      e.preventDefault(); clearTimeout(e.target._t);
+      MAP.mq = ''; renderMonths();
+      const n = document.querySelector('[data-act="mq"]'); if (n) n.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (e.key === 'Escape') {
     if (MAP.placing) { MAP.placing = ''; renderMap(); }
     else if (!document.getElementById('drawer').hidden || MAP.dragMarker) closeDrawer();
+    else if (RULER.on) rulerToggle(false);   // Esc fecha a régua
     else if (AREA.sel.size && !AREA.busy) clearAreaSel();   // Esc limpa a seleção de áreas
   }
   // Enter no "Outro nome" = Assignar
