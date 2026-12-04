@@ -202,7 +202,12 @@
   .tbl tr.cty:hover td { background: var(--c-bg-tint); }
   .tbl .car { display: inline-block; width: 16px; color: var(--c-text-muted); font-weight: 400; }
   .tbl tr.tot td { font-weight: 700; border-bottom: 2px solid var(--c-border-strong); }
-  .tbl tr.loc td:first-child { padding-left: 32px; }
+  /* país ▸ estado ▸ local: o estado é um bloco com subtotal, os locais vêm recuados embaixo */
+  .tbl tr.st td { background: color-mix(in srgb, var(--c-primary) 2%, var(--c-surface)); font-weight: 600; cursor: pointer; }
+  .tbl tr.st td:first-child { padding-left: 26px; }
+  .tbl tr.st:hover td { background: var(--c-bg-tint); }
+  .tbl tr.st .st-n { font-weight: 400; font-size: 12px; color: var(--c-text-muted); margin-left: 6px; }
+  .tbl tr.loc td:first-child { padding-left: 52px; }
   .tbl tr.sel td { background: color-mix(in srgb, #F59E0B 15%, var(--c-surface)); }
   .rad { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--c-text-muted); white-space: nowrap; }
   .rad input { width: 110px; accent-color: var(--c-primary); }
@@ -499,7 +504,7 @@ const I18N = {
     mapEmptyT: 'Nenhum mapa do My Maps ainda', mapEmptyB: 'Suba o KML do My Maps de 2027 e as áreas aparecem aqui pra todo mundo. Os pontos azuis são os nossos motoristas.',
     mapsMoved: 'Os mapas do My Maps agora ficam na aba Mapa.', goMap: 'Ir pro Mapa',
     mmTitle: 'Por mês (planilha)', mmSub: 'Motoristas que a Google pede em cada local, mês a mês. Clique no país pra abrir os locais e no local pra achar no mapa. ✓ = local com área do My Maps já assignada (e pra quem).',
-    mmPeak: 'Pico: {n} motoristas em {m} · {dm} motoristas-mês', mmOpenAll: 'Abrir todos', mmCloseAll: 'Fechar todos', mmTotal: 'Total', mmLocs: '{n} locais',
+    mmPeak: 'Pico: {n} motoristas em {m} · {dm} motoristas-mês', mmOpenAll: 'Abrir todos', mmCloseAll: 'Fechar todos', mmTotal: 'Total', mmLocs: '{n} locais', mmNoState: 'Sem estado', mmLoc1: '1 local',
     noGeoShort: 'Esse local não tem coordenada', radiusHint: 'Raio usado pra ligar cada motorista ao local 2027 mais perto',
     placeTitle: 'Locais sem coordenada', place: 'Posicionar', placing: 'Clique no mapa pra posicionar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pino', dragHint: 'Arraste o pino até o lugar certo e solte.', clearPin: 'Limpar posição',
@@ -631,7 +636,7 @@ const I18N = {
     mapEmptyT: 'Todavía no hay mapas de My Maps', mapEmptyB: 'Sube el KML de My Maps de 2027 y las áreas aparecen aquí para todos. Los puntos azules son nuestros conductores.',
     mapsMoved: 'Los mapas de My Maps ahora están en la pestaña Mapa.', goMap: 'Ir al Mapa',
     mmTitle: 'Por mes (planilla)', mmSub: 'Conductores que Google pide en cada lugar, mes a mes. Haz clic en el país para abrir los lugares y en el lugar para verlo en el mapa. ✓ = lugar con área de My Maps ya asignada (y a quién).',
-    mmPeak: 'Pico: {n} conductores en {m} · {dm} conductores-mes', mmOpenAll: 'Abrir todos', mmCloseAll: 'Cerrar todos', mmTotal: 'Total', mmLocs: '{n} lugares',
+    mmPeak: 'Pico: {n} conductores en {m} · {dm} conductores-mes', mmOpenAll: 'Abrir todos', mmCloseAll: 'Cerrar todos', mmTotal: 'Total', mmLocs: '{n} lugares', mmNoState: 'Sin estado', mmLoc1: '1 lugar',
     noGeoShort: 'Este lugar no tiene coordenada', radiusHint: 'Radio usado para ligar cada conductor al lugar 2027 más cercano',
     placeTitle: 'Lugares sin coordenada', place: 'Ubicar', placing: 'Haz clic en el mapa para ubicar “{n}”', cancel: 'Cancelar',
     movePin: 'Mover pin', dragHint: 'Arrastra el pin al lugar correcto y suéltalo.', clearPin: 'Borrar posición',
@@ -763,7 +768,7 @@ const I18N = {
     mapEmptyT: 'No My Maps file yet', mapEmptyB: 'Upload the 2027 My Maps KML and the areas show up here for everyone. The blue dots are our drivers.',
     mapsMoved: 'My Maps files now live in the Map tab.', goMap: 'Go to Map',
     mmTitle: 'By month (sheet)', mmSub: 'Drivers Google asks for at each location, month by month. Click a country to open its locations and a location to find it on the map. ✓ = location with a My Maps area already assigned (and to whom).',
-    mmPeak: 'Peak: {n} drivers in {m} · {dm} driver-months', mmOpenAll: 'Expand all', mmCloseAll: 'Collapse all', mmTotal: 'Total', mmLocs: '{n} locations',
+    mmPeak: 'Peak: {n} drivers in {m} · {dm} driver-months', mmOpenAll: 'Expand all', mmCloseAll: 'Collapse all', mmTotal: 'Total', mmLocs: '{n} locations', mmNoState: 'No state', mmLoc1: '1 location',
     noGeoShort: 'This location has no coordinates', radiusHint: 'Radius used to link each driver to the nearest 2027 location',
     placeTitle: 'Locations without coordinates', place: 'Place', placing: 'Click the map to place “{n}”', cancel: 'Cancel',
     movePin: 'Move pin', dragHint: 'Drag the pin to the right spot and drop it.', clearPin: 'Clear position',
@@ -2129,6 +2134,44 @@ async function removeAreaAssign() {
 }
 
 // ---------- mapa: demanda mês a mês da planilha (embaixo do mapa) ----------
+/** Estado/província dos locais que a planilha escreve só com a cidade (Argentina, Chile, Peru). Chave = locNorm. */
+const CITY_STATE = {
+  AR: { 'rosario': 'Santa Fe', 'santa fe': 'Santa Fe', 'buenos aires': 'Buenos Aires', 'la plata': 'Buenos Aires', 'mar del plata': 'Buenos Aires', 'bahia blanca': 'Buenos Aires',
+    'cordoba': 'Córdoba', 'mina clavero': 'Córdoba', 'villa carlos paz': 'Córdoba', 'misiones': 'Misiones', 'posadas': 'Misiones', 'puerto iguazu': 'Misiones',
+    'neuquen': 'Neuquén', 'el calafate': 'Santa Cruz', 'rio gallegos': 'Santa Cruz', 'santa rosa': 'La Pampa', 'mendoza': 'Mendoza', 'bariloche': 'Río Negro',
+    'san carlos de bariloche': 'Río Negro', 'salta': 'Salta', 'tucuman': 'Tucumán', 'san miguel de tucuman': 'Tucumán', 'resistencia': 'Chaco', 'corrientes': 'Corrientes',
+    'san juan': 'San Juan', 'san luis': 'San Luis', 'ushuaia': 'Tierra del Fuego', 'jujuy': 'Jujuy', 'san salvador de jujuy': 'Jujuy', 'parana': 'Entre Ríos',
+    'santiago del estero': 'Santiago del Estero', 'comodoro rivadavia': 'Chubut', 'puerto madryn': 'Chubut', 'trelew': 'Chubut', 'la rioja': 'La Rioja', 'catamarca': 'Catamarca', 'formosa': 'Formosa' },
+  CL: { 'santiago': 'Metropolitana', 'valparaiso': 'Valparaíso', 'vina del mar': 'Valparaíso', 'puerto montt': 'Los Lagos', 'osorno': 'Los Lagos', 'temuco': 'La Araucanía',
+    'coquimbo': 'Coquimbo', 'la serena': 'Coquimbo', 'concepcion': 'Biobío', 'antofagasta': 'Antofagasta', 'calama': 'Antofagasta', 'iquique': 'Tarapacá',
+    'arica': 'Arica y Parinacota', 'copiapo': 'Atacama', 'rancagua': "O'Higgins", 'talca': 'Maule', 'chillan': 'Ñuble', 'valdivia': 'Los Ríos', 'punta arenas': 'Magallanes', 'coyhaique': 'Aysén' },
+  PE: { 'lima': 'Lima', 'callao': 'Callao', 'pisco': 'Ica', 'ica': 'Ica', 'piura': 'Piura', 'tarapoto': 'San Martín', 'bellavista': 'San Martín', 'moyobamba': 'San Martín',
+    'huancavelica': 'Huancavelica', 'arequipa': 'Arequipa', 'cusco': 'Cusco', 'cuzco': 'Cusco', 'trujillo': 'La Libertad', 'chiclayo': 'Lambayeque', 'huancayo': 'Junín',
+    'iquitos': 'Loreto', 'puno': 'Puno', 'juliaca': 'Puno', 'tacna': 'Tacna', 'cajamarca': 'Cajamarca', 'chimbote': 'Áncash', 'huaraz': 'Áncash', 'ayacucho': 'Ayacucho',
+    'pucallpa': 'Ucayali', 'tumbes': 'Tumbes' },
+};
+/** Estado do local pra agrupar a tabela mês a mês. A planilha escreve "Cidade, Estado"; com dois lugares
+ *  ("A, Estado / B, Estado2", "Cidade, Estado (Outra, Estado)", "Cody/Worland, Wyoming") vale o primeiro estado.
+ *  Sem vírgula: "Cidade - Província" ou a lista CITY_STATE. Não achou = '' (bloco "Sem estado", no fim). */
+function locState(l) {
+  const raw = String(l.location || '').replace(/\([^)]*\)/g, ' ');
+  const seg = raw.split('/').map(s => s.trim()).find(s => s.indexOf(',') >= 0);
+  if (seg) return seg.slice(seg.lastIndexOf(',') + 1).trim();
+  const dash = raw.split(/\s+[-–—]\s+/);
+  if (dash.length > 1) return dash[dash.length - 1].trim().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+  const dict = CITY_STATE[l.cc] || {};
+  return dict[locNorm(raw.split('/')[0])] || dict[locNorm(raw)] || '';
+}
+/** Locais (já ordenados) → blocos por estado, em ordem alfabética; "Sem estado" por último. */
+function stateGroups(L) {
+  const g = new Map();
+  L.forEach(l => {
+    const name = locState(l), k = locNorm(name);
+    if (!g.has(k)) g.set(k, { key: k, name, L: [] });
+    g.get(k).L.push(l);
+  });
+  return [...g.values()].sort((a, b) => (!a.key) - (!b.key) || a.name.localeCompare(b.name, LOCALE()));
+}
 function renderMonths() {
   const el = document.getElementById('map-months');
   const locs = fLocs();
@@ -2149,16 +2192,28 @@ function renderMonths() {
   const mm = P.mapMonth || 0, mc = i => (i === mm - 1 ? ' msel' : '');
   let body = `<tr class="tot"><td>${esc(t('mmTotal'))}<span class="sub" style="font-weight:400">${esc(t('mmLocs', { n: fmt(locs.length) }))}</span></td>
     <td class="r">${fmt(sum(locs.map(l => l.km)))}</td>${tot.map((v, i) => `<td class="m${mc(i)}">${v ? fmt(v) : '<span class="dim">·</span>'}</td>`).join('')}<td class="r">${fmt(peak)}</td><td class="r">${fmt(dm)}</td></tr>`;
-  ccs.forEach(cc => {
+  const nLocs = k => k === 1 ? t('mmLoc1') : t('mmLocs', { n: fmt(k) });
+  // país ▸ estado ▸ local: cada estado vira um bloco com subtotal (aberto por padrão; MAP.stShut = os fechados)
+  if (!MAP.stShut) MAP.stShut = new Set();
+  const byCc = ccs.map(cc => {
     const L = locs.filter(l => l.cc === cc).sort((a, b) => b.peak - a.peak || a.location.localeCompare(b.location));
+    return { cc, L, groups: stateGroups(L) };
+  });
+  const maxSt = Math.max(1, ...byCc.flatMap(x => x.groups.map(g => Math.max(0, ...monthlyNeed(g.L)))));
+  byCc.forEach(({ cc, L, groups }) => {
     const n = monthlyNeed(L), open = isOpen(cc);
-    // ✓ = áreas do My Maps assignadas ligadas aos locais (no país: quantas; no local: pra quem)
-    const ccAsg = [].concat(...L.map(l => AREA.byLoc[l.key] || []));
-    body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}${asgCheck(ccAsg, true)}<span class="sub" style="font-weight:400;padding-left:16px">${esc(t('mmLocs', { n: L.length }))}</span></td>
+    // ✓ = áreas do My Maps assignadas ligadas aos locais (no país/estado: quantas; no local: pra quem)
+    const asgOf = ls => [].concat(...ls.map(l => AREA.byLoc[l.key] || []));
+    body += `<tr class="cty" data-act="mOpen" data-v="${esc(cc)}"><td><span class="car">${open ? '▾' : '▸'}</span>${esc(ccName(cc))}${asgCheck(asgOf(L), true)}<span class="sub" style="font-weight:400;padding-left:16px">${esc(nLocs(L.length))}</span></td>
       <td class="r">${fmt(sum(L.map(l => l.km)))}</td>${n.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxCc)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...n))}</td><td class="r">${fmt(sum(n))}</td></tr>`;
-    if (open) L.forEach(l => {
-      body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''} ${mm && !l.m[mm - 1] ? 'm0' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}${asgCheck(AREA.byLoc[l.key])}</td>
-        <td class="r">${fmt(l.km)}</td>${l.m.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
+    if (open) groups.forEach(g => {
+      const sk = cc + '|' + g.key, sOpen = !MAP.stShut.has(sk), sn = monthlyNeed(g.L);
+      body += `<tr class="st ${mm && !sn[mm - 1] ? 'm0' : ''}" data-act="mSt" data-v="${esc(sk)}"><td><span class="car">${sOpen ? '▾' : '▸'}</span>${esc(g.name || t('mmNoState'))}${asgCheck(asgOf(g.L), true)}<span class="st-n">· ${esc(nLocs(g.L.length))}</span></td>
+        <td class="r">${fmt(sum(g.L.map(l => l.km)))}</td>${sn.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxSt)}</td>`).join('')}<td class="r">${fmt(Math.max(0, ...sn))}</td><td class="r">${fmt(sum(sn))}</td></tr>`;
+      if (sOpen) g.L.forEach(l => {
+        body += `<tr class="loc click ${MAP.focusKey === l.key ? 'sel' : ''} ${mm && !l.m[mm - 1] ? 'm0' : ''}" data-act="mFocus" data-key="${esc(l.key)}"><td>${esc(l.location)}${l.hasGeo ? '' : ' <span class="dim">· ⚠</span>'}${asgCheck(AREA.byLoc[l.key])}</td>
+          <td class="r">${fmt(l.km)}</td>${l.m.map((v, i) => `<td class="m${mc(i)}">${heat(v, maxLoc)}</td>`).join('')}<td class="r"><b>${l.peak}</b></td><td class="r">${fmt(l.sum)}</td></tr>`;
+      });
     });
   });
   const allOpen = ccs.every(isOpen);
@@ -3210,7 +3265,8 @@ document.addEventListener('click', async e => {
   else if (act === 'upClose') { document.getElementById('map-up').hidden = true; renderMap(); }
   else if (act === 'upGo') uploadKml();
   else if (act === 'mOpen') { if (!MAP.open) MAP.open = new Set(); MAP.open.has(v) ? MAP.open.delete(v) : MAP.open.add(v); renderMonths(); }
-  else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); renderMonths(); }
+  else if (act === 'mAll') { MAP.open = new Set(v === 'open' ? fLocs().map(l => l.cc) : []); if (v === 'open') MAP.stShut = new Set(); renderMonths(); }
+  else if (act === 'mSt') { if (!MAP.stShut) MAP.stShut = new Set(); MAP.stShut.has(v) ? MAP.stShut.delete(v) : MAP.stShut.add(v); renderMonths(); }
   else if (act === 'mFocus') focusLoc(a.dataset.key);
   else if (act === 'mapMonth') { const n = Number(v) || 0; setMapMonth(a.dataset.toggle && P.mapMonth === n ? 0 : n); }
   else if (act === 'inaMode') { P.inaMode = ['off', 'recall', 'all'].indexOf(v) >= 0 ? v : 'recall'; savePrefs(); renderMap(); }
