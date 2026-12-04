@@ -341,7 +341,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.09',   // v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.10',   // v6.10: Plano 2027 — admissão CLT no fuso de São Paulo (vinha 1 dia antes) · v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -17722,7 +17722,7 @@ function getHrGlobal_() {
 // setupPlan2027() cria tudo (e autoriza o geocoder); o 1º import também cria sozinho.
 // ⚠ Endpoint aberto, igual HR Global v5.93: devolve nome/cidade/lat-lng dos motoristas.
 // ================================================================
-const P27_V_ = 'v6.09';   // v6.09: drivers[].adm/admSrc (admissão CLT do Brasil) + fx.BRL · v6.08: assign/unassignPlan2027Area
+const P27_V_ = 'v6.10';   // v6.10: admissão CLT no fuso de SP (vinha 1 dia antes) · v6.09: drivers[].adm/admSrc (admissão CLT do Brasil) + fx.BRL · v6.08: assign/unassignPlan2027Area
 const PLAN2027 = {
   propKey: 'PLAN2027_SPREADSHEET_ID',
   folderKey: 'PLAN2027_FOLDER_ID',
@@ -18009,7 +18009,7 @@ function p27BrAdmissions_() {
   for (let i = 1; i < vals.length; i++) {
     const r = vals[i], e = p27Str_(r[iE]).toLowerCase(), c = hrgCountry_(r[iC]);
     if (!e || !c || c.code !== 'BR') continue;
-    const d = hrgDate_(r[iJ]);
+    const d = hrgDate_(r[iJ], 'America/Sao_Paulo');   // v6.10: no fuso do script a meia-noite de SP virava o dia anterior
     if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!out[e] || d > out[e])) out[e] = d;
   }
   return out;
