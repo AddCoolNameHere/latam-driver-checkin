@@ -8,7 +8,7 @@
  * próximo commit feito pelo painel. Pra alterar, abra:
  *   admin-users.html (acesso restrito ao usuário "fuss")
  *
- * Última geração: 2026-12-03T18:55:27.302Z
+ * Última geração: 2026-12-04T19:14:03.786Z
  *
  * ⚠ NOTA DE SEGURANÇA:
  * Este é client-side ("teatro de segurança"): qualquer pessoa
@@ -38,13 +38,14 @@ const USERS = [
     username: "bia",
     passwordHash: "473dcd19b98e413a24dfda72e73960d02ba47f6319122285a8a00a6741f196ec",
     fullName: "Bia",
-    pages: ["dashboard.html", "driver-profile.html", "disks.html", "recruitment.html", "country_scopes.html", "ops-map.html", "pmo.html", "ramp.html", "timesheet.html", "ar-divergencias-admin.html", "argentina_scenarios_presentation.html", "argentina_optimization_report.html", "roadmap.html"],
+    pages: ["hr-global.html", "/2027/", "swap-review.html", "roadmap.html"],
   },
   {
     username: "lucas",
     passwordHash: "473dcd19b98e413a24dfda72e73960d02ba47f6319122285a8a00a6741f196ec",
     fullName: "Outro Lucas",
-    pages: ["dashboard.html", "driver-profile.html", "disks.html", "recruitment.html", "country_scopes.html", "ops-map.html", "pmo.html", "ramp.html", "timesheet.html"],
+    pages: ["dashboard.html", "driver-profile.html", "recruitment.html", "hr-global.html", "/2027/", "country_scopes.html", "ops-map.html", "disks.html", "pmo.html", "ramp.html", "timesheet.html", "/cts-data/"],
+    regions: ["Brazil", "Argentina", "Chile", "Colombia", "Mexico", "Peru"],
   },
   {
     username: "payroll",
@@ -68,13 +69,14 @@ const USERS = [
     username: "david",
     passwordHash: "f721392da397e18c7d905cb0bb6ae35193020633c414d32d87ed6b759dedadee",
     fullName: "David",
-    pages: ["dashboard.html", "driver-profile.html", "disks.html", "recruitment.html", "country_scopes.html", "ops-map.html", "pmo.html", "ramp.html", "timesheet.html"],
+    pages: ["dashboard.html", "driver-profile.html", "recruitment.html", "hr-global.html", "/2027/", "country_scopes.html", "ops-map.html", "disks.html", "pmo.html", "ramp.html", "timesheet.html"],
+    regions: ["Brazil", "Argentina", "Chile", "Colombia", "Mexico", "Peru"],
   },
   {
     username: "eduardo",
     passwordHash: "473dcd19b98e413a24dfda72e73960d02ba47f6319122285a8a00a6741f196ec",
     fullName: "Eduardo",
-    pages: ["dashboard.html", "driver-profile.html", "disks.html", "recruitment.html", "country_scopes.html", "ops-map.html", "pmo.html", "ramp.html", "timesheet.html"],
+    pages: ["dashboard.html", "driver-profile.html", "recruitment.html", "hr-global.html", "/2027/", "country_scopes.html", "ops-map.html", "disks.html", "pmo.html", "ramp.html", "timesheet.html"],
   },
   {
     username: "cts",
@@ -108,7 +110,7 @@ const USERS = [
 // USUÁRIOS COM PRIVILÉGIO ADMIN
 // (veem o botão ⚙ Admin no dashboard e seções restritas)
 // ----------------------------------------------------------------
-const ADMIN_USERNAMES = ["fuss", "vick.singh"];
+const ADMIN_USERNAMES = ["fuss", "vick.singh", "bia"];
 
 // ----------------------------------------------------------------
 // HELPER: SHA-256 hash (compatível com browser moderno)
