@@ -174,7 +174,10 @@ const EMAIL_CONFIG = {
   skipEmptyDailyReports: true,
 
   // v5.99: relatórios da América do Norte (EUA/Canadá), em inglês — diário + semanal (segunda) às
-  // ~10h30 de Nova Jersey (escritório). Fuso America/New_York (horário de verão automático).
+  // ~12h30 de Nova Jersey (escritório). Fuso America/New_York (horário de verão automático).
+  // v6.11: era 10h30 NJ = 7h30 na Califórnia, antes do pessoal da costa oeste fazer check-in (eles
+  // entram ~7h15–8h PT). 12h30 NJ = 9h30 PT = 11h30 CT. Script Property NA_REPORT_TIME ("HH:MM", 24h,
+  // hora de NJ) troca o horário sem reimplantar — depois roda setupNaReportTriggers() no editor.
   // Destinatários: vazio = os mesmos do `recipients`; a Script Property NA_REPORT_RECIPIENTS manda
   // mais que isto (dá pra trocar sem reimplantar). Ver sendNaDailyReport / setupNaReportTriggers.
   // v6.05: NA_DAILY_EXTRA (vírgulas) soma gente SÓ no diário NA (showNaReportRecipients() mostra as listas).
@@ -183,7 +186,7 @@ const EMAIL_CONFIG = {
   // (NA_REPORT_RECIPIENTS); resto → `recipients`. A Script Property PAUSE_NOTIFY (vírgulas) soma gente nos dois.
   // v6.07: o motorista que pausou vai em CÓPIA (cc) — PAUSE_CC_DRIVER = no desliga.
   naTimeZone: 'America/New_York',
-  naReportHour: 10,
+  naReportHour: 12,     // v6.11: era 10
   naReportMinute: 30,
 };
 
@@ -341,7 +344,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.10',   // v6.10: Plano 2027 — admissão CLT no fuso de São Paulo (vinha 1 dia antes) · v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.11',   // v6.11: relatórios NA às ~12h30 NJ (era 10h30 — a Califórnia ainda não tinha feito check-in) + Script Property NA_REPORT_TIME · v6.10: Plano 2027 — admissão CLT no fuso de São Paulo (vinha 1 dia antes) · v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -6142,7 +6145,7 @@ function buildDailyReport_() {
 
   // Drivers ativos (só pros ativos, não PMO)
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.99: EUA/Canadá saem daqui — têm relatório próprio em inglês (sendNaDailyReport, ~10h30 NJ).
+  // v5.99: EUA/Canadá saem daqui — têm relatório próprio em inglês (sendNaDailyReport, ~12h30 NJ desde a v6.11).
   //        Não-campo (isNonFieldEmail_) também fora: nunca faz check-in.
   const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) &&
     !isNaCountry_(d.country) && !isNonFieldEmail_(d.email));
@@ -6308,7 +6311,7 @@ function buildWeeklyReport_() {
   const bases = data.bases;
   const checkins = data.lastCheckins;
   // v5.84: getDashboardData agora traz quem está de férias — fora das contagens/alertas
-  // v5.99: EUA/Canadá saem daqui — têm semanal próprio em inglês (sendNaWeeklyReport, segunda ~10h30 NJ).
+  // v5.99: EUA/Canadá saem daqui — têm semanal próprio em inglês (sendNaWeeklyReport, segunda ~12h30 NJ desde a v6.11).
   //        Não-campo (isNonFieldEmail_) também fora.
   const activeDrivers = drivers.filter(d => d.email && !isVacationSituation_(d.situation) &&
     !isNaCountry_(d.country) && !isNonFieldEmail_(d.email));
@@ -6585,7 +6588,7 @@ function hotelModeByCountryFromBases_(drivers, month, year) {
 // ================================================================
 // v5.99: RELATÓRIOS DA AMÉRICA DO NORTE (EUA + Canadá) — em inglês
 // ----------------------------------------------------------------
-// Diário (todo dia) e semanal (segunda) às ~10h30 America/New_York (escritório em Nova Jersey),
+// Diário (todo dia) e semanal (segunda) às ~12h30 America/New_York (escritório em Nova Jersey; era 10h30 até a v6.10),
 // pra EMAIL_CONFIG.naRecipients / Script Property NA_REPORT_RECIPIENTS. Gatilhos:
 // setupNaReportTriggers() (o setupEmailTriggers também chama). Prévias sem envio:
 // ?action=previewNaDailyReport e ?action=previewNaWeeklyReport.
@@ -6599,6 +6602,21 @@ const NA_MON_ = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 
 const NA_DOW_ = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const NA_DNM_REASON_ = { weather: 'weather', mech: 'mechanical', tech: 'technical', disks: 'disks', personal: 'personal', travel: 'travel', other: 'other' };
 const NA_FONT_ = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+/**
+ * v6.11: horário dos relatórios NA (hora de Nova Jersey). Script Property NA_REPORT_TIME ("12:30", 24h)
+ * > EMAIL_CONFIG.naReportHour/naReportMinute. label = "12:30 PM" (vai no rodapé dos e-mails).
+ * O gatilho guarda a hora dele: trocou aqui → rodar setupNaReportTriggers() no editor.
+ */
+function naReportTime_() {
+  let h = EMAIL_CONFIG.naReportHour, m = EMAIL_CONFIG.naReportMinute;
+  let p = '';
+  try { p = String(PropertiesService.getScriptProperties().getProperty('NA_REPORT_TIME') || '').trim(); } catch (e) {}
+  const mm = p.match(/^(\d{1,2})(?:[:h](\d{2}))?$/i);
+  if (mm && +mm[1] <= 23 && +(mm[2] || 0) <= 59) { h = +mm[1]; m = +(mm[2] || 0); }
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return { h: h, m: m, label: h12 + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM') };
+}
 
 /** Destinatários NA: Script Property NA_REPORT_RECIPIENTS > EMAIL_CONFIG.naRecipients > EMAIL_CONFIG.recipients. */
 function naReportRecipients_() {
@@ -6912,7 +6930,7 @@ function buildNaDailyReport_() {
     title: 'Daily check-in report',
     subtitle: naDateLabel_(todayOffice, true) + ' · ' + N + ' active drivers · as of ' + naClock_(now, tzOffice) + ' ' + officeAbbr,
     body: body,
-    footer: 'Automated daily report, sent every day at about 10:30 AM ET (New Jersey office). ' +
+    footer: 'Automated daily report, sent every day at about ' + naReportTime_().label + ' ET (New Jersey office). ' +
       'Check-in times are in each driver\'s local time zone; distances in miles. ' +
       '"' + EMAIL_CONFIG.missingThresholdHours + 'h+" = no check-in in the last ' + EMAIL_CONFIG.missingThresholdHours + ' hours.',
   });
@@ -7021,14 +7039,14 @@ function buildNaWeeklyReport_() {
     subtitle: 'Week of ' + naDateLabel_(startYmd) + (sameYear ? '' : ', ' + startYmd.slice(0, 4)) + ' – ' +
       naDateLabel_(endYmd) + ', ' + endYmd.slice(0, 4) + ' · ' + N + ' active drivers',
     body: body,
-    footer: 'Automated weekly summary, every Monday at about 10:30 AM ET (New Jersey office). ' +
+    footer: 'Automated weekly summary, every Monday at about ' + naReportTime_().label + ' ET (New Jersey office). ' +
       'Week = the 7 days ending yesterday, in each driver\'s local time; distances in miles; vehicle issues = status on each driver\'s latest check-in.',
   });
   const subject = '[Street View NA] Weekly summary · ' + naDateLabel_(todayOffice);
   return { subject: subject, html: html, empty: N === 0, activeDrivers: active.length, total: N, miles: miles };
 }
 
-/** Diário NA — gatilho ~10h30 America/New_York (setupNaReportTriggers). */
+/** Diário NA — gatilho ~12h30 America/New_York (setupNaReportTriggers; naReportTime_). */
 function sendNaDailyReport() {
   const r = buildNaDailyReport_();
   if (r.empty) { Logger.log('[NA Daily] nenhum motorista NA ativo — e-mail não enviado'); return; }
@@ -7037,7 +7055,7 @@ function sendNaDailyReport() {
   Logger.log('[NA Daily] enviado: ' + r.subject + ' → ' + to.split(',').length + ' destinatário(s)');
 }
 
-/** Semanal NA — gatilho segunda ~10h30 America/New_York (setupNaReportTriggers). */
+/** Semanal NA — gatilho segunda ~12h30 America/New_York (setupNaReportTriggers; naReportTime_). */
 function sendNaWeeklyReport() {
   const r = buildNaWeeklyReport_();
   if (r.empty) { Logger.log('[NA Weekly] nenhum motorista NA ativo — e-mail não enviado'); return; }
@@ -7047,12 +7065,12 @@ function sendNaWeeklyReport() {
 
 /**
  * ▶ Rodar 1x no editor (o setupEmailTriggers também chama): agenda o diário e o semanal NA às
- * ~10h30 de Nova Jersey. Idempotente — apaga os gatilhos NA antigos antes. nearMinute = ±15 min.
+ * ~12h30 de Nova Jersey (v6.11; naReportTime_). Idempotente — apaga os gatilhos NA antigos antes. nearMinute = ±15 min.
  */
 function setupNaReportTriggers() {
   const removed = removeNaReportTriggers();
-  const h = EMAIL_CONFIG.naReportHour, m = EMAIL_CONFIG.naReportMinute, tz = EMAIL_CONFIG.naTimeZone;
-  // diário: .atHour(10).nearMinute(30).everyDays(1) · semanal: .onWeekDay(MONDAY).atHour(10).nearMinute(30)
+  const rt = naReportTime_(), h = rt.h, m = rt.m, tz = EMAIL_CONFIG.naTimeZone;
+  // diário: .atHour(12).nearMinute(30).everyDays(1) · semanal: .onWeekDay(MONDAY).atHour(12).nearMinute(30)
   const create = function (fn, weekly, withMinute) {
     let b = ScriptApp.newTrigger(fn).timeBased();
     b = weekly ? b.onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(h) : b.atHour(h);
@@ -7069,7 +7087,7 @@ function setupNaReportTriggers() {
     }
   });
   Logger.log('[NA] gatilhos criados (' + removed + ' antigos removidos): diário + semanal (segunda) às ~' +
-    h + ':' + m + ' ' + tz + ' → ' + naReportRecipients_());
+    h + ':' + (m < 10 ? '0' : '') + m + ' ' + tz + ' → ' + naReportRecipients_());
 }
 
 /** ▶ Desliga só os relatórios NA (removeEmailTriggers desliga todos). Devolve quantos apagou. */
@@ -7357,7 +7375,7 @@ function setupEmailTriggers() {
   Logger.log('Destinatário daily/weekly: ' + EMAIL_CONFIG.recipients);
   Logger.log('Destinatário timesheet: ' + EMAIL_CONFIG.timesheetRecipients);
 
-  // v5.99: + diário/semanal da América do Norte (~10h30 de Nova Jersey)
+  // v5.99: + diário/semanal da América do Norte (~12h30 de Nova Jersey desde a v6.11)
   setupNaReportTriggers();
 }
 
