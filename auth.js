@@ -8,7 +8,7 @@
  * próximo commit feito pelo painel. Pra alterar, abra:
  *   admin-users.html (acesso restrito ao usuário "fuss")
  *
- * Última geração: 2026-12-04T19:14:03.786Z
+ * Última geração: 2026-12-07T15:03:42.245Z
  *
  * ⚠ NOTA DE SEGURANÇA:
  * Este é client-side ("teatro de segurança"): qualquer pessoa
@@ -36,7 +36,7 @@ const USERS = [
   },
   {
     username: "bia",
-    passwordHash: "473dcd19b98e413a24dfda72e73960d02ba47f6319122285a8a00a6741f196ec",
+    passwordHash: "f721392da397e18c7d905cb0bb6ae35193020633c414d32d87ed6b759dedadee",
     fullName: "Bia",
     pages: ["hr-global.html", "/2027/", "swap-review.html", "roadmap.html"],
   },
@@ -74,7 +74,7 @@ const USERS = [
   },
   {
     username: "eduardo",
-    passwordHash: "473dcd19b98e413a24dfda72e73960d02ba47f6319122285a8a00a6741f196ec",
+    passwordHash: "f721392da397e18c7d905cb0bb6ae35193020633c414d32d87ed6b759dedadee",
     fullName: "Eduardo",
     pages: ["dashboard.html", "driver-profile.html", "recruitment.html", "hr-global.html", "/2027/", "country_scopes.html", "ops-map.html", "disks.html", "pmo.html", "ramp.html", "timesheet.html"],
   },
