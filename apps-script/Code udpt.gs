@@ -344,7 +344,7 @@ function doGet(e) {
       }
       return jsonResponse({
         success: true,
-        version: 'v6.11',   // v6.11: relatórios NA às ~12h30 NJ (era 10h30 — a Califórnia ainda não tinha feito check-in) + Script Property NA_REPORT_TIME · v6.10: Plano 2027 — admissão CLT no fuso de São Paulo (vinha 1 dia antes) · v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
+        version: 'v6.12',   // v6.12: horas confirmadas no confirmar-horas → dias da aba da ACE (Worked = Approved; Final intocado) — prévia ?action=fillAceFromConfirmations, gravar fillAceArgentinaConfirmedNow() · v6.11: relatórios NA às ~12h30 NJ (era 10h30 — a Califórnia ainda não tinha feito check-in) + Script Property NA_REPORT_TIME · v6.10: Plano 2027 — admissão CLT no fuso de São Paulo (vinha 1 dia antes) · v6.09: Plano 2027 — custo pra demitir (CLT, Brasil): admissão da Mastersheet (Joining Date/Renovation Date) + cotação do dólar · v6.08: trocas — "com quem foi" (motorista | warehouse da ACERTUS) + "Outro" vai pra revisão (swap-review.html: adicionar à lista ou trocar por um existente) + listas só do país do motorista · Plano 2027: assignar áreas do My Maps (aba Áreas Assignadas) · v6.07: motorista vai em cópia nos e-mails de pausa/retomada (PAUSE_CC_DRIVER=no desliga) · v6.06: check-ins de teste NA (01–02/12) ficam na planilha mas somem de toda leitura (isTestCheckinTs_) · v6.05: limpeza dos testes NA corta em 02/12 17:16 NY (não pega o checkout real das 19h22) + Script Property NA_DAILY_EXTRA (gente só no diário NA) · v6.03: admin pode ganhar páginas extras de super admin + pages[] aceita pasta (/2027/) · v6.02: aba Trocas do app (VID swap + troca de disco entre motoristas), documentos do carro no driver-docs, limpeza dos check-ins de teste NA · v6.01: PAUSE/RESUME no app (aba Driver Pauses + e-mail), ops lead do dia no check-in (aba Ops Leads + coluna Ops Lead) · v6.00: solicitação de acesso ao portal (request-access.html → planilha própria + e-mail; aprovar/recusar no admin-users) + regiões por usuário no auth.js · v5.99: relatórios NA + correções da planilha dos EUA + dedupe HR Global + payroll NA · v5.98: América do Norte (Mastersheet RH)
         ctsSource: _rawCtsSourceUsed,   // 'mirror' (CTS Mirror) | 'mastersheet' (fallback)
         portalHr: portalHrStatus_(),    // v5.98: { configured, syncedMinAgo, naSyncedMinAgo } — só Script Properties
         endpoints: ['getDrivers', 'getBase', 'getDashboardData', 'getDriverHistory',
@@ -361,7 +361,7 @@ function doGet(e) {
                     'getSwapPlaces', 'POST getSwapOthers', 'POST resolveSwapOther',
                     'getOpsLeads', 'getShiftState', 'POST pauseShift', 'POST resumeShift',
                     'previewDailyReport', 'previewNaDailyReport', 'previewNaWeeklyReport',
-                    'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'writeAceHours', 'POST writeAceHoursManual',
+                    'getRecruitmentData', 'getTimesheetTab', 'getPayrollCheckin', 'getCtsTimesheet', 'getWorkConfirmations', 'POST saveWorkConfirmation', 'fillAceFromConfirmations', 'writeAceHours', 'POST writeAceHoursManual',
                     'getPayrollAdjustments', 'POST savePayrollAdjustment', 'POST deletePayrollAdjustment',
                     'getCrimeOverlay',
                     'getArLaunchSchedule', 'POST saveArLaunchSchedule',
@@ -685,6 +685,15 @@ function doGet(e) {
     // v5.83: prévia das horas da Argentina na ACE (gravar = fillAceArgentinaNow / gatilho)
     if (action === 'fillAceArgentina') {
       return jsonResponse(fillAceArgentina_(e.parameter.tab || '', false));
+    }
+
+    // v6.12: prévia das horas confirmadas (confirmar-horas) → dias da aba da ACE. GET nunca grava;
+    // gravar = fillAceArgentinaConfirmedNow() no editor.
+    if (action === 'fillAceFromConfirmations') {
+      return jsonResponse(fillAceFromConfirmations_({
+        country: e.parameter.country || 'argentina', start: e.parameter.start, end: e.parameter.end,
+        tab: e.parameter.tab || '', confirm: false,
+      }));
     }
 
     if (action === 'writeAceHours') {
@@ -4933,6 +4942,172 @@ function installAceArgentinaTrigger() {
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('fillAceArgentinaNow').timeBased().everyDays(1).atHour(8).create();
   Logger.log('[ACE AR] gatilho diário (8h) instalado');
+}
+
+// ================================================================
+// v6.12: CONFIRMAÇÕES → ACE. As horas que o motorista confirmou no confirmar-horas.html
+// (aba Work Confirmations, envio mais recente de cada um) vão pros dias da aba da quinzena
+// na LATAM Timesheet ACE: Hrs Worked = Hrs Approved = horas declaradas (não trabalhou = 0).
+// "Final" NÃO é tocado (o time preenche depois). SOBRESCREVE o que tiver lá (autofill da CTS,
+// digitação antiga): a confirmação do motorista manda. Célula com fórmula é pulada (e listada).
+// Casa a linha por e-mail (col Email da ACE = e-mail Xpense); senão pelo e-mail sem o número
+// antes do @ (fulano.silva1@ → fulano.silva@); senão pelo nome sem acento.
+// Prévia (não grava): GET ?action=fillAceFromConfirmations[&country=argentina][&start=&end=][&tab=]
+// Gravar: fillAceArgentinaConfirmedNow() no editor (última quinzena fechada, Argentina).
+// ================================================================
+const WORK_CONFIRM_ANCHOR_ = '2026-11-07';   // = PERIOD_ANCHOR do confirmar-horas.html
+const WORK_CONFIRM_DAYS_ = 14;               // = PERIOD_DAYS
+
+/** Última quinzena do confirmar-horas que já fechou (fim < hoje em SP) — a mesma que a página abre. */
+function lastClosedWorkPeriod_() {
+  const today = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const add = (ymd, n) => { const d = new Date(ymd + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  let s = WORK_CONFIRM_ANCHOR_, best = null;
+  while (add(s, WORK_CONFIRM_DAYS_ - 1) < today) {
+    best = { start: s, end: add(s, WORK_CONFIRM_DAYS_ - 1) };
+    s = add(s, WORK_CONFIRM_DAYS_);
+  }
+  return best || { start: WORK_CONFIRM_ANCHOR_, end: add(WORK_CONFIRM_ANCHOR_, WORK_CONFIRM_DAYS_ - 1) };
+}
+
+/** opts: { country='argentina', start, end (yyyy-mm-dd; padrão = última quinzena fechada), tab, confirm } */
+function fillAceFromConfirmations_(opts) {
+  opts = opts || {};
+  const doWrite = opts.confirm === true;
+  const country = normCountry_(opts.country || 'argentina');
+  const per = (opts.start && opts.end) ? { start: fmtScopeDate_(opts.start), end: fmtScopeDate_(opts.end) } : lastClosedWorkPeriod_();
+  if (!per.start || !per.end || per.start > per.end) return { success: false, error: 'período inválido' };
+  const periodDays = [];
+  for (let d = new Date(per.start + 'T12:00:00Z'); d.toISOString().slice(0, 10) <= per.end; d.setUTCDate(d.getUTCDate() + 1)) {
+    periodDays.push(d.toISOString().slice(0, 10));
+  }
+
+  const wc = getWorkConfirmations_(per.start, per.end, '');
+  if (!wc || !wc.success) return { success: false, error: 'Work Confirmations: ' + (wc && wc.error) };
+  const subs = (wc.submissions || []).filter(s => normCountry_(s.country) === country);
+
+  let ace;
+  try { ace = SpreadsheetApp.openById(ACE_SPREADSHEET_ID_); }
+  catch (err) { return { success: false, error: 'Sem acesso à ACE: ' + err }; }
+  const tz = ace.getSpreadsheetTimeZone() || 'America/Sao_Paulo';
+  const fmt = d => Utilities.formatDate(d, tz, 'yyyy-MM-dd');
+
+  // ---- aba da quinzena: a que tem TODOS os dias do período (linha 1 = datas, linha 2 = trio) ----
+  const readTab = sh => {
+    if (sh.getLastColumn() < 14) return null;
+    const head = sh.getRange(1, 1, 2, sh.getLastColumn()).getValues();
+    const days = {};
+    for (let c = 0; c < head[0].length; c++) {
+      const v = head[0][c];
+      if (Object.prototype.toString.call(v) !== '[object Date]' || isNaN(v.getTime())) continue;
+      if (String(head[1][c]).trim().toLowerCase() !== 'hrs worked') continue;
+      if (String(head[1][c + 1]).trim().toLowerCase() !== 'hrs approved') continue;
+      days[fmt(v)] = c;   // col (0-based) do Hrs Worked; +1 = Hrs Approved; +2 = Final (não mexe)
+    }
+    if (!periodDays.every(d => Object.prototype.hasOwnProperty.call(days, d))) return null;
+    return { sheet: sh, name: sh.getName(), days: days, header: head[1] };
+  };
+  const findTab = list => { for (let i = 0; i < list.length; i++) { const t = readTab(list[i]); if (t) return t; } return null; };
+  const sheets = ace.getSheets();
+  let tab;
+  if (opts.tab) tab = findTab(sheets.filter(sh => sh.getName() === opts.tab));
+  else {
+    // atalho: abas com o mês no nome ("Nov 21 - Dec 04") primeiro; senão varre todas
+    const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const m1 = MON[+per.start.slice(5, 7) - 1], m2 = MON[+per.end.slice(5, 7) - 1];
+    const skip = sh => /^(cts|ace |sheet|copy|hrs )/i.test(sh.getName());
+    const likely = sheets.filter(sh => { const n = sh.getName().toLowerCase(); return !skip(sh) && (n.indexOf(m1) >= 0 || n.indexOf(m2) >= 0); });
+    tab = findTab(likely) || findTab(sheets.filter(sh => !skip(sh) && likely.indexOf(sh) < 0));
+  }
+  if (!tab) {
+    return { success: false, error: opts.tab ? 'A aba "' + opts.tab + '" não tem todos os dias de ' + per.start + ' a ' + per.end
+                                            : 'Nenhuma aba da ACE tem todos os dias de ' + per.start + ' a ' + per.end };
+  }
+
+  const sh = tab.sheet;
+  const hdr = tab.header.map(h => String(h || '').trim().toLowerCase());
+  const iCountry = hdr.indexOf('country'), iEmail = hdr.indexOf('email'), iName = hdr.indexOf('name');
+  if (iEmail < 0 && iName < 0) return { success: false, error: 'Aba "' + tab.name + '" sem colunas Email/Name na linha 2' };
+  const rng = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn());
+  const values = rng.getValues(), formulas = rng.getFormulas();
+
+  const emKey = e => String(e || '').trim().toLowerCase();
+  const emLoose = e => emKey(e).replace(/\d+@/, '@');
+  const idx = { email: {}, loose: {}, name: {} };
+  const countryRows = [];
+  for (let r = 2; r < values.length; r++) {
+    const em = iEmail >= 0 ? emKey(values[r][iEmail]) : '';
+    const nk = iName >= 0 ? nameKey_(values[r][iName]) : '';
+    if (iEmail >= 0 && em.indexOf('@') < 0) continue;   // tabela-resumo do rodapé ("6 | Argentina | total")
+    if (em && !(em in idx.email)) idx.email[em] = r;
+    if (em && !(emLoose(em) in idx.loose)) idx.loose[emLoose(em)] = r;
+    if (nk && !(nk in idx.name)) idx.name[nk] = r;
+    if (iCountry >= 0 && normCountry_(values[r][iCountry]) === country) countryRows.push(r);
+  }
+
+  const colA1 = c => { let s = ''; for (c = c + 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
+  const show = v => (v === '' || v === null) ? '∅' : (typeof v === 'number' ? Math.round(v * 100) / 100 : String(v));
+  const byValue = {};   // horas → ['K3', 'L3', ...]
+  const drivers = [], unmatched = [], usedRows = {};
+  subs.forEach(s => {
+    let r = idx.email[emKey(s.email)], by = 'email';
+    if (r == null) { r = idx.loose[emLoose(s.email)]; by = 'email~'; }
+    if (r == null) { r = idx.name[nameKey_(s.name)]; by = 'nome'; }
+    if (r == null) { unmatched.push({ name: s.name, email: s.email }); return; }
+    usedRows[r] = true;
+    const changes = [], formulaSkips = [];
+    let same = 0, total = 0;
+    s.days.forEach(d => {
+      const col = tab.days[d.date];
+      if (col == null) return;
+      const h = d.worked ? Math.round((Number(d.hours) || 0) * 100) / 100 : 0;
+      total += h;
+      const oldW = values[r][col], oldA = values[r][col + 1];
+      let changed = false;
+      [col, col + 1].forEach(c => {
+        if (formulas[r][c]) { formulaSkips.push(colA1(c) + (r + 1)); return; }
+        const old = values[r][c];
+        if (old !== '' && old !== null && Number(old) === h) return;
+        (byValue[h] = byValue[h] || []).push(colA1(c) + (r + 1));
+        changed = true;
+      });
+      if (changed) changes.push(d.date.slice(5) + ' ' + show(oldW) + '/' + show(oldA) + '→' + h + (d.worked ? '' : ' (' + (d.reason || 'não trabalhou') + ')'));
+      else same++;
+    });
+    drivers.push({
+      row: r + 1, name: String(values[r][iName >= 0 ? iName : 0] || s.name), matchedBy: by,
+      aceCountry: iCountry >= 0 ? String(values[r][iCountry] || '') : '',
+      submittedAt: s.submittedAt, versions: s.versions || 1, totalHours: Math.round(total * 100) / 100,
+      unchangedDays: same, changes: changes, formulaSkips: formulaSkips,
+    });
+  });
+  const noSubmission = countryRows.filter(r => !usedRows[r]).map(r => ({
+    row: r + 1, name: String(values[r][iName >= 0 ? iName : 0] || ''), email: iEmail >= 0 ? String(values[r][iEmail] || '') : '',
+  }));
+
+  let cells = 0, written = 0;
+  Object.keys(byValue).forEach(v => {
+    const list = byValue[v];
+    cells += list.length;
+    if (!doWrite) return;
+    for (let i = 0; i < list.length; i += 200) sh.getRangeList(list.slice(i, i + 200)).setValue(Number(v));
+    written += list.length;
+  });
+  if (doWrite && written) SpreadsheetApp.flush();
+
+  Logger.log('[ACE confirm] ' + (doWrite ? 'gravou ' + written : 'prévia: ' + cells) + ' células · aba "' + tab.name + '" · ' +
+    drivers.length + ' motorista(s) · sem envio: ' + noSubmission.length + ' · sem linha na ACE: ' + unmatched.length);
+  return {
+    success: true, version: 'v6.12', dryRun: !doWrite, country: country, period: per, tab: tab.name,
+    cellsToWrite: cells, written: written, drivers: drivers, unmatched: unmatched, noSubmission: noSubmission,
+  };
+}
+
+/** ▶ Rodar no editor: grava na ACE as horas confirmadas da Argentina (última quinzena fechada). */
+function fillAceArgentinaConfirmedNow() {
+  const res = fillAceFromConfirmations_({ country: 'argentina', confirm: true });
+  Logger.log(JSON.stringify(res, null, 1));
+  return res;
 }
 
 // v5.56: WRITER manual — grava horas JA DECIDIDAS na pagina payroll (apos revisao/edicao
