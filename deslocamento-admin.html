@@ -8,14 +8,20 @@
 <link rel="icon" type="image/png" href="aceolution-globe.png">
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="stylesheet" href="theme.css?v=20261201v600">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>document.documentElement.removeAttribute('data-theme');</script>
 <style>
 /* ============================================================
  * deslocamento-admin.html — respostas do deslocamento.html
- * (motoristas do Brasil) com o custo calculado:
- *   ida+volta = 2 × km × (gasolina ÷ consumo + pedágio/km)
- *   por dia   = hotel (capital ou interior) + comida
- *   perto de casa (≤ N km) = sem viagem, sem hotel, sem comida
+ * (motoristas do Brasil) com o custo e a produtividade:
+ *   ida+volta  = 2 × km × (gasolina ÷ consumo + pedágio/km)
+ *   por dia    = hotel (capital ou interior) + comida
+ *   dias       = os que o motorista informou; sem isso, km de mapa ÷ produtividade (≈)
+ *   total      = ida+volta + dias × por dia
+ *   R$/km      = total ÷ km de mapa
+ *   estrada÷mapa = (2 × km até a área) ÷ km de mapa  → quanto se dirige "à toa" por km mapeado
+ *   perto de casa (≤ N km) = sem viagem, hotel nem comida
  * Parâmetros editáveis (ficam salvos neste navegador).
  * Dados: getScopeAssignments&country=VIAGEMBR (sem backend novo).
  * ============================================================ */
@@ -39,6 +45,29 @@ input { font: inherit; color: inherit; }
 .link { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
 .link code { font-family: var(--font-mono); font-size: 12.5px; background: var(--c-bg); padding: 3px 8px; border-radius: 6px; word-break: break-all; }
 .link button { color: var(--c-primary); font-weight: 650; }
+
+.headline { padding: 18px 20px; margin-bottom: 14px; border-left: 5px solid #DC2626; background: #FEF2F2; border-color: #FECACA; }
+.headline p { font-size: 17px; line-height: 1.45; color: #7F1D1D; }
+.headline p b { font-weight: 800; color: #991B1B; }
+.headline small { display: block; margin-top: 6px; font-size: 12.5px; color: #9F1239; opacity: .85; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { padding: 14px 16px; }
+.kpi small { display: block; font-size: 12px; color: var(--c-text-muted); font-weight: 600; }
+.kpi b { display: block; font-size: 23px; font-weight: 750; letter-spacing: -.02em; color: var(--c-primary-dark); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi.bad b { color: #B91C1C; }
+.kpi span { display: block; font-size: 12px; color: var(--c-text-muted); margin-top: 2px; }
+
+.map-card { margin-bottom: 14px; overflow: hidden; }
+#map { height: 460px; background: #E5E7EB; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 14px; font-size: 12.5px; color: var(--c-text-muted); border-top: 1px solid var(--c-border); }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 3px dashed; vertical-align: middle; margin-right: 6px; }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #1A365D; background: #fff; vertical-align: middle; margin-right: 6px; }
+.pop b { font-size: 13.5px; }
+.pop table { border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
+.pop td { padding: 2px 10px 2px 0; border: 0; }
+.pop td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
 .params { padding: 14px 16px; margin-bottom: 14px; }
 .params h2, .sec-h { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--c-text-muted); margin-bottom: 10px; }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -47,24 +76,25 @@ input { font: inherit; color: inherit; }
 .pgrid input:focus { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--ring); }
 .pnote { font-size: 12px; color: var(--c-text-muted); margin-top: 10px; }
 .pnote button { color: var(--c-primary); font-weight: 650; font-size: 12px; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.kpi { padding: 14px 16px; }
-.kpi small { display: block; font-size: 12px; color: var(--c-text-muted); font-weight: 600; }
-.kpi b { display: block; font-size: 24px; font-weight: 750; letter-spacing: -.02em; color: var(--c-primary-dark); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.kpi span { display: block; font-size: 12px; color: var(--c-text-muted); margin-top: 2px; }
+
 .tbl-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 1060px; }
-th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--c-text-muted); padding: 10px 10px; border-bottom: 1px solid var(--c-border); white-space: nowrap; background: var(--c-surface); }
-td { padding: 9px 10px; border-bottom: 1px solid var(--c-border); vertical-align: top; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-tr.first td { border-top: 2px solid var(--c-border-strong); }
+table.res { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 1180px; }
+table.res th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--c-text-muted); padding: 10px 10px; border-bottom: 1px solid var(--c-border); white-space: nowrap; background: var(--c-surface); }
+table.res td { padding: 9px 10px; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+table.res td.num, table.res th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.res tr.first td { border-top: 2px solid var(--c-border-strong); }
 td b { font-weight: 650; }
 td .sub { display: block; font-size: 11.5px; color: var(--c-text-muted); }
 td.tot { font-weight: 750; color: var(--c-primary-dark); }
+.ratio { display: inline-block; font-weight: 750; font-size: 12.5px; padding: 2px 8px; border-radius: 99px; }
+.ratio.g { background: #ECFDF5; color: #166534; }
+.ratio.a { background: #FFFBEB; color: #92400E; }
+.ratio.r { background: #FEF2F2; color: #B91C1C; }
 .tag { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 99px; background: #F1F5F9; color: #475569; margin-left: 4px; white-space: nowrap; }
 .tag.cap { background: #EEF2FF; color: #3730A3; }
 .tag.near { background: #ECFDF5; color: #166534; }
 .tag.est { background: #FFFBEB; color: #92400E; }
+.approx { color: #92400E; font-weight: 650; }
 .obs { font-size: 12px; color: #92400E; background: #FFFBEB; border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
 .pend { padding: 14px 16px; margin-top: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -73,7 +103,7 @@ td.tot { font-weight: 750; color: var(--c-primary-dark); }
 .center-msg { padding: 40px 20px; text-align: center; color: var(--c-text-muted); }
 .err { font-size: 13.5px; color: var(--c-danger); background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
 .foot { font-size: 12px; color: var(--c-text-muted); margin-top: 12px; }
-@media (max-width: 560px) { .top-in, .wrap { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 560px) { .top-in, .wrap { padding-left: 16px; padding-right: 16px; } #map { height: 340px; } .headline p { font-size: 15.5px; } }
 </style>
 </head>
 <body>
@@ -91,69 +121,95 @@ const CFG = {
 const API_GET = location.hostname.endsWith('latamace.com') ? '/api' : CFG.scriptUrl;
 const KEYS = { params: 'svdesloc.params.v1', lang: 'latam.lang' };
 const LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
-// Padrões (estimativas — ajuste nos campos; fica salvo neste navegador)
-const DEFAULTS = { fuel: 6.3, kmpl: 10, toll: 0.05, hotel: 180, hotelCap: 250, food: 90, nearKm: 60 };
+// Padrões (estimativas — ajuste nos campos; fica salvo neste navegador).
+// prod: média do Brasil na CTS (dez/2026 ≈ 27 km mapeados por dia de mapeamento).
+const DEFAULTS = { fuel: 6.3, kmpl: 10, toll: 0.05, hotel: 180, hotelCap: 250, food: 90, nearKm: 60, prod: 27 };
+const COLORS = { g: '#16A34A', a: '#D97706', r: '#DC2626', n: '#94A3B8' };
 
 const I18N = {
   pt: {
-    title: 'Deslocamento · Brasil', sub: 'Casa ↔ cidade do mapa, hotel e comida por motorista',
+    title: 'Deslocamento · Brasil', sub: 'Quanto custa (e quanto se dirige) pra mapear longe de casa',
     loginSub: 'Respostas dos motoristas do Brasil com o custo calculado.',
     refresh: 'Atualizar', csv: 'Baixar CSV', linkLbl: 'Link pros motoristas:', copy: 'Copiar', copied: 'Copiado!',
+    headMap: 'Pra mapear <b>{map} km</b>, os motoristas vão dirigir <b>{road} km</b> só pra ir e voltar de casa: <b>{ratio}× o que vão mapear</b>. Custo estimado de <b>{total}</b>, ou <b>{perKm} por km mapeado</b>.',
+    headNoMap: 'Só pra ir e voltar de casa são <b>{road} km</b> de estrada e <b>{trip}</b> de combustível e pedágio, fora hotel e comida (<b>{daily} por dia</b>, todos juntos).',
+    headSub: 'Conta só as áreas com km de mapa informado ({n} de {all}). Sem dias informados, os dias saem de km de mapa ÷ {prod} km/dia.',
     params: 'Parâmetros do cálculo',
     pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Pedágio (R$/km)', pHotel: 'Hotel/dia interior (R$)',
-    pHotelCap: 'Hotel/dia capital (R$)', pFood: 'Comida/dia (R$)', pNear: 'Perto de casa até (km)',
-    pNote: 'Ida+volta = 2 × km × (gasolina ÷ consumo + pedágio). Por dia = hotel + comida. Até o limite de “perto de casa”, o motorista dorme em casa: sem viagem, hotel nem comida.',
+    pHotelCap: 'Hotel/dia capital (R$)', pFood: 'Comida/dia (R$)', pNear: 'Perto de casa até (km)', pProd: 'Produtividade (km mapa/dia)',
+    pNote: 'Ida+volta = 2 × km × (gasolina ÷ consumo + pedágio). Por dia = hotel + comida. Dias = os informados; sem isso, km de mapa ÷ produtividade. Até “perto de casa”, o motorista dorme em casa: sem viagem, hotel nem comida.',
     reset: 'Voltar aos padrões',
     kAnswered: 'Responderam', kAnsweredSub: 'de {n} motoristas BR ativos/férias',
-    kDest: 'Cidades de mapa', kTrips: 'Ida+volta (soma)', kTripsSub: 'todas as cidades',
-    kDaily: 'Custo/dia (soma)', kDailySub: 'hotel + comida, todos juntos',
-    kTotal: 'Total estimado', kTotalSub: 'só onde informaram os dias ({n})',
-    thDriver: 'Motorista', thHome: 'Casa', thDest: 'Cidade do mapa', thKm: 'Km (ida)', thTime: 'Tempo',
-    thTrip: 'Ida+volta', thHotel: 'Hotel/dia', thFood: 'Comida/dia', thDaily: 'Por dia', thDays: 'Dias', thTotal: 'Total', thSent: 'Enviado',
+    kMapKm: 'Km de mapa informados', kMapKmSub: '{n} de {all} áreas com km',
+    kRoad: 'Km de estrada (ida+volta)', kRoadSub: '{trip} de combustível e pedágio',
+    kDaily: 'Hotel + comida por dia', kDailySub: 'todos os motoristas juntos',
+    kTotal: 'Total estimado', kTotalSub: '{n} áreas com dias (informados ou ≈)',
+    kPerKm: 'R$ por km mapeado', kPerKmSub: 'total ÷ km de mapa',
+    thDriver: 'Motorista', thHome: 'Casa', thDest: 'Cidade do mapa', thKm: 'Km até lá', thTime: 'Tempo',
+    thMapKm: 'Km de mapa', thRatio: 'Estrada ÷ mapa', thTrip: 'Ida+volta', thDaily: 'Por dia', thDays: 'Dias', thTotal: 'Total', thPerKm: 'R$/km mapa', thSent: 'Enviado',
+    hotelFood: 'hotel {h} + comida {f}', approxDays: '≈ pelo km de mapa',
     tagCap: 'capital', tagNear: 'perto de casa', tagEst: 'estimado',
     estTip: 'Sem rota no mapa: linha reta × 1,3',
+    lgHome: 'casa do motorista', lgG: 'estrada ≤ 1× o mapa', lgA: '1× a 3×', lgR: 'mais de 3× (improdutivo)', lgN: 'sem km de mapa', lgSize: 'círculo maior = mais km de mapa',
+    popRoad: 'Estrada ida+volta', popMap: 'Km de mapa', popTrip: 'Ida+volta', popDaily: 'Por dia', popDays: 'Dias', popTotal: 'Total', popPerKm: 'R$/km mapeado',
     none: 'Ninguém respondeu ainda.', pending: 'Ainda não responderam ({n})',
     loading: 'Carregando…', loadErr: 'Não deu pra carregar: {e}',
     foot: 'Rotas pelo OSRM (OpenStreetMap). Valores são estimativas pra planejamento.',
   },
   es: {
-    title: 'Traslados · Brasil', sub: 'Casa ↔ ciudad del mapa, hotel y comida por conductor',
+    title: 'Traslados · Brasil', sub: 'Cuánto cuesta (y cuánto se maneja) mapear lejos de casa',
     loginSub: 'Respuestas de los conductores de Brasil con el costo calculado.',
     refresh: 'Actualizar', csv: 'Descargar CSV', linkLbl: 'Link para los conductores:', copy: 'Copiar', copied: '¡Copiado!',
+    headMap: 'Para mapear <b>{map} km</b>, los conductores van a manejar <b>{road} km</b> solo para ir y volver de casa: <b>{ratio}× lo que van a mapear</b>. Costo estimado de <b>{total}</b>, o <b>{perKm} por km mapeado</b>.',
+    headNoMap: 'Solo para ir y volver de casa son <b>{road} km</b> de ruta y <b>{trip}</b> de combustible y peaje, sin contar hotel y comida (<b>{daily} por día</b>, todos juntos).',
+    headSub: 'Cuenta solo las áreas con km de mapa informado ({n} de {all}). Sin días informados, los días salen de km de mapa ÷ {prod} km/día.',
     params: 'Parámetros del cálculo',
     pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Peaje (R$/km)', pHotel: 'Hotel/día interior (R$)',
-    pHotelCap: 'Hotel/día capital (R$)', pFood: 'Comida/día (R$)', pNear: 'Cerca de casa hasta (km)',
-    pNote: 'Ida+vuelta = 2 × km × (gasolina ÷ consumo + peaje). Por día = hotel + comida. Hasta el límite de “cerca de casa”, el conductor duerme en casa: sin viaje, hotel ni comida.',
+    pHotelCap: 'Hotel/día capital (R$)', pFood: 'Comida/día (R$)', pNear: 'Cerca de casa hasta (km)', pProd: 'Productividad (km mapa/día)',
+    pNote: 'Ida+vuelta = 2 × km × (gasolina ÷ consumo + peaje). Por día = hotel + comida. Días = los informados; si no, km de mapa ÷ productividad. Hasta “cerca de casa”, el conductor duerme en casa: sin viaje, hotel ni comida.',
     reset: 'Volver a los valores por defecto',
     kAnswered: 'Respondieron', kAnsweredSub: 'de {n} conductores BR activos/vacaciones',
-    kDest: 'Ciudades de mapa', kTrips: 'Ida+vuelta (suma)', kTripsSub: 'todas las ciudades',
-    kDaily: 'Costo/día (suma)', kDailySub: 'hotel + comida, todos juntos',
-    kTotal: 'Total estimado', kTotalSub: 'solo donde informaron los días ({n})',
-    thDriver: 'Conductor', thHome: 'Casa', thDest: 'Ciudad del mapa', thKm: 'Km (ida)', thTime: 'Tiempo',
-    thTrip: 'Ida+vuelta', thHotel: 'Hotel/día', thFood: 'Comida/día', thDaily: 'Por día', thDays: 'Días', thTotal: 'Total', thSent: 'Enviado',
+    kMapKm: 'Km de mapa informados', kMapKmSub: '{n} de {all} áreas con km',
+    kRoad: 'Km de ruta (ida+vuelta)', kRoadSub: '{trip} de combustible y peaje',
+    kDaily: 'Hotel + comida por día', kDailySub: 'todos los conductores juntos',
+    kTotal: 'Total estimado', kTotalSub: '{n} áreas con días (informados o ≈)',
+    kPerKm: 'R$ por km mapeado', kPerKmSub: 'total ÷ km de mapa',
+    thDriver: 'Conductor', thHome: 'Casa', thDest: 'Ciudad del mapa', thKm: 'Km hasta allá', thTime: 'Tiempo',
+    thMapKm: 'Km de mapa', thRatio: 'Ruta ÷ mapa', thTrip: 'Ida+vuelta', thDaily: 'Por día', thDays: 'Días', thTotal: 'Total', thPerKm: 'R$/km mapa', thSent: 'Enviado',
+    hotelFood: 'hotel {h} + comida {f}', approxDays: '≈ por el km de mapa',
     tagCap: 'capital', tagNear: 'cerca de casa', tagEst: 'estimado',
     estTip: 'Sin ruta en el mapa: línea recta × 1,3',
+    lgHome: 'casa del conductor', lgG: 'ruta ≤ 1× el mapa', lgA: '1× a 3×', lgR: 'más de 3× (improductivo)', lgN: 'sin km de mapa', lgSize: 'círculo mayor = más km de mapa',
+    popRoad: 'Ruta ida+vuelta', popMap: 'Km de mapa', popTrip: 'Ida+vuelta', popDaily: 'Por día', popDays: 'Días', popTotal: 'Total', popPerKm: 'R$/km mapeado',
     none: 'Nadie respondió todavía.', pending: 'Aún no respondieron ({n})',
     loading: 'Cargando…', loadErr: 'No se pudo cargar: {e}',
     foot: 'Rutas por OSRM (OpenStreetMap). Los valores son estimaciones para planificación.',
   },
   en: {
-    title: 'Travel · Brazil', sub: 'Home ↔ map city, hotel and food per driver',
+    title: 'Travel · Brazil', sub: 'What it costs (and how much we drive) to map far from home',
     loginSub: 'Answers from drivers in Brazil with the calculated cost.',
     refresh: 'Refresh', csv: 'Download CSV', linkLbl: 'Link for drivers:', copy: 'Copy', copied: 'Copied!',
+    headMap: 'To map <b>{map} km</b>, drivers will drive <b>{road} km</b> just to go and come back home: <b>{ratio}× what they will map</b>. Estimated cost <b>{total}</b>, or <b>{perKm} per mapped km</b>.',
+    headNoMap: 'Just going and coming back home is <b>{road} km</b> of road and <b>{trip}</b> in fuel and tolls, before hotel and food (<b>{daily} per day</b>, everyone).',
+    headSub: 'Counts only areas with map km given ({n} of {all}). Without days given, days = map km ÷ {prod} km/day.',
     params: 'Calculation parameters',
     pFuel: 'Gasoline (R$/L)', pKmpl: 'Mileage (km/L)', pToll: 'Tolls (R$/km)', pHotel: 'Hotel/day inland (R$)',
-    pHotelCap: 'Hotel/day state capital (R$)', pFood: 'Food/day (R$)', pNear: 'Near home up to (km)',
-    pNote: 'Round trip = 2 × km × (gasoline ÷ mileage + tolls). Per day = hotel + food. Within the “near home” limit the driver sleeps at home: no trip, hotel or food.',
+    pHotelCap: 'Hotel/day state capital (R$)', pFood: 'Food/day (R$)', pNear: 'Near home up to (km)', pProd: 'Productivity (map km/day)',
+    pNote: 'Round trip = 2 × km × (gasoline ÷ mileage + tolls). Per day = hotel + food. Days = as given; otherwise map km ÷ productivity. Within “near home” the driver sleeps at home: no trip, hotel or food.',
     reset: 'Reset to defaults',
     kAnswered: 'Answered', kAnsweredSub: 'of {n} active/on-vacation BR drivers',
-    kDest: 'Map cities', kTrips: 'Round trips (sum)', kTripsSub: 'all cities',
-    kDaily: 'Cost/day (sum)', kDailySub: 'hotel + food, everyone',
-    kTotal: 'Estimated total', kTotalSub: 'only where days were given ({n})',
-    thDriver: 'Driver', thHome: 'Home', thDest: 'Map city', thKm: 'Km (one way)', thTime: 'Time',
-    thTrip: 'Round trip', thHotel: 'Hotel/day', thFood: 'Food/day', thDaily: 'Per day', thDays: 'Days', thTotal: 'Total', thSent: 'Sent',
+    kMapKm: 'Map km given', kMapKmSub: '{n} of {all} areas with km',
+    kRoad: 'Road km (round trip)', kRoadSub: '{trip} in fuel and tolls',
+    kDaily: 'Hotel + food per day', kDailySub: 'all drivers together',
+    kTotal: 'Estimated total', kTotalSub: '{n} areas with days (given or ≈)',
+    kPerKm: 'R$ per mapped km', kPerKmSub: 'total ÷ map km',
+    thDriver: 'Driver', thHome: 'Home', thDest: 'Map city', thKm: 'Km to get there', thTime: 'Time',
+    thMapKm: 'Map km', thRatio: 'Road ÷ map', thTrip: 'Round trip', thDaily: 'Per day', thDays: 'Days', thTotal: 'Total', thPerKm: 'R$/map km', thSent: 'Sent',
+    hotelFood: 'hotel {h} + food {f}', approxDays: '≈ from map km',
     tagCap: 'capital', tagNear: 'near home', tagEst: 'estimated',
     estTip: 'No route on the map: straight line × 1.3',
+    lgHome: "driver's home", lgG: 'road ≤ 1× the map', lgA: '1× to 3×', lgR: 'over 3× (unproductive)', lgN: 'no map km', lgSize: 'bigger circle = more map km',
+    popRoad: 'Road, round trip', popMap: 'Map km', popTrip: 'Round trip', popDaily: 'Per day', popDays: 'Days', popTotal: 'Total', popPerKm: 'R$/mapped km',
     none: 'Nobody has answered yet.', pending: 'Not answered yet ({n})',
     loading: 'Loading…', loadErr: "Couldn't load: {e}",
     foot: 'Routes from OSRM (OpenStreetMap). Values are planning estimates.',
@@ -165,14 +221,16 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
 function countryKey(c) { const n = norm(c); return n === 'brasil' ? 'brazil' : n; }
+/** Texto traduzido. vars são escapados (os textos com <b> são nossos, os valores vêm de fora). */
 function t(key, vars) {
   let s = (I18N[A.lang] || I18N.pt)[key];
   if (s == null) s = I18N.pt[key];
   if (s == null) return key;
-  if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
+  if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(esc(vars[k])); });
   return s;
 }
 function brl(n) { return (Number(n) || 0).toLocaleString(LOCALE[A.lang], { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }); }
+function brl2(n) { return (Number(n) || 0).toLocaleString(LOCALE[A.lang], { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function num(n, d) { return (Number(n) || 0).toLocaleString(LOCALE[A.lang], { maximumFractionDigits: d || 0 }); }
 function hrs(h) { const v = Number(h) || 0; if (!v) return '—'; const H = Math.floor(v), M = Math.round((v - H) * 60); return H + 'h' + (M ? String(M).padStart(2, '0') : ''); }
 function when(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(LOCALE[A.lang], { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString(LOCALE[A.lang], { hour: '2-digit', minute: '2-digit' }); }
@@ -190,12 +248,13 @@ function loadScript(src) {
 }
 function loadParams() {
   let p = {}; try { p = JSON.parse(lsGet(KEYS.params) || '{}') || {}; } catch (e) {}
-  const out = {}; Object.keys(DEFAULTS).forEach(k => { const v = Number(p[k]); out[k] = isFinite(v) && v >= 0 && p[k] !== '' && p[k] != null ? v : DEFAULTS[k]; });
+  const out = {}; Object.keys(DEFAULTS).forEach(k => { const v = Number(p[k]); out[k] = p[k] !== '' && p[k] != null && isFinite(v) && v >= 0 ? v : DEFAULTS[k]; });
   return out;
 }
 
-const A = { lang: 'pt', loading: true, error: '', rows: [], roster: [], P: loadParams() };
+const A = { lang: 'pt', loading: true, error: '', rows: [], roster: [], P: loadParams(), fitMap: true };
 const root = document.getElementById('root');
+let MAP = null, LAYER = null;
 
 // ---------------------------------------------------------------
 // Dados
@@ -212,7 +271,7 @@ async function load() {
     return { id: a.id, email: a.driverEmail, name: a.driverName, n, updatedAt: a.updatedAt };
   }).filter(r => !r.n.removed && Array.isArray(r.n.dest) && Array.isArray(r.n.home));
   A.roster = rosterR.status === 'fulfilled' ? (rosterR.value.drivers || []).filter(d => countryKey(d.country) === 'brazil') : [];
-  A.loading = false; render();
+  A.loading = false; A.fitMap = true; render();
   reroute();
 }
 /** Linhas que ficaram "estimado" (OSRM fora no envio) → tenta a rota de novo, só na tela. */
@@ -234,11 +293,19 @@ function calc(r) {
   const P = A.P, km = Number(r.n.km) || 0;
   const near = km <= P.nearKm;
   const cap = Number(r.n.dest[5]) === 1;
-  const trip = near ? 0 : 2 * km * ((P.kmpl > 0 ? P.fuel / P.kmpl : 0) + P.toll);
+  const road = near ? 0 : 2 * km;
+  const trip = near ? 0 : road * ((P.kmpl > 0 ? P.fuel / P.kmpl : 0) + P.toll);
   const hotel = near ? 0 : (cap ? P.hotelCap : P.hotel);
   const food = near ? 0 : P.food;
-  const days = Number(r.n.days) || 0;
-  return { km, near, cap, trip, hotel, food, daily: hotel + food, days, total: days ? trip + days * (hotel + food) : null };
+  const mapKm = Number(r.n.mapKm) || 0;
+  const givenDays = Number(r.n.days) || 0;
+  const estDays = !givenDays && mapKm && P.prod > 0 ? Math.max(1, Math.ceil(mapKm / P.prod)) : 0;
+  const days = givenDays || estDays;
+  const total = days ? trip + days * (hotel + food) : null;
+  const ratio = mapKm ? road / mapKm : null;
+  const level = near ? 'g' : ratio == null ? 'n' : ratio <= 1 ? 'g' : ratio <= 3 ? 'a' : 'r';
+  return { km, near, cap, road, trip, hotel, food, daily: hotel + food, mapKm, days, daysApprox: !givenDays && !!estDays,
+           total, perKm: total != null && mapKm ? total / mapKm : null, ratio, level };
 }
 function model() {
   const rows = A.rows.map(r => Object.assign({}, r, { c: calc(r) }));
@@ -258,25 +325,85 @@ function topHtml() {
     <div class="lang-pills">${['pt', 'es', 'en'].map(l => `<button data-act="lang" data-v="${l}" class="${A.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
   </div></header>`;
 }
+/** Esqueleto fixo: o mapa fica num nó que não é recriado a cada render (mantém zoom). */
+function renderShell() {
+  if (MAP) { MAP.remove(); MAP = null; LAYER = null; }
+  root.innerHTML = topHtml() + `<main class="wrap">
+    <div id="pre"></div>
+    <section class="card map-card" id="map-card"><div id="map"></div><div class="legend" id="legend"></div></section>
+    <div id="post"></div>
+  </main>`;
+}
 function paramsHtml() {
   const f = (k, lbl, step) => `<label>${esc(t(lbl))}<input type="number" min="0" step="${step}" data-p="${k}" value="${A.P[k]}"></label>`;
   return `<section class="card params">
     <h2>${esc(t('params'))}</h2>
     <div class="pgrid">
       ${f('fuel', 'pFuel', '0.01')}${f('kmpl', 'pKmpl', '0.5')}${f('toll', 'pToll', '0.01')}
-      ${f('hotel', 'pHotel', '10')}${f('hotelCap', 'pHotelCap', '10')}${f('food', 'pFood', '5')}${f('nearKm', 'pNear', '5')}
+      ${f('hotel', 'pHotel', '10')}${f('hotelCap', 'pHotelCap', '10')}${f('food', 'pFood', '5')}
+      ${f('nearKm', 'pNear', '5')}${f('prod', 'pProd', '1')}
     </div>
     <div class="pnote">${esc(t('pNote'))} <button data-act="reset">${esc(t('reset'))}</button></div>
   </section>`;
 }
+function ratioHtml(c) {
+  if (c.near) return `<span class="ratio g">0×</span>`;
+  if (c.ratio == null) return '—';
+  return `<span class="ratio ${c.level}">${num(c.ratio, 1)}×</span>`;
+}
+function popupHtml(r) {
+  const c = r.c, h = r.n.home, d = r.n.dest;
+  const row = (k, v) => `<tr><td>${esc(t(k))}</td><td class="num">${v}</td></tr>`;
+  return `<div class="pop"><b>${esc(r.name || r.email)}</b><br>${esc(h[1] + ' (' + h[2] + ')')} → ${esc(d[1] + ' (' + d[2] + ')')}
+    <table>
+      ${row('popRoad', num(c.road) + ' km')}
+      ${row('popMap', c.mapKm ? num(c.mapKm) + ' km' : '—')}
+      ${row('popTrip', brl(c.trip))}
+      ${row('popDaily', brl(c.daily))}
+      ${row('popDays', c.days ? (c.daysApprox ? '≈ ' : '') + c.days : '—')}
+      ${row('popTotal', c.total != null ? brl(c.total) : '—')}
+      ${row('popPerKm', c.perKm != null ? brl2(c.perKm) : '—')}
+    </table></div>`;
+}
+
 function render() {
-  if (A.loading) { root.innerHTML = topHtml() + `<main class="wrap"><div class="card center-msg">${esc(t('loading'))}</div></main>`; return; }
+  if (!document.getElementById('pre')) renderShell();
+  const pre = document.getElementById('pre'), post = document.getElementById('post');
+  const mapCard = document.getElementById('map-card');
+  if (A.loading) { pre.innerHTML = `<div class="card center-msg">${esc(t('loading'))}</div>`; post.innerHTML = ''; mapCard.classList.add('hidden'); return; }
+
   const rows = model();
   const drivers = new Set(rows.map(r => r.email));
   const active = A.roster.filter(d => !/offboard|inactive|inativ/i.test(String(d.situation || '')));
   const pending = active.filter(d => !drivers.has(String(d.email || '').trim().toLowerCase()));
-  const withDays = rows.filter(r => r.c.total != null);
   const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+  const withMap = rows.filter(r => r.c.mapKm > 0);
+  const withTotal = rows.filter(r => r.c.total != null);
+  const mapKm = sum(withMap, r => r.c.mapKm);
+  const mapRoad = sum(withMap, r => r.c.road);
+  const mapTotal = sum(withMap.filter(r => r.c.total != null), r => r.c.total);
+  const perKm = mapKm ? mapTotal / mapKm : null;
+
+  let headline = '';
+  if (withMap.length) {
+    headline = `<section class="card headline"><p>${t('headMap', { map: num(mapKm), road: num(mapRoad), ratio: num(mapRoad / mapKm, 1), total: brl(mapTotal), perKm: brl2(perKm) })}</p>
+      <small>${t('headSub', { n: withMap.length, all: rows.length, prod: num(A.P.prod) })}</small></section>`;
+  } else if (rows.length) {
+    headline = `<section class="card headline"><p>${t('headNoMap', { road: num(sum(rows, r => r.c.road)), trip: brl(sum(rows, r => r.c.trip)), daily: brl(sum(rows, r => r.c.daily)) })}</p></section>`;
+  }
+
+  pre.innerHTML = `
+    ${A.error ? `<div class="err">${esc(A.error)}</div>` : ''}
+    <div class="card link"><span>${esc(t('linkLbl'))}</span><code>${esc(CFG.driverUrl)}</code><button data-act="copy">${esc(t('copy'))}</button></div>
+    ${headline}
+    <div class="kpis">
+      <div class="card kpi"><small>${esc(t('kAnswered'))}</small><b>${drivers.size}</b><span>${esc(t('kAnsweredSub', { n: active.length }))}</span></div>
+      <div class="card kpi"><small>${esc(t('kMapKm'))}</small><b>${num(mapKm)}</b><span>${esc(t('kMapKmSub', { n: withMap.length, all: rows.length }))}</span></div>
+      <div class="card kpi bad"><small>${esc(t('kRoad'))}</small><b>${num(sum(rows, r => r.c.road))}</b><span>${esc(t('kRoadSub', { trip: brl(sum(rows, r => r.c.trip)) }))}</span></div>
+      <div class="card kpi"><small>${esc(t('kDaily'))}</small><b>${brl(sum(rows, r => r.c.daily))}</b><span>${esc(t('kDailySub'))}</span></div>
+      <div class="card kpi bad"><small>${esc(t('kTotal'))}</small><b>${brl(sum(withTotal, r => r.c.total))}</b><span>${esc(t('kTotalSub', { n: withTotal.length }))}</span></div>
+      <div class="card kpi bad"><small>${esc(t('kPerKm'))}</small><b>${perKm != null ? brl2(perKm) : '—'}</b><span>${esc(t('kPerKmSub'))}</span></div>
+    </div>`;
 
   let prevEmail = null;
   const body = rows.map(r => {
@@ -286,51 +413,88 @@ function render() {
       <td>${first ? `<b>${esc(r.name || r.email)}</b><span class="sub">${esc(r.email)}</span>${r.n.obs ? `<div class="obs">${esc(r.n.obs)}</div>` : ''}` : ''}</td>
       <td>${first ? esc(h[1] + ' (' + h[2] + ')') : ''}</td>
       <td>${esc(d[1] + ' (' + d[2] + ')')}${c.cap ? `<span class="tag cap">${esc(t('tagCap'))}</span>` : ''}${c.near ? `<span class="tag near">${esc(t('tagNear'))}</span>` : ''}${r.n.src === 'est' ? `<span class="tag est" title="${esc(t('estTip'))}">${esc(t('tagEst'))}</span>` : ''}</td>
-      <td class="num">${num(c.km)}</td>
-      <td class="num">${hrs(r.n.h)}</td>
+      <td class="num">${num(c.km)}<span class="sub">${hrs(r.n.h)}</span></td>
+      <td class="num">${c.mapKm ? num(c.mapKm) : '—'}</td>
+      <td class="num">${ratioHtml(c)}</td>
       <td class="num">${brl(c.trip)}</td>
-      <td class="num">${brl(c.hotel)}</td>
-      <td class="num">${brl(c.food)}</td>
-      <td class="num"><b>${brl(c.daily)}</b></td>
-      <td class="num">${c.days || '—'}</td>
+      <td class="num"><b>${brl(c.daily)}</b><span class="sub">${esc(t('hotelFood', { h: brl(c.hotel), f: brl(c.food) }))}</span></td>
+      <td class="num">${c.days ? (c.daysApprox ? `<span class="approx" title="${esc(t('approxDays'))}">≈ ${c.days}</span>` : c.days) : '—'}</td>
       <td class="num tot">${c.total != null ? brl(c.total) : '—'}</td>
+      <td class="num">${c.perKm != null ? `<b>${brl2(c.perKm)}</b>` : '—'}</td>
       <td class="num"><span class="sub">${esc(when(r.n.at || r.updatedAt))}</span></td>
     </tr>`;
   }).join('');
 
-  root.innerHTML = topHtml() + `<main class="wrap">
-    ${A.error ? `<div class="err">${esc(A.error)}</div>` : ''}
-    <div class="card link"><span>${esc(t('linkLbl'))}</span><code>${esc(CFG.driverUrl)}</code><button data-act="copy">${esc(t('copy'))}</button></div>
-    ${paramsHtml()}
-    <div class="kpis">
-      <div class="card kpi"><small>${esc(t('kAnswered'))}</small><b>${drivers.size}</b><span>${esc(t('kAnsweredSub', { n: active.length }))}</span></div>
-      <div class="card kpi"><small>${esc(t('kDest'))}</small><b>${rows.length}</b></div>
-      <div class="card kpi"><small>${esc(t('kTrips'))}</small><b>${brl(sum(rows, r => r.c.trip))}</b><span>${esc(t('kTripsSub'))}</span></div>
-      <div class="card kpi"><small>${esc(t('kDaily'))}</small><b>${brl(sum(rows, r => r.c.daily))}</b><span>${esc(t('kDailySub'))}</span></div>
-      <div class="card kpi"><small>${esc(t('kTotal'))}</small><b>${brl(sum(withDays, r => r.c.total))}</b><span>${esc(t('kTotalSub', { n: withDays.length }))}</span></div>
-    </div>
+  post.innerHTML = `
     <section class="card">
-      ${rows.length ? `<div class="tbl-wrap"><table>
+      ${rows.length ? `<div class="tbl-wrap"><table class="res">
         <thead><tr>
           <th>${esc(t('thDriver'))}</th><th>${esc(t('thHome'))}</th><th>${esc(t('thDest'))}</th>
-          <th class="num">${esc(t('thKm'))}</th><th class="num">${esc(t('thTime'))}</th><th class="num">${esc(t('thTrip'))}</th>
-          <th class="num">${esc(t('thHotel'))}</th><th class="num">${esc(t('thFood'))}</th><th class="num">${esc(t('thDaily'))}</th>
-          <th class="num">${esc(t('thDays'))}</th><th class="num">${esc(t('thTotal'))}</th><th class="num">${esc(t('thSent'))}</th>
+          <th class="num">${esc(t('thKm'))}</th><th class="num">${esc(t('thMapKm'))}</th><th class="num">${esc(t('thRatio'))}</th>
+          <th class="num">${esc(t('thTrip'))}</th><th class="num">${esc(t('thDaily'))}</th><th class="num">${esc(t('thDays'))}</th>
+          <th class="num">${esc(t('thTotal'))}</th><th class="num">${esc(t('thPerKm'))}</th><th class="num">${esc(t('thSent'))}</th>
         </tr></thead><tbody>${body}</tbody></table></div>` : `<div class="center-msg">${esc(t('none'))}</div>`}
     </section>
     ${pending.length ? `<section class="card pend"><div class="sec-h">${esc(t('pending', { n: pending.length }))}</div>
       <div class="chips">${pending.sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt')).map(d => `<span class="chip">${esc(d.name || d.email)} <i>${esc(d.city || '')}</i></span>`).join('')}</div></section>` : ''}
-    <div class="foot">${esc(t('foot'))}</div>
-  </main>`;
+    ${paramsHtml()}
+    <div class="foot">${esc(t('foot'))}</div>`;
+
+  mapCard.classList.toggle('hidden', !rows.length);
+  drawMap(rows);
+}
+
+/** Linha tracejada casa → área (cor = estrada ÷ km de mapa) + círculo na área (tamanho = km de mapa). */
+function drawMap(rows) {
+  if (!rows.length || typeof L === 'undefined') return;
+  document.getElementById('legend').innerHTML = `
+    <span><span class="dot"></span>${esc(t('lgHome'))}</span>
+    <span><i style="border-color:${COLORS.g}"></i>${esc(t('lgG'))}</span>
+    <span><i style="border-color:${COLORS.a}"></i>${esc(t('lgA'))}</span>
+    <span><i style="border-color:${COLORS.r}"></i>${esc(t('lgR'))}</span>
+    <span><i style="border-color:${COLORS.n}"></i>${esc(t('lgN'))}</span>
+    <span>${esc(t('lgSize'))}</span>`;
+  if (!MAP) {
+    MAP = L.map('map', { scrollWheelZoom: false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap' }).addTo(MAP);
+    LAYER = L.layerGroup().addTo(MAP);
+  }
+  LAYER.clearLayers();
+  const pts = [];
+  const homes = {};
+  rows.forEach(r => {
+    const c = r.c, col = COLORS[c.level];
+    const h = [r.n.home[3], r.n.home[4]], d = [r.n.dest[3], r.n.dest[4]];
+    const pop = popupHtml(r);
+    if (!c.near) L.polyline([h, d], { color: col, weight: c.level === 'r' ? 4 : 3, opacity: .85, dashArray: '7 7' }).addTo(LAYER).bindPopup(pop);
+    const rad = c.mapKm ? Math.max(6, Math.min(24, Math.sqrt(c.mapKm) * 1.5)) : 6;
+    L.circleMarker(d, { radius: rad, color: col, weight: 2, fillColor: col, fillOpacity: .35 }).addTo(LAYER).bindPopup(pop);
+    const hk = h.join(',');
+    homes[hk] = homes[hk] || { h, names: [] };
+    if (homes[hk].names.indexOf(r.name) < 0) homes[hk].names.push(r.name);
+    pts.push(h, d);
+  });
+  Object.keys(homes).forEach(k => {
+    L.circleMarker(homes[k].h, { radius: 5, color: '#1A365D', weight: 2, fillColor: '#fff', fillOpacity: 1 })
+      .addTo(LAYER).bindTooltip(homes[k].names.map(esc).join(', '));
+  });
+  setTimeout(() => {
+    MAP.invalidateSize();
+    if (A.fitMap) { MAP.fitBounds(pts, { padding: [30, 30], maxZoom: 9 }); A.fitMap = false; }
+  }, 0);
 }
 
 function downloadCsv() {
   const rows = model();
-  const head = ['Motorista', 'Email', 'Casa', 'UF casa', 'Cidade do mapa', 'UF mapa', 'Capital', 'Km ida', 'Horas ida', 'Rota',
-                'Ida+volta R$', 'Hotel/dia R$', 'Comida/dia R$', 'Por dia R$', 'Dias', 'Total R$', 'Observação', 'Enviado'];
+  const head = ['Motorista', 'Email', 'Casa', 'UF casa', 'Cidade do mapa', 'UF mapa', 'Capital', 'Km até lá', 'Horas até lá', 'Rota',
+                'Km estrada ida+volta', 'Km de mapa', 'Estrada / mapa', 'Ida+volta R$', 'Hotel/dia R$', 'Comida/dia R$', 'Por dia R$',
+                'Dias', 'Dias estimados', 'Total R$', 'R$ por km mapeado', 'Observação', 'Enviado'];
   const lines = [head].concat(rows.map(r => [r.name, r.email, r.n.home[1], r.n.home[2], r.n.dest[1], r.n.dest[2], r.c.cap ? 'sim' : 'não',
     Math.round(r.c.km), r.n.h || '', r.n.src === 'osrm' ? 'OSRM' : (r.n.src === 'same' ? 'mesma cidade' : 'estimada'),
-    Math.round(r.c.trip), r.c.hotel, r.c.food, r.c.daily, r.c.days || '', r.c.total != null ? Math.round(r.c.total) : '', r.n.obs || '', r.n.at || r.updatedAt]));
+    Math.round(r.c.road), r.c.mapKm || '', r.c.ratio != null ? r.c.ratio.toFixed(1).replace('.', ',') : '',
+    Math.round(r.c.trip), r.c.hotel, r.c.food, r.c.daily, r.c.days || '', r.c.daysApprox ? 'sim' : '',
+    r.c.total != null ? Math.round(r.c.total) : '', r.c.perKm != null ? r.c.perKm.toFixed(2).replace('.', ',') : '',
+    r.n.obs || '', r.n.at || r.updatedAt]));
   const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -341,7 +505,7 @@ function downloadCsv() {
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.getAttribute('data-act');
-  if (act === 'lang') { A.lang = b.getAttribute('data-v'); lsSet(KEYS.lang, A.lang); render(); return; }
+  if (act === 'lang') { A.lang = b.getAttribute('data-v'); lsSet(KEYS.lang, A.lang); A.fitMap = true; renderShell(); render(); return; }
   if (act === 'refresh') { load(); return; }
   if (act === 'csv') { downloadCsv(); return; }
   if (act === 'reset') { A.P = Object.assign({}, DEFAULTS); lsSet(KEYS.params, JSON.stringify(A.P)); render(); return; }
@@ -349,7 +513,7 @@ root.addEventListener('click', e => {
     (navigator.clipboard ? navigator.clipboard.writeText(CFG.driverUrl) : Promise.reject()).then(() => { b.textContent = t('copied'); }).catch(() => {});
   }
 });
-// Parâmetro muda → recalcula sem perder o foco do campo
+// Parâmetro muda → recalcula (o mapa mantém o zoom)
 root.addEventListener('change', e => {
   const k = e.target.getAttribute('data-p'); if (!k) return;
   const v = Number(String(e.target.value).replace(',', '.'));
@@ -365,7 +529,7 @@ root.addEventListener('change', e => {
     await loadScript('common.js?v=20261202v604');
   } catch (err) { root.innerHTML = `<div class="center-msg">${esc(String(err.message || err))}</div>`; return; }
   // eslint-disable-next-line no-undef
-  injectLogin({ title: t('title'), sub: t('loginSub'), lang: A.lang, adminGate: true, onSuccess: () => load() });
+  injectLogin({ title: t('title'), sub: t('loginSub'), lang: A.lang, adminGate: true, onSuccess: () => { renderShell(); load(); } });
 })();
 </script>
 </body>

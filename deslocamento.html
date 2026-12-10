@@ -106,7 +106,10 @@ label.lbl, .lbl { display: block; font-size: 14.5px; font-weight: 700; margin-bo
 .dest-row .days { width: 120px; }
 .dest-row .days input { height: 44px; }
 .dest-row .small-lbl { font-size: 12px; font-weight: 650; color: var(--c-text-muted); margin-bottom: 4px; display: block; }
+.dest-row .km { width: 150px; }
 .dest-row .rm { margin-left: auto; color: var(--c-danger); font-size: 13px; font-weight: 650; height: 44px; padding: 0 8px; }
+.km-hint { font-size: 12px; color: #92400E; background: #FFFBEB; border-radius: 8px; padding: 6px 9px; margin-top: 8px; }
+@media (max-width: 400px) { .dest-row .km { width: 128px; } .dest-row .days:not(.km) { width: 100px; } }
 .add { margin-top: 10px; }
 
 .who { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; font-size: 12.5px; color: var(--c-text-muted); }
@@ -170,6 +173,9 @@ const I18N = {
     cityPh: 'Digite a cidade…',
     mapsLabel: 'Onde disponibilizaram mapas pra você?', mapsHint: 'Uma cidade por linha. Se forem várias, adicione todas.',
     daysLabel: 'Dias previstos', daysPh: 'se souber',
+    kmLabel: 'Km de mapa na área', kmPh: 'ex.: 120',
+    kmHint: 'Quantos km de mapa te passaram nessa área? Se não souber o número exato, coloca uma estimativa: ajuda muito a gente a planejar.',
+    kmMap: '{km} km de mapa',
     addCity: '+ Adicionar outra cidade', remove: 'Remover',
     obsLabel: 'Observação (opcional)', obsPh: 'Algo que a gente precise saber?',
     send: 'Enviar', sending: 'Calculando e enviando…',
@@ -200,6 +206,9 @@ const I18N = {
     cityPh: 'Escribe la ciudad…',
     mapsLabel: '¿Dónde te asignaron mapas?', mapsHint: 'Una ciudad por línea. Si son varias, agrégalas todas.',
     daysLabel: 'Días previstos', daysPh: 'si sabes',
+    kmLabel: 'Km de mapa en el área', kmPh: 'ej.: 120',
+    kmHint: '¿Cuántos km de mapa te asignaron en esta área? Si no sabes el número exacto, pon una estimación: nos ayuda mucho a planificar.',
+    kmMap: '{km} km de mapa',
     addCity: '+ Agregar otra ciudad', remove: 'Quitar',
     obsLabel: 'Observación (opcional)', obsPh: '¿Algo que debamos saber?',
     send: 'Enviar', sending: 'Calculando y enviando…',
@@ -230,6 +239,9 @@ const I18N = {
     cityPh: 'Type the city…',
     mapsLabel: 'Where were you given maps?', mapsHint: 'One city per line. If there are several, add them all.',
     daysLabel: 'Expected days', daysPh: 'if you know',
+    kmLabel: 'Map km in the area', kmPh: 'e.g. 120',
+    kmHint: "How many km of maps were you given in this area? If you don't know the exact number, put an estimate: it helps us a lot with planning.",
+    kmMap: '{km} map km',
     addCity: '+ Add another city', remove: 'Remove',
     obsLabel: 'Notes (optional)', obsPh: 'Anything we should know?',
     send: 'Send', sending: 'Calculating and sending…',
@@ -437,13 +449,13 @@ async function start() {
     S.prev = mine;
     if (mine.length) {
       S.home = unpack(mine[0].n.home); S.homeText = muniLabel(S.home);
-      S.dests = mine.map(x => { const m = unpack(x.n.dest); return { m, text: muniLabel(m), days: x.n.days || '', km: x.n.km, src: x.n.src }; });
+      S.dests = mine.map(x => { const m = unpack(x.n.dest); return { m, text: muniLabel(m), days: x.n.days || '', mapKm: x.n.mapKm || '', km: x.n.km, src: x.n.src }; });
       S.obs = mine[0].n.obs || '';
       S.sentAt = mine.map(x => x.updatedAt).sort().pop() || '';
       S.view = 'done'; render(); return;
     }
   } catch (e) { console.warn('[Deslocamento] não deu pra ler o envio anterior:', e && e.message); }
-  if (!S.dests.length) S.dests = [{ m: null, text: '', days: '' }];
+  if (!S.dests.length) S.dests = [{ m: null, text: '', days: '', mapKm: '' }];
   S.view = 'form'; render();
 }
 
@@ -465,11 +477,12 @@ async function submit() {
       const r = await routeKm(S.home, d.m);
       d.km = r.km; d.src = r.src;
       const days = Math.max(0, Math.round(Number(String(d.days).replace(',', '.')) || 0));
+      const mapKm = Math.max(0, Math.round(Number(String(d.mapKm == null ? '' : d.mapKm).replace(',', '.')) || 0));
       items.push({
         id: idFor(d.m), areaId: String(d.m.id), areaName: muniLabel(d.m),
         driverEmail: S.session.email.toLowerCase(), driverName: S.session.name, startDate: '', endDate: '',
         notes: JSON.stringify({ v: 1, home: pack(S.home), dest: pack(d.m), km: r.km, h: r.h, src: r.src,
-                                days: days || '', obs: S.obs.trim().slice(0, 500), rosterCity: S.session.city || '', at }),
+                                days: days || '', mapKm: mapKm || '', obs: S.obs.trim().slice(0, 500), rosterCity: S.session.city || '', at }),
       });
       await new Promise(res => setTimeout(res, 250));   // OSRM público: sem rajada
     }
@@ -568,12 +581,17 @@ function renderForm() {
           <div class="dest">
             ${acHtml('d' + i, d.text, !!d.m)}
             <div class="dest-row">
+              <div class="days km">
+                <span class="small-lbl">${esc(t('kmLabel'))}</span>
+                <div class="field"><input type="number" min="0" max="100000" inputmode="numeric" data-km="${i}" value="${esc(d.mapKm)}" placeholder="${esc(t('kmPh'))}"></div>
+              </div>
               <div class="days">
                 <span class="small-lbl">${esc(t('daysLabel'))}</span>
                 <div class="field"><input type="number" min="0" max="365" inputmode="numeric" data-days="${i}" value="${esc(d.days)}" placeholder="${esc(t('daysPh'))}"></div>
               </div>
               ${S.dests.length > 1 ? `<button type="button" class="rm" data-act="rm" data-v="${i}">${esc(t('remove'))}</button>` : ''}
             </div>
+            <div class="km-hint">${esc(t('kmHint'))}</div>
           </div>`).join('')}
         <button type="button" class="btn btn-soft btn-sm add" data-act="add">${esc(t('addCity'))}</button>
       </div>
@@ -597,7 +615,7 @@ function renderDone() {
       ${S.sentAt ? `<div class="hint">${esc(t('sentAt', { when: fmtWhen(S.sentAt) }))}</div>` : ''}
       <ul class="sum">
         <li><b>${esc(t('home'))}</b><span>${esc(muniLabel(S.home))}</span></li>
-        ${S.dests.map(d => `<li><b>${esc(muniLabel(d.m))}</b><span>${esc(d.km ? t('kmFromHome', { km: fmtKm(d.km) }) : (d.src === 'same' ? t('sameCity') : ''))}${d.days ? ' · ' + esc(t('days', { n: d.days })) : ''}</span></li>`).join('')}
+        ${S.dests.map(d => `<li><b>${esc(muniLabel(d.m))}</b><span>${esc(d.km ? t('kmFromHome', { km: fmtKm(d.km) }) : (d.src === 'same' ? t('sameCity') : ''))}${Number(d.mapKm) ? ' · ' + esc(t('kmMap', { km: fmtKm(d.mapKm) })) : ''}${d.days ? ' · ' + esc(t('days', { n: d.days })) : ''}</span></li>`).join('')}
       </ul>
       <button type="button" class="btn btn-soft btn-block" data-act="edit">${esc(t('edit'))}</button>
       ${whoHtml()}
@@ -637,6 +655,8 @@ root.addEventListener('input', e => {
   }
   const di = e.target.getAttribute('data-days');
   if (di != null) { const d = S.dests[Number(di)]; if (d) d.days = e.target.value; return; }
+  const ki = e.target.getAttribute('data-km');
+  if (ki != null) { const d = S.dests[Number(ki)]; if (d) d.mapKm = e.target.value; return; }
   if (e.target.id === 'obs') S.obs = e.target.value;
 });
 root.addEventListener('keydown', e => {
@@ -673,7 +693,7 @@ root.addEventListener('click', e => {
   const act = b.getAttribute('data-act'), v = b.getAttribute('data-v');
   if (act === 'lang') return setLang(v);
   if (act === 'logout') return logout();
-  if (act === 'add') { S.dests.push({ m: null, text: '', days: '' }); render(); const inp = root.querySelector(`[data-ac-input="d${S.dests.length - 1}"]`); if (inp) inp.focus(); return; }
+  if (act === 'add') { S.dests.push({ m: null, text: '', days: '', mapKm: '' }); render(); const inp = root.querySelector(`[data-ac-input="d${S.dests.length - 1}"]`); if (inp) inp.focus(); return; }
   if (act === 'rm') { S.dests.splice(Number(v), 1); render(); return; }
   if (act === 'send') { if (!S.sending) submit(); return; }
   if (act === 'edit') { if (!S.dests.length) S.dests = [{ m: null, text: '', days: '' }]; S.view = 'form'; render(); return; }
