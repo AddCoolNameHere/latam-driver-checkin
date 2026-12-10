@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deslocamento · Resultados</title>
+<meta name="theme-color" content="#1A365D">
+<link rel="icon" type="image/png" href="aceolution-globe.png">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="stylesheet" href="theme.css?v=20261201v600">
+<script>document.documentElement.removeAttribute('data-theme');</script>
+<style>
+/* ============================================================
+ * deslocamento-admin.html — respostas do deslocamento.html
+ * (motoristas do Brasil) com o custo calculado:
+ *   ida+volta = 2 × km × (gasolina ÷ consumo + pedágio/km)
+ *   por dia   = hotel (capital ou interior) + comida
+ *   perto de casa (≤ N km) = sem viagem, sem hotel, sem comida
+ * Parâmetros editáveis (ficam salvos neste navegador).
+ * Dados: getScopeAssignments&country=VIAGEMBR (sem backend novo).
+ * ============================================================ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: var(--c-bg); color: var(--c-text); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+input { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+.top { background: linear-gradient(140deg, #1A365D 0%, #2C5282 60%, #4A9FE0 130%); color: #fff; }
+.top-in { max-width: 1280px; margin: 0 auto; padding: 18px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.top h1 { font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+.top small { display: block; font-size: 12.5px; opacity: .85; font-weight: 500; }
+.top .sp { flex: 1; }
+.tbtn { height: 34px; padding: 0 14px; border-radius: 10px; background: rgba(255,255,255,.16); color: #fff; font-weight: 650; font-size: 13px; }
+.tbtn:hover { background: rgba(255,255,255,.26); }
+.lang-pills { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.16); }
+.lang-pills button { font-size: 12px; font-weight: 650; padding: 4px 9px; border-radius: 999px; color: rgba(255,255,255,.85); }
+.lang-pills button.active { background: #fff; color: var(--c-primary-dark); }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 18px 20px 48px; }
+.card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 14px; box-shadow: var(--shadow-sm); }
+.link { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
+.link code { font-family: var(--font-mono); font-size: 12.5px; background: var(--c-bg); padding: 3px 8px; border-radius: 6px; word-break: break-all; }
+.link button { color: var(--c-primary); font-weight: 650; }
+.params { padding: 14px 16px; margin-bottom: 14px; }
+.params h2, .sec-h { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--c-text-muted); margin-bottom: 10px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.pgrid label { display: block; font-size: 12px; font-weight: 650; color: var(--c-text-muted); }
+.pgrid input { display: block; width: 100%; height: 36px; margin-top: 4px; border: 1px solid var(--c-border-strong); border-radius: 9px; padding: 0 10px; background: #fff; font-size: 14px; font-variant-numeric: tabular-nums; outline: 0; }
+.pgrid input:focus { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--ring); }
+.pnote { font-size: 12px; color: var(--c-text-muted); margin-top: 10px; }
+.pnote button { color: var(--c-primary); font-weight: 650; font-size: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.kpi { padding: 14px 16px; }
+.kpi small { display: block; font-size: 12px; color: var(--c-text-muted); font-weight: 600; }
+.kpi b { display: block; font-size: 24px; font-weight: 750; letter-spacing: -.02em; color: var(--c-primary-dark); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi span { display: block; font-size: 12px; color: var(--c-text-muted); margin-top: 2px; }
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 1060px; }
+th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--c-text-muted); padding: 10px 10px; border-bottom: 1px solid var(--c-border); white-space: nowrap; background: var(--c-surface); }
+td { padding: 9px 10px; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.first td { border-top: 2px solid var(--c-border-strong); }
+td b { font-weight: 650; }
+td .sub { display: block; font-size: 11.5px; color: var(--c-text-muted); }
+td.tot { font-weight: 750; color: var(--c-primary-dark); }
+.tag { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 99px; background: #F1F5F9; color: #475569; margin-left: 4px; white-space: nowrap; }
+.tag.cap { background: #EEF2FF; color: #3730A3; }
+.tag.near { background: #ECFDF5; color: #166534; }
+.tag.est { background: #FFFBEB; color: #92400E; }
+.obs { font-size: 12px; color: #92400E; background: #FFFBEB; border-radius: 8px; padding: 4px 8px; margin-top: 4px; }
+.pend { padding: 14px 16px; margin-top: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--c-bg); border: 1px solid var(--c-border); }
+.chip i { font-style: normal; color: var(--c-text-muted); font-weight: 500; }
+.center-msg { padding: 40px 20px; text-align: center; color: var(--c-text-muted); }
+.err { font-size: 13.5px; color: var(--c-danger); background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
+.foot { font-size: 12px; color: var(--c-text-muted); margin-top: 12px; }
+@media (max-width: 560px) { .top-in, .wrap { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+'use strict';
+
+const PARAMS_URL = new URLSearchParams(location.search);
+const CFG = {
+  scriptUrl: 'https://script.google.com/macros/s/AKfycbzNgMr7RXi4d1rhF3xBJVUk0EvAgYgRXGNgW_QBEAp-eI2jqahRynmQPwd6Q4m5EsSv/exec',
+  ns: PARAMS_URL.get('ns') === 'test' ? 'VIAGEMBRTEST' : 'VIAGEMBR',
+  osrm: 'https://router.project-osrm.org/route/v1/driving/',
+  driverUrl: 'https://latamace.com/deslocamento.html',
+};
+const API_GET = location.hostname.endsWith('latamace.com') ? '/api' : CFG.scriptUrl;
+const KEYS = { params: 'svdesloc.params.v1', lang: 'latam.lang' };
+const LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
+// Padrões (estimativas — ajuste nos campos; fica salvo neste navegador)
+const DEFAULTS = { fuel: 6.3, kmpl: 10, toll: 0.05, hotel: 180, hotelCap: 250, food: 90, nearKm: 60 };
+
+const I18N = {
+  pt: {
+    title: 'Deslocamento · Brasil', sub: 'Casa ↔ cidade do mapa, hotel e comida por motorista',
+    loginSub: 'Respostas dos motoristas do Brasil com o custo calculado.',
+    refresh: 'Atualizar', csv: 'Baixar CSV', linkLbl: 'Link pros motoristas:', copy: 'Copiar', copied: 'Copiado!',
+    params: 'Parâmetros do cálculo',
+    pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Pedágio (R$/km)', pHotel: 'Hotel/dia interior (R$)',
+    pHotelCap: 'Hotel/dia capital (R$)', pFood: 'Comida/dia (R$)', pNear: 'Perto de casa até (km)',
+    pNote: 'Ida+volta = 2 × km × (gasolina ÷ consumo + pedágio). Por dia = hotel + comida. Até o limite de “perto de casa”, o motorista dorme em casa: sem viagem, hotel nem comida.',
+    reset: 'Voltar aos padrões',
+    kAnswered: 'Responderam', kAnsweredSub: 'de {n} motoristas BR ativos/férias',
+    kDest: 'Cidades de mapa', kTrips: 'Ida+volta (soma)', kTripsSub: 'todas as cidades',
+    kDaily: 'Custo/dia (soma)', kDailySub: 'hotel + comida, todos juntos',
+    kTotal: 'Total estimado', kTotalSub: 'só onde informaram os dias ({n})',
+    thDriver: 'Motorista', thHome: 'Casa', thDest: 'Cidade do mapa', thKm: 'Km (ida)', thTime: 'Tempo',
+    thTrip: 'Ida+volta', thHotel: 'Hotel/dia', thFood: 'Comida/dia', thDaily: 'Por dia', thDays: 'Dias', thTotal: 'Total', thSent: 'Enviado',
+    tagCap: 'capital', tagNear: 'perto de casa', tagEst: 'estimado',
+    estTip: 'Sem rota no mapa: linha reta × 1,3',
+    none: 'Ninguém respondeu ainda.', pending: 'Ainda não responderam ({n})',
+    loading: 'Carregando…', loadErr: 'Não deu pra carregar: {e}',
+    foot: 'Rotas pelo OSRM (OpenStreetMap). Valores são estimativas pra planejamento.',
+  },
+  es: {
+    title: 'Traslados · Brasil', sub: 'Casa ↔ ciudad del mapa, hotel y comida por conductor',
+    loginSub: 'Respuestas de los conductores de Brasil con el costo calculado.',
+    refresh: 'Actualizar', csv: 'Descargar CSV', linkLbl: 'Link para los conductores:', copy: 'Copiar', copied: '¡Copiado!',
+    params: 'Parámetros del cálculo',
+    pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Peaje (R$/km)', pHotel: 'Hotel/día interior (R$)',
+    pHotelCap: 'Hotel/día capital (R$)', pFood: 'Comida/día (R$)', pNear: 'Cerca de casa hasta (km)',
+    pNote: 'Ida+vuelta = 2 × km × (gasolina ÷ consumo + peaje). Por día = hotel + comida. Hasta el límite de “cerca de casa”, el conductor duerme en casa: sin viaje, hotel ni comida.',
+    reset: 'Volver a los valores por defecto',
+    kAnswered: 'Respondieron', kAnsweredSub: 'de {n} conductores BR activos/vacaciones',
+    kDest: 'Ciudades de mapa', kTrips: 'Ida+vuelta (suma)', kTripsSub: 'todas las ciudades',
+    kDaily: 'Costo/día (suma)', kDailySub: 'hotel + comida, todos juntos',
+    kTotal: 'Total estimado', kTotalSub: 'solo donde informaron los días ({n})',
+    thDriver: 'Conductor', thHome: 'Casa', thDest: 'Ciudad del mapa', thKm: 'Km (ida)', thTime: 'Tiempo',
+    thTrip: 'Ida+vuelta', thHotel: 'Hotel/día', thFood: 'Comida/día', thDaily: 'Por día', thDays: 'Días', thTotal: 'Total', thSent: 'Enviado',
+    tagCap: 'capital', tagNear: 'cerca de casa', tagEst: 'estimado',
+    estTip: 'Sin ruta en el mapa: línea recta × 1,3',
+    none: 'Nadie respondió todavía.', pending: 'Aún no respondieron ({n})',
+    loading: 'Cargando…', loadErr: 'No se pudo cargar: {e}',
+    foot: 'Rutas por OSRM (OpenStreetMap). Los valores son estimaciones para planificación.',
+  },
+  en: {
+    title: 'Travel · Brazil', sub: 'Home ↔ map city, hotel and food per driver',
+    loginSub: 'Answers from drivers in Brazil with the calculated cost.',
+    refresh: 'Refresh', csv: 'Download CSV', linkLbl: 'Link for drivers:', copy: 'Copy', copied: 'Copied!',
+    params: 'Calculation parameters',
+    pFuel: 'Gasoline (R$/L)', pKmpl: 'Mileage (km/L)', pToll: 'Tolls (R$/km)', pHotel: 'Hotel/day inland (R$)',
+    pHotelCap: 'Hotel/day state capital (R$)', pFood: 'Food/day (R$)', pNear: 'Near home up to (km)',
+    pNote: 'Round trip = 2 × km × (gasoline ÷ mileage + tolls). Per day = hotel + food. Within the “near home” limit the driver sleeps at home: no trip, hotel or food.',
+    reset: 'Reset to defaults',
+    kAnswered: 'Answered', kAnsweredSub: 'of {n} active/on-vacation BR drivers',
+    kDest: 'Map cities', kTrips: 'Round trips (sum)', kTripsSub: 'all cities',
+    kDaily: 'Cost/day (sum)', kDailySub: 'hotel + food, everyone',
+    kTotal: 'Estimated total', kTotalSub: 'only where days were given ({n})',
+    thDriver: 'Driver', thHome: 'Home', thDest: 'Map city', thKm: 'Km (one way)', thTime: 'Time',
+    thTrip: 'Round trip', thHotel: 'Hotel/day', thFood: 'Food/day', thDaily: 'Per day', thDays: 'Days', thTotal: 'Total', thSent: 'Sent',
+    tagCap: 'capital', tagNear: 'near home', tagEst: 'estimated',
+    estTip: 'No route on the map: straight line × 1.3',
+    none: 'Nobody has answered yet.', pending: 'Not answered yet ({n})',
+    loading: 'Loading…', loadErr: "Couldn't load: {e}",
+    foot: 'Routes from OSRM (OpenStreetMap). Values are planning estimates.',
+  },
+};
+
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+function countryKey(c) { const n = norm(c); return n === 'brasil' ? 'brazil' : n; }
+function t(key, vars) {
+  let s = (I18N[A.lang] || I18N.pt)[key];
+  if (s == null) s = I18N.pt[key];
+  if (s == null) return key;
+  if (vars) Object.keys(vars).forEach(k => { s = s.split('{' + k + '}').join(vars[k]); });
+  return s;
+}
+function brl(n) { return (Number(n) || 0).toLocaleString(LOCALE[A.lang], { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }); }
+function num(n, d) { return (Number(n) || 0).toLocaleString(LOCALE[A.lang], { maximumFractionDigits: d || 0 }); }
+function hrs(h) { const v = Number(h) || 0; if (!v) return '—'; const H = Math.floor(v), M = Math.round((v - H) * 60); return H + 'h' + (M ? String(M).padStart(2, '0') : ''); }
+function when(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString(LOCALE[A.lang], { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString(LOCALE[A.lang], { hour: '2-digit', minute: '2-digit' }); }
+async function apiGet(base, params, timeoutMs) {
+  const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), timeoutMs || 30000);
+  try {
+    const res = await fetch(base + '?' + new URLSearchParams(params).toString(), { signal: ctrl.signal });
+    const data = await res.json();
+    if (!data || data.success === false) throw new Error((data && data.error) || 'resposta inválida');
+    return data;
+  } finally { clearTimeout(timer); }
+}
+function loadScript(src) {
+  return new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('falha ao carregar ' + src)); document.head.appendChild(s); });
+}
+function loadParams() {
+  let p = {}; try { p = JSON.parse(lsGet(KEYS.params) || '{}') || {}; } catch (e) {}
+  const out = {}; Object.keys(DEFAULTS).forEach(k => { const v = Number(p[k]); out[k] = isFinite(v) && v >= 0 && p[k] !== '' && p[k] != null ? v : DEFAULTS[k]; });
+  return out;
+}
+
+const A = { lang: 'pt', loading: true, error: '', rows: [], roster: [], P: loadParams() };
+const root = document.getElementById('root');
+
+// ---------------------------------------------------------------
+// Dados
+// ---------------------------------------------------------------
+async function load() {
+  A.loading = true; A.error = ''; render();
+  const [subsR, rosterR] = await Promise.allSettled([
+    apiGet(CFG.scriptUrl, { action: 'getScopeAssignments', country: CFG.ns, _: Date.now() }, 45000),
+    apiGet(API_GET, { action: 'getDrivers' }, 30000),
+  ]);
+  if (subsR.status !== 'fulfilled') { A.loading = false; A.error = t('loadErr', { e: subsR.reason.message }); render(); return; }
+  A.rows = (subsR.value.assignments || []).map(a => {
+    let n = {}; try { n = JSON.parse(a.notes || '{}'); } catch (e) {}
+    return { id: a.id, email: a.driverEmail, name: a.driverName, n, updatedAt: a.updatedAt };
+  }).filter(r => !r.n.removed && Array.isArray(r.n.dest) && Array.isArray(r.n.home));
+  A.roster = rosterR.status === 'fulfilled' ? (rosterR.value.drivers || []).filter(d => countryKey(d.country) === 'brazil') : [];
+  A.loading = false; render();
+  reroute();
+}
+/** Linhas que ficaram "estimado" (OSRM fora no envio) → tenta a rota de novo, só na tela. */
+async function reroute() {
+  for (const r of A.rows.filter(x => x.n.src === 'est')) {
+    try {
+      const h = r.n.home, d = r.n.dest;
+      const j = await fetch(`${CFG.osrm}${h[4]},${h[3]};${d[4]},${d[3]}?overview=false`).then(x => x.json());
+      if (j && j.code === 'Ok' && j.routes && j.routes[0]) {
+        r.n.km = Math.round(j.routes[0].distance / 100) / 10; r.n.h = Math.round(j.routes[0].duration / 360) / 10; r.n.src = 'osrm';
+        render();
+      }
+    } catch (e) { console.warn('[Deslocamento Admin] OSRM:', e && e.message); }
+    await new Promise(res => setTimeout(res, 400));
+  }
+}
+
+function calc(r) {
+  const P = A.P, km = Number(r.n.km) || 0;
+  const near = km <= P.nearKm;
+  const cap = Number(r.n.dest[5]) === 1;
+  const trip = near ? 0 : 2 * km * ((P.kmpl > 0 ? P.fuel / P.kmpl : 0) + P.toll);
+  const hotel = near ? 0 : (cap ? P.hotelCap : P.hotel);
+  const food = near ? 0 : P.food;
+  const days = Number(r.n.days) || 0;
+  return { km, near, cap, trip, hotel, food, daily: hotel + food, days, total: days ? trip + days * (hotel + food) : null };
+}
+function model() {
+  const rows = A.rows.map(r => Object.assign({}, r, { c: calc(r) }));
+  rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt') || String(a.n.dest[1]).localeCompare(String(b.n.dest[1]), 'pt'));
+  return rows;
+}
+
+// ---------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------
+function topHtml() {
+  return `<header class="top"><div class="top-in">
+    <div><h1>${esc(t('title'))}</h1><small>${esc(t('sub'))}</small></div>
+    <span class="sp"></span>
+    <button class="tbtn" data-act="refresh">${esc(t('refresh'))}</button>
+    <button class="tbtn" data-act="csv">${esc(t('csv'))}</button>
+    <div class="lang-pills">${['pt', 'es', 'en'].map(l => `<button data-act="lang" data-v="${l}" class="${A.lang === l ? 'active' : ''}">${l.toUpperCase()}</button>`).join('')}</div>
+  </div></header>`;
+}
+function paramsHtml() {
+  const f = (k, lbl, step) => `<label>${esc(t(lbl))}<input type="number" min="0" step="${step}" data-p="${k}" value="${A.P[k]}"></label>`;
+  return `<section class="card params">
+    <h2>${esc(t('params'))}</h2>
+    <div class="pgrid">
+      ${f('fuel', 'pFuel', '0.01')}${f('kmpl', 'pKmpl', '0.5')}${f('toll', 'pToll', '0.01')}
+      ${f('hotel', 'pHotel', '10')}${f('hotelCap', 'pHotelCap', '10')}${f('food', 'pFood', '5')}${f('nearKm', 'pNear', '5')}
+    </div>
+    <div class="pnote">${esc(t('pNote'))} <button data-act="reset">${esc(t('reset'))}</button></div>
+  </section>`;
+}
+function render() {
+  if (A.loading) { root.innerHTML = topHtml() + `<main class="wrap"><div class="card center-msg">${esc(t('loading'))}</div></main>`; return; }
+  const rows = model();
+  const drivers = new Set(rows.map(r => r.email));
+  const active = A.roster.filter(d => !/offboard|inactive|inativ/i.test(String(d.situation || '')));
+  const pending = active.filter(d => !drivers.has(String(d.email || '').trim().toLowerCase()));
+  const withDays = rows.filter(r => r.c.total != null);
+  const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+
+  let prevEmail = null;
+  const body = rows.map(r => {
+    const first = r.email !== prevEmail; prevEmail = r.email;
+    const c = r.c, h = r.n.home, d = r.n.dest;
+    return `<tr class="${first ? 'first' : ''}">
+      <td>${first ? `<b>${esc(r.name || r.email)}</b><span class="sub">${esc(r.email)}</span>${r.n.obs ? `<div class="obs">${esc(r.n.obs)}</div>` : ''}` : ''}</td>
+      <td>${first ? esc(h[1] + ' (' + h[2] + ')') : ''}</td>
+      <td>${esc(d[1] + ' (' + d[2] + ')')}${c.cap ? `<span class="tag cap">${esc(t('tagCap'))}</span>` : ''}${c.near ? `<span class="tag near">${esc(t('tagNear'))}</span>` : ''}${r.n.src === 'est' ? `<span class="tag est" title="${esc(t('estTip'))}">${esc(t('tagEst'))}</span>` : ''}</td>
+      <td class="num">${num(c.km)}</td>
+      <td class="num">${hrs(r.n.h)}</td>
+      <td class="num">${brl(c.trip)}</td>
+      <td class="num">${brl(c.hotel)}</td>
+      <td class="num">${brl(c.food)}</td>
+      <td class="num"><b>${brl(c.daily)}</b></td>
+      <td class="num">${c.days || '—'}</td>
+      <td class="num tot">${c.total != null ? brl(c.total) : '—'}</td>
+      <td class="num"><span class="sub">${esc(when(r.n.at || r.updatedAt))}</span></td>
+    </tr>`;
+  }).join('');
+
+  root.innerHTML = topHtml() + `<main class="wrap">
+    ${A.error ? `<div class="err">${esc(A.error)}</div>` : ''}
+    <div class="card link"><span>${esc(t('linkLbl'))}</span><code>${esc(CFG.driverUrl)}</code><button data-act="copy">${esc(t('copy'))}</button></div>
+    ${paramsHtml()}
+    <div class="kpis">
+      <div class="card kpi"><small>${esc(t('kAnswered'))}</small><b>${drivers.size}</b><span>${esc(t('kAnsweredSub', { n: active.length }))}</span></div>
+      <div class="card kpi"><small>${esc(t('kDest'))}</small><b>${rows.length}</b></div>
+      <div class="card kpi"><small>${esc(t('kTrips'))}</small><b>${brl(sum(rows, r => r.c.trip))}</b><span>${esc(t('kTripsSub'))}</span></div>
+      <div class="card kpi"><small>${esc(t('kDaily'))}</small><b>${brl(sum(rows, r => r.c.daily))}</b><span>${esc(t('kDailySub'))}</span></div>
+      <div class="card kpi"><small>${esc(t('kTotal'))}</small><b>${brl(sum(withDays, r => r.c.total))}</b><span>${esc(t('kTotalSub', { n: withDays.length }))}</span></div>
+    </div>
+    <section class="card">
+      ${rows.length ? `<div class="tbl-wrap"><table>
+        <thead><tr>
+          <th>${esc(t('thDriver'))}</th><th>${esc(t('thHome'))}</th><th>${esc(t('thDest'))}</th>
+          <th class="num">${esc(t('thKm'))}</th><th class="num">${esc(t('thTime'))}</th><th class="num">${esc(t('thTrip'))}</th>
+          <th class="num">${esc(t('thHotel'))}</th><th class="num">${esc(t('thFood'))}</th><th class="num">${esc(t('thDaily'))}</th>
+          <th class="num">${esc(t('thDays'))}</th><th class="num">${esc(t('thTotal'))}</th><th class="num">${esc(t('thSent'))}</th>
+        </tr></thead><tbody>${body}</tbody></table></div>` : `<div class="center-msg">${esc(t('none'))}</div>`}
+    </section>
+    ${pending.length ? `<section class="card pend"><div class="sec-h">${esc(t('pending', { n: pending.length }))}</div>
+      <div class="chips">${pending.sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt')).map(d => `<span class="chip">${esc(d.name || d.email)} <i>${esc(d.city || '')}</i></span>`).join('')}</div></section>` : ''}
+    <div class="foot">${esc(t('foot'))}</div>
+  </main>`;
+}
+
+function downloadCsv() {
+  const rows = model();
+  const head = ['Motorista', 'Email', 'Casa', 'UF casa', 'Cidade do mapa', 'UF mapa', 'Capital', 'Km ida', 'Horas ida', 'Rota',
+                'Ida+volta R$', 'Hotel/dia R$', 'Comida/dia R$', 'Por dia R$', 'Dias', 'Total R$', 'Observação', 'Enviado'];
+  const lines = [head].concat(rows.map(r => [r.name, r.email, r.n.home[1], r.n.home[2], r.n.dest[1], r.n.dest[2], r.c.cap ? 'sim' : 'não',
+    Math.round(r.c.km), r.n.h || '', r.n.src === 'osrm' ? 'OSRM' : (r.n.src === 'same' ? 'mesma cidade' : 'estimada'),
+    Math.round(r.c.trip), r.c.hotel, r.c.food, r.c.daily, r.c.days || '', r.c.total != null ? Math.round(r.c.total) : '', r.n.obs || '', r.n.at || r.updatedAt]));
+  const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'deslocamento-brasil-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+root.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.getAttribute('data-act');
+  if (act === 'lang') { A.lang = b.getAttribute('data-v'); lsSet(KEYS.lang, A.lang); render(); return; }
+  if (act === 'refresh') { load(); return; }
+  if (act === 'csv') { downloadCsv(); return; }
+  if (act === 'reset') { A.P = Object.assign({}, DEFAULTS); lsSet(KEYS.params, JSON.stringify(A.P)); render(); return; }
+  if (act === 'copy') {
+    (navigator.clipboard ? navigator.clipboard.writeText(CFG.driverUrl) : Promise.reject()).then(() => { b.textContent = t('copied'); }).catch(() => {});
+  }
+});
+// Parâmetro muda → recalcula sem perder o foco do campo
+root.addEventListener('change', e => {
+  const k = e.target.getAttribute('data-p'); if (!k) return;
+  const v = Number(String(e.target.value).replace(',', '.'));
+  A.P[k] = isFinite(v) && v >= 0 ? v : DEFAULTS[k];
+  lsSet(KEYS.params, JSON.stringify(A.P));
+  render();
+});
+
+(async function boot() {
+  A.lang = I18N[lsGet(KEYS.lang)] ? lsGet(KEYS.lang) : 'pt';
+  try {
+    await loadScript('auth.js?v=20261202v604');
+    await loadScript('common.js?v=20261202v604');
+  } catch (err) { root.innerHTML = `<div class="center-msg">${esc(String(err.message || err))}</div>`; return; }
+  // eslint-disable-next-line no-undef
+  injectLogin({ title: t('title'), sub: t('loginSub'), lang: A.lang, adminGate: true, onSuccess: () => load() });
+})();
+</script>
+</body>
+</html>
