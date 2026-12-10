@@ -15,8 +15,8 @@
 /* ============================================================
  * deslocamento-admin.html — respostas do deslocamento.html
  * (motoristas do Brasil) com o custo e a produtividade:
- *   ida+volta  = 2 × km × (gasolina ÷ consumo + pedágio/km)
- *   por dia    = hotel (capital ou interior) + comida
+ *   ida+volta  = 2 × km × (diesel ÷ consumo da Ranger + pedágio/km)
+ *   por dia    = hotel (US$ × câmbio do dia, open.er-api) + refeição × refeições/dia
  *   dias       = os que o motorista informou; sem isso, km de mapa ÷ produtividade (≈)
  *   total      = ida+volta + dias × por dia
  *   R$/km      = total ÷ km de mapa
@@ -119,11 +119,14 @@ const CFG = {
   driverUrl: 'https://latamace.com/deslocamento.html',
 };
 const API_GET = location.hostname.endsWith('latamace.com') ? '/api' : CFG.scriptUrl;
-const KEYS = { params: 'svdesloc.params.v1', lang: 'latam.lang' };
+const KEYS = { params: 'svdesloc.params.v2', lang: 'latam.lang' };
 const LOCALE = { pt: 'pt-BR', es: 'es', en: 'en-US' };
-// Padrões (estimativas — ajuste nos campos; fica salvo neste navegador).
-// prod: média do Brasil na CTS (dez/2026 ≈ 27 km mapeados por dia de mapeamento).
-const DEFAULTS = { fuel: 6.3, kmpl: 10, toll: 0.05, hotel: 180, hotelCap: 250, food: 90, nearKm: 60, prod: 27 };
+// Padrões (ajuste nos campos; fica salvo neste navegador).
+// Frota = Ford Ranger diesel. Hotel US$ 90/dia e refeição R$ 35 (Lucas, 10/12/2026).
+// fx 0 = câmbio do dia (open.er-api, mesma fonte do backend). prod = média BR na CTS (dez/2026 ≈ 27 km/dia).
+const DEFAULTS = { fuel: 6.1, kmpl: 9, toll: 0.05, hotelUsd: 90, fx: 0, meal: 35, meals: 3, nearKm: 60, prod: 27 };
+const FX_FALLBACK = 5.69;   // US$ 1 = R$ (10/12/2026) — só se a cotação do dia não carregar
+const FX_URL = 'https://open.er-api.com/v6/latest/USD';
 const COLORS = { g: '#16A34A', a: '#D97706', r: '#DC2626', n: '#94A3B8' };
 
 const I18N = {
@@ -135,9 +138,10 @@ const I18N = {
     headNoMap: 'Só pra ir e voltar de casa são <b>{road} km</b> de estrada e <b>{trip}</b> de combustível e pedágio, fora hotel e comida (<b>{daily} por dia</b>, todos juntos).',
     headSub: 'Conta só as áreas com km de mapa informado ({n} de {all}). Sem dias informados, os dias saem de km de mapa ÷ {prod} km/dia.',
     params: 'Parâmetros do cálculo',
-    pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Pedágio (R$/km)', pHotel: 'Hotel/dia interior (R$)',
-    pHotelCap: 'Hotel/dia capital (R$)', pFood: 'Comida/dia (R$)', pNear: 'Perto de casa até (km)', pProd: 'Produtividade (km mapa/dia)',
-    pNote: 'Ida+volta = 2 × km × (gasolina ÷ consumo + pedágio). Por dia = hotel + comida. Dias = os informados; sem isso, km de mapa ÷ produtividade. Até “perto de casa”, o motorista dorme em casa: sem viagem, hotel nem comida.',
+    pFuel: 'Diesel (R$/L)', pKmpl: 'Consumo da Ranger (km/L)', pToll: 'Pedágio (R$/km)', pHotel: 'Hotel/dia (US$)',
+    pFx: 'Câmbio (R$ por US$)', pFxPh: 'do dia: {r}', pMeal: 'Refeição (R$)', pMeals: 'Refeições por dia',
+    pNear: 'Perto de casa até (km)', pProd: 'Produtividade (km mapa/dia)',
+    pNote: 'Ida+volta = 2 × km × (diesel ÷ consumo + pedágio). Por dia = hotel (US$ × câmbio; vazio = câmbio do dia) + refeição × refeições. Dias = os informados; sem isso, km de mapa ÷ produtividade. Até “perto de casa”, o motorista dorme em casa: sem viagem, hotel nem comida.',
     reset: 'Voltar aos padrões',
     kAnswered: 'Responderam', kAnsweredSub: 'de {n} motoristas BR ativos/férias',
     kMapKm: 'Km de mapa informados', kMapKmSub: '{n} de {all} áreas com km',
@@ -164,9 +168,10 @@ const I18N = {
     headNoMap: 'Solo para ir y volver de casa son <b>{road} km</b> de ruta y <b>{trip}</b> de combustible y peaje, sin contar hotel y comida (<b>{daily} por día</b>, todos juntos).',
     headSub: 'Cuenta solo las áreas con km de mapa informado ({n} de {all}). Sin días informados, los días salen de km de mapa ÷ {prod} km/día.',
     params: 'Parámetros del cálculo',
-    pFuel: 'Gasolina (R$/L)', pKmpl: 'Consumo (km/L)', pToll: 'Peaje (R$/km)', pHotel: 'Hotel/día interior (R$)',
-    pHotelCap: 'Hotel/día capital (R$)', pFood: 'Comida/día (R$)', pNear: 'Cerca de casa hasta (km)', pProd: 'Productividad (km mapa/día)',
-    pNote: 'Ida+vuelta = 2 × km × (gasolina ÷ consumo + peaje). Por día = hotel + comida. Días = los informados; si no, km de mapa ÷ productividad. Hasta “cerca de casa”, el conductor duerme en casa: sin viaje, hotel ni comida.',
+    pFuel: 'Diésel (R$/L)', pKmpl: 'Consumo de la Ranger (km/L)', pToll: 'Peaje (R$/km)', pHotel: 'Hotel/día (US$)',
+    pFx: 'Tipo de cambio (R$ por US$)', pFxPh: 'del día: {r}', pMeal: 'Comida (R$)', pMeals: 'Comidas por día',
+    pNear: 'Cerca de casa hasta (km)', pProd: 'Productividad (km mapa/día)',
+    pNote: 'Ida+vuelta = 2 × km × (diésel ÷ consumo + peaje). Por día = hotel (US$ × cambio; vacío = cambio del día) + comida × comidas. Días = los informados; si no, km de mapa ÷ productividad. Hasta “cerca de casa”, el conductor duerme en casa: sin viaje, hotel ni comida.',
     reset: 'Volver a los valores por defecto',
     kAnswered: 'Respondieron', kAnsweredSub: 'de {n} conductores BR activos/vacaciones',
     kMapKm: 'Km de mapa informados', kMapKmSub: '{n} de {all} áreas con km',
@@ -193,9 +198,10 @@ const I18N = {
     headNoMap: 'Just going and coming back home is <b>{road} km</b> of road and <b>{trip}</b> in fuel and tolls, before hotel and food (<b>{daily} per day</b>, everyone).',
     headSub: 'Counts only areas with map km given ({n} of {all}). Without days given, days = map km ÷ {prod} km/day.',
     params: 'Calculation parameters',
-    pFuel: 'Gasoline (R$/L)', pKmpl: 'Mileage (km/L)', pToll: 'Tolls (R$/km)', pHotel: 'Hotel/day inland (R$)',
-    pHotelCap: 'Hotel/day state capital (R$)', pFood: 'Food/day (R$)', pNear: 'Near home up to (km)', pProd: 'Productivity (map km/day)',
-    pNote: 'Round trip = 2 × km × (gasoline ÷ mileage + tolls). Per day = hotel + food. Days = as given; otherwise map km ÷ productivity. Within “near home” the driver sleeps at home: no trip, hotel or food.',
+    pFuel: 'Diesel (R$/L)', pKmpl: 'Ranger mileage (km/L)', pToll: 'Tolls (R$/km)', pHotel: 'Hotel/day (US$)',
+    pFx: 'Exchange rate (R$ per US$)', pFxPh: "today's: {r}", pMeal: 'Meal (R$)', pMeals: 'Meals per day',
+    pNear: 'Near home up to (km)', pProd: 'Productivity (map km/day)',
+    pNote: "Round trip = 2 × km × (diesel ÷ mileage + tolls). Per day = hotel (US$ × rate; empty = today's rate) + meal × meals. Days = as given; otherwise map km ÷ productivity. Within “near home” the driver sleeps at home: no trip, hotel or food.",
     reset: 'Reset to defaults',
     kAnswered: 'Answered', kAnsweredSub: 'of {n} active/on-vacation BR drivers',
     kMapKm: 'Map km given', kMapKmSub: '{n} of {all} areas with km',
@@ -252,7 +258,15 @@ function loadParams() {
   return out;
 }
 
-const A = { lang: 'pt', loading: true, error: '', rows: [], roster: [], P: loadParams(), fitMap: true };
+const A = { lang: 'pt', loading: true, error: '', rows: [], roster: [], P: loadParams(), fitMap: true, fxLive: null };
+/** R$ por US$: o digitado no campo; vazio/0 = cotação do dia. */
+function fxRate() { return A.P.fx > 0 ? A.P.fx : (A.fxLive || FX_FALLBACK); }
+async function loadFx() {
+  try {
+    const j = await fetch(FX_URL).then(r => r.json());
+    if (j && j.result === 'success' && j.rates && j.rates.BRL > 0) A.fxLive = j.rates.BRL;
+  } catch (e) { console.warn('[Deslocamento Admin] câmbio do dia não carregou, usando ' + FX_FALLBACK + ':', e && e.message); }
+}
 const root = document.getElementById('root');
 let MAP = null, LAYER = null;
 
@@ -264,6 +278,7 @@ async function load() {
   const [subsR, rosterR] = await Promise.allSettled([
     apiGet(CFG.scriptUrl, { action: 'getScopeAssignments', country: CFG.ns, _: Date.now() }, 45000),
     apiGet(API_GET, { action: 'getDrivers' }, 30000),
+    A.fxLive ? Promise.resolve() : loadFx(),
   ]);
   if (subsR.status !== 'fulfilled') { A.loading = false; A.error = t('loadErr', { e: subsR.reason.message }); render(); return; }
   A.rows = (subsR.value.assignments || []).map(a => {
@@ -292,11 +307,10 @@ async function reroute() {
 function calc(r) {
   const P = A.P, km = Number(r.n.km) || 0;
   const near = km <= P.nearKm;
-  const cap = Number(r.n.dest[5]) === 1;
   const road = near ? 0 : 2 * km;
   const trip = near ? 0 : road * ((P.kmpl > 0 ? P.fuel / P.kmpl : 0) + P.toll);
-  const hotel = near ? 0 : (cap ? P.hotelCap : P.hotel);
-  const food = near ? 0 : P.food;
+  const hotel = near ? 0 : P.hotelUsd * fxRate();
+  const food = near ? 0 : P.meal * P.meals;
   const mapKm = Number(r.n.mapKm) || 0;
   const givenDays = Number(r.n.days) || 0;
   const estDays = !givenDays && mapKm && P.prod > 0 ? Math.max(1, Math.ceil(mapKm / P.prod)) : 0;
@@ -304,7 +318,7 @@ function calc(r) {
   const total = days ? trip + days * (hotel + food) : null;
   const ratio = mapKm ? road / mapKm : null;
   const level = near ? 'g' : ratio == null ? 'n' : ratio <= 1 ? 'g' : ratio <= 3 ? 'a' : 'r';
-  return { km, near, cap, road, trip, hotel, food, daily: hotel + food, mapKm, days, daysApprox: !givenDays && !!estDays,
+  return { km, near, road, trip, hotel, food, daily: hotel + food, mapKm, days, daysApprox: !givenDays && !!estDays,
            total, perKm: total != null && mapKm ? total / mapKm : null, ratio, level };
 }
 function model() {
@@ -336,11 +350,14 @@ function renderShell() {
 }
 function paramsHtml() {
   const f = (k, lbl, step) => `<label>${esc(t(lbl))}<input type="number" min="0" step="${step}" data-p="${k}" value="${A.P[k]}"></label>`;
+  const fxPh = t('pFxPh', { r: num(A.fxLive || FX_FALLBACK, 2) });
   return `<section class="card params">
     <h2>${esc(t('params'))}</h2>
     <div class="pgrid">
       ${f('fuel', 'pFuel', '0.01')}${f('kmpl', 'pKmpl', '0.5')}${f('toll', 'pToll', '0.01')}
-      ${f('hotel', 'pHotel', '10')}${f('hotelCap', 'pHotelCap', '10')}${f('food', 'pFood', '5')}
+      ${f('hotelUsd', 'pHotel', '5')}
+      <label>${esc(t('pFx'))}<input type="number" min="0" step="0.01" data-p="fx" value="${A.P.fx > 0 ? A.P.fx : ''}" placeholder="${esc(fxPh)}"></label>
+      ${f('meal', 'pMeal', '1')}${f('meals', 'pMeals', '1')}
       ${f('nearKm', 'pNear', '5')}${f('prod', 'pProd', '1')}
     </div>
     <div class="pnote">${esc(t('pNote'))} <button data-act="reset">${esc(t('reset'))}</button></div>
@@ -412,7 +429,7 @@ function render() {
     return `<tr class="${first ? 'first' : ''}">
       <td>${first ? `<b>${esc(r.name || r.email)}</b><span class="sub">${esc(r.email)}</span>${r.n.obs ? `<div class="obs">${esc(r.n.obs)}</div>` : ''}` : ''}</td>
       <td>${first ? esc(h[1] + ' (' + h[2] + ')') : ''}</td>
-      <td>${esc(d[1] + ' (' + d[2] + ')')}${c.cap ? `<span class="tag cap">${esc(t('tagCap'))}</span>` : ''}${c.near ? `<span class="tag near">${esc(t('tagNear'))}</span>` : ''}${r.n.src === 'est' ? `<span class="tag est" title="${esc(t('estTip'))}">${esc(t('tagEst'))}</span>` : ''}</td>
+      <td>${esc(d[1] + ' (' + d[2] + ')')}${c.near ? `<span class="tag near">${esc(t('tagNear'))}</span>` : ''}${r.n.src === 'est' ? `<span class="tag est" title="${esc(t('estTip'))}">${esc(t('tagEst'))}</span>` : ''}</td>
       <td class="num">${num(c.km)}<span class="sub">${hrs(r.n.h)}</span></td>
       <td class="num">${c.mapKm ? num(c.mapKm) : '—'}</td>
       <td class="num">${ratioHtml(c)}</td>
@@ -486,13 +503,13 @@ function drawMap(rows) {
 
 function downloadCsv() {
   const rows = model();
-  const head = ['Motorista', 'Email', 'Casa', 'UF casa', 'Cidade do mapa', 'UF mapa', 'Capital', 'Km até lá', 'Horas até lá', 'Rota',
+  const head = ['Motorista', 'Email', 'Casa', 'UF casa', 'Cidade do mapa', 'UF mapa', 'Km até lá', 'Horas até lá', 'Rota',
                 'Km estrada ida+volta', 'Km de mapa', 'Estrada / mapa', 'Ida+volta R$', 'Hotel/dia R$', 'Comida/dia R$', 'Por dia R$',
                 'Dias', 'Dias estimados', 'Total R$', 'R$ por km mapeado', 'Observação', 'Enviado'];
-  const lines = [head].concat(rows.map(r => [r.name, r.email, r.n.home[1], r.n.home[2], r.n.dest[1], r.n.dest[2], r.c.cap ? 'sim' : 'não',
+  const lines = [head].concat(rows.map(r => [r.name, r.email, r.n.home[1], r.n.home[2], r.n.dest[1], r.n.dest[2],
     Math.round(r.c.km), r.n.h || '', r.n.src === 'osrm' ? 'OSRM' : (r.n.src === 'same' ? 'mesma cidade' : 'estimada'),
     Math.round(r.c.road), r.c.mapKm || '', r.c.ratio != null ? r.c.ratio.toFixed(1).replace('.', ',') : '',
-    Math.round(r.c.trip), r.c.hotel, r.c.food, r.c.daily, r.c.days || '', r.c.daysApprox ? 'sim' : '',
+    Math.round(r.c.trip), Math.round(r.c.hotel), Math.round(r.c.food), Math.round(r.c.daily), r.c.days || '', r.c.daysApprox ? 'sim' : '',
     r.c.total != null ? Math.round(r.c.total) : '', r.c.perKm != null ? r.c.perKm.toFixed(2).replace('.', ',') : '',
     r.n.obs || '', r.n.at || r.updatedAt]));
   const csv = '﻿' + lines.map(l => l.map(v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';')).join('\n');
@@ -516,8 +533,10 @@ root.addEventListener('click', e => {
 // Parâmetro muda → recalcula (o mapa mantém o zoom)
 root.addEventListener('change', e => {
   const k = e.target.getAttribute('data-p'); if (!k) return;
-  const v = Number(String(e.target.value).replace(',', '.'));
-  A.P[k] = isFinite(v) && v >= 0 ? v : DEFAULTS[k];
+  const raw = String(e.target.value).trim();
+  const v = Number(raw.replace(',', '.'));
+  // vazio = padrão (no câmbio, padrão 0 = cotação do dia)
+  A.P[k] = raw !== '' && isFinite(v) && v >= 0 ? v : DEFAULTS[k];
   lsSet(KEYS.params, JSON.stringify(A.P));
   render();
 });
